@@ -2,9 +2,9 @@ bin/
 obj/
 artifacts/
 packages/
-# The real themes' sources, which reference/fetch-reference.cs fetches for work by hand. The files beside
-# the checkouts are tracked.
-/reference/*/
+# The real themes' sources, which reference/fetch-reference.cs fetches into reference/src for work by
+# hand. The files beside src/ are tracked.
+/reference/src
 *.user
 .vs/
 .idea/

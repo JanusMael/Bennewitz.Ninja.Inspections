@@ -47,6 +47,20 @@ What remains of the plan for this repository:
 Each family releases alone, from a tag `<family>/vYYYY.Q.MMDD`; [docs/publishing.md](docs/publishing.md)
 is the runbook. Whether a family has anything to release is in its section below.
 
+**Synced to Bennewitz.Ninja.Templates `2026.4.1126`** on 2026-11-30, the sync queued after plan 00011 by
+the maintainer's order of 2026-11-19. It brings Templates' `plans/00013` reference kit:
+`reference/fetch-reference.cs` and its three shields are Templates' copies, byte for byte; each source is
+checked out in `reference/src/`, which `.gitignore` ignores whole through the one line `/reference/src`
+in place of `/reference/*/`, and the two here moved there and report `present` at their pins; the kit's
+README and AGENTS keep this repository's sources and the rule that nothing automated reads them.
+`repo-conventions.cs` is that release's, which fails a kit whose `reference/src` git does not ignore, and
+a script named `fetch-reference.*` anywhere else; `release-target.cs` and `assert-packages.cs` already
+were. `Bennewitz.Ninja.CodeQuality` moves from `2026.4.1113` to `2026.4.1126`, this repository's own
+release of 2026-11-26, which Templates pins since JanusMael/Bennewitz.Ninja.Templates#127: neither
+`BNCQ1012` nor `BNCQ3002` reports anything here. Verified on Windows: the build with warnings as errors
+passed, 0 warnings, every project but CodeQuality's own tests restoring `2026.4.1126`; `check` conforms.
+No family's package changes.
+
 **Synced to Bennewitz.Ninja.Templates `2026.4.1114`** on 2026-11-16, on the maintainer's word.
 
 `Bennewitz.Ninja.CodeQuality` `2026.4.1113`, the published package, is referenced privately, every
