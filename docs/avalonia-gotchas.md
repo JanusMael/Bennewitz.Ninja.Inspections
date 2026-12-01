@@ -545,6 +545,26 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, headless on Linux with Skia, not reproduced here: `Height="24"` laid out at 32, and a `Height="22"` button as a `TextBox`'s `InnerLeftContent` made the box 34 tall, not 32.
 
+### Semi draws a `Button`'s label at weight 600, so a button set inline in text takes the text's weight only when it sets it
+
+**Symptom:** A button set inline in a line of text, as a 📋 copy button after a path, draws its label heavier than the text around it.
+
+**Cause:** Semi draws a button's label at `FontWeight` 600, `SemiBold`, whatever the weight of the text the button sits in.
+
+**Fix:** Set `FontWeight` on a button set inline in text to the text's own weight.
+
+Measured on Avalonia 12.1.3 and .NET 10 with Semi.Avalonia 12.1.0, headless on Windows 11, not reproduced here.
+
+### Fluent's `Button` theme repaints the label as well as the fill when pointed at or pressed, so a style that sets only the fill shows Fluent's label on it
+
+**Symptom:** Under the Fluent theme, a destructive button styled with a red fill shows a dark label while it is pointed at or pressed. Under Semi the same style keeps its label.
+
+**Cause:** Read in the source: Fluent's `Button` theme, in its `Button.xaml` at lines 48 and 58, sets the content presenter's `Foreground` as well as its `Background` in `:pointerover` and in `:pressed`, and the `Foreground` it sets is dark on a destructive red fill. A style that sets only the fill in those states leaves Fluent's label. Semi's theme leaves the label alone in those states.
+
+**Fix:** Set the label in the same states as the fill: a destructive style gives its `:pointerover` and `:pressed` states a `Foreground` beside each `Background`. Inferred, not measured: a `Foreground` set on the button alone does not win there, since Fluent's setters are conditional and aim at the part, for the reason the entry on a `TemplateBinding`'s priority gives.
+
+Read in Avalonia 12.1.3's Fluent theme, not reproduced here; a headless test on Windows 11 that paints the label as Fluent does turned red with the destructive style's label setter removed.
+
 ### Redefining Semi's palette keys does not recolour Semi's controls; redefining their component tokens does
 
 **Symptom:** An application redefines a key of Semi's palette in its own resources, such as the colour `SemiBlue5Color` or the brush `SemiColorPrimary`, and Semi's controls keep Semi's colour, though `Application.TryGetResource` returns the redefinition.
@@ -1085,6 +1105,46 @@ AddHandler(KeyDownEvent, (_, e) =>
 
 Measured on Avalonia.AvaloniaEdit 12.0.0 with Avalonia 12.1.3, headless with Skia, by reading each line's `VisualLine.Elements`. With the host's generator added, the element was lost on lines beginning with a form feed, a vertical tab, a web address or an e-mail address under the default options, and on lines beginning with a space or a tab as well once `ShowSpaces` and `ShowTabs` were on. Inserted at 0, it was kept on every line, and still was after the built-in generator had been removed and added again. The constructor, the loop and `FoldingManager.Install` were read in AvaloniaEdit's source at the `12.0.0` tag.
 
+### With no theme loaded, every `ContentControl` still has a template, so a window shows its content and a button answers Enter and Escape
+
+**Symptom:** A headless test that loads no theme, to stay small, is taken to have nothing in the visual tree and no keyboard behaviour worth testing. In fact a shown `Window` puts its content in the visual tree, and a `Button` whose `IsDefault` or `IsCancel` is set clicks on Enter or Escape. A `TextBox`, which has no template there, still takes focus and typed text.
+
+**Cause:** `ContentControl` has a default template of its own, which holds a `PART_ContentPresenter` (`ContentControl.cs`, lines 47 to 63, at 12.1.3). So every `ContentControl`, a `Window` and a `Button` among them, has a template when no theme gives it one.
+
+**Fix:** A test of a window's content, of focus and typed text, or of a button's default and cancel keys needs no theme. One that measures a size, a colour or a part that a theme supplies needs that theme loaded, as the application loads it.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11 with no theme loaded, not reproduced here.
+
+### A dialog shown with `ShowDialog` takes Enter for its own default button, never its owner's, and is listed in its owner's `OwnedWindows` while open
+
+**Symptom:** A test of a modal dialog has to find the dialog, know when it has closed, and know where a key pressed on it goes. The owner's default button, which had focus before the dialog opened, looks as though it might take the dialog's Enter.
+
+**Cause:** Not read in the source. Measured: a dialog shown with `ShowDialog` over a shown window is listed in that window's `OwnedWindows` and reports `IsDialog` while it is open, and the task `ShowDialog` returns completes as the dialog closes. Enter on the dialog presses the dialog's own default button, never the owner's, though the owner's had focus.
+
+**Fix:** Find the dialog through its owner's `OwnedWindows`, check `IsDialog`, press keys on the dialog itself, and await the task `ShowDialog` returned to know that it closed. The owner's default button needs no guard against the dialog's Enter.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here.
+
+### Tab reaches a control set inline in a `SelectableTextBlock`, with nothing set to make it
+
+**Symptom:** A button placed among a `SelectableTextBlock`'s inlines, such as a copy button after a path, is in the tab order. Tab goes from the block, which is a tab stop of its own, to each control inline in its line, and then on.
+
+**Cause:** A text block's tab navigation is `Continue` by default, and its inline controls are its visual children, so Tab walks into them as it would into a panel's children.
+
+**Fix:** Expect the block and each inline control to take a Tab of their own. Where an inline control should not, take it out of the tab order on the control itself, with `IsTabStop="False"`; that was not measured.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, under Semi.Avalonia 12.1.0 and with no theme, not reproduced here.
+
+### An inline control whose press reaches its `SelectableTextBlock` can be selected as the U+FFFC that holds its place
+
+**Symptom:** Two clicks on a control set inline in a `SelectableTextBlock` select a character: the U+FFFC object replacement character that holds the control's place in the block's text. One click never selects text.
+
+**Cause:** An inline control stands in the block's text as one U+FFFC. Where the control lets its press through to the block, the block's own selection sees the two clicks, and selects the placeholder.
+
+**Fix:** Where a click on an inline control should select nothing, keep its press from the block; inferred, not measured, is that a press the control handles does not reach it. Where the press is let through on purpose, expect a double click on the control to select its U+FFFC, and leave that character out of whatever the selection is used for.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, with the control letting its press through to the block on purpose, not reproduced here.
+
 ## Virtualization / perf
 
 ### Virtualization needs a BOUNDED viewport — and it does not reach into a nested items host
@@ -1249,6 +1309,8 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, not reprod
 **Fix:** Say `Mode=OneWay` on the binding wherever the converter cannot convert back, or have `ConvertBack` return `BindingOperations.DoNothing`, which leaves the source alone. Both measured: the view model kept its value through an edit and took the next one it was given.
 
 Measured on Avalonia 12.1.3 and .NET 10.0.14, headless, on Linux and here on Windows 11, each case twice in its own process with the same result: a `TextBox` bound two-way to an `int` holding 3, through a converter whose `Convert` returns `ToString()` and whose `ConvertBack` throws. At binding time the view model's 3 became 0 and the box showed 0, with a Warning for `'3'` and another for `'0'`. Typing 5 left the view model at 0, with no validation error on the box. Setting the view model to 7 put it back to 0. With `Mode=OneWay`, and separately with a `ConvertBack` that returns `DoNothing`, both measured here only, the view model kept 3 through the edit and the box showed 7 when the view model was set to 7.
+
+⚠ **The Warning for a failed conversion carries the value twice, so a log that takes Avalonia's Warnings gets text a person typed.** The message holds the value in Avalonia's words and again in the converter's: `Could not convert 'typed-text-2' (System.String) to 'System.Double' using 'ParseConverter': The input string 'typed-text-2' was not in a correct format.` It is written in `UntypedBindingExpressionBase.cs`, lines 351 to 358 for `ConvertBack` and 309 to 316 for `Convert`. The same text typed with no converter, or bound through a `StringFormat`, logs nothing, and the `Property` area logs every value set, typed text included, at Verbose. Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here. Where typed text must stay out of a log, an `ILogSink` of your own, as the second entry under *Logging* describes, can drop or mask the values of a `Binding` Warning, which it receives apart from the template, and keep the `Property` area below Verbose: advice, not measured.
 
 ⭐ **Candidate rule.** A binding that names a converter on a target property registered two-way by default, with no `Mode`, is visible to a markup scan, and whether the converter's `ConvertBack` does nothing but throw is visible in its IL. A converter that can convert back some values and throws on others it cannot see.
 
@@ -1878,6 +1940,36 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 **Fix:** Wait for the pane's `Bounds.Width` to reach `OpenPaneLength` before measuring inside it.
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, headless on Linux, not reproduced here: with Semi's `SplitView` in `DisplayMode="Overlay"` and `OpenPaneLength="440"`, twelve openings measured after two pumps of `RunJobs()` and `ForceRenderTimerTick()` and a wait of 10 to 36 ms read the pane, its `PART_PaneRoot` and a `Border` in it, at 374 to 439 wide; after about half a second of pumping, at 440 every time. A layout-overflow check then read children escaping a column 3 to 6 px too narrow, in 2 suites of 5.
+
+### A class handler on `Window.WindowOpenedEvent` sees every window shown, and nothing a test can read sees a window built and never shown
+
+**Symptom:** A test needs to know which windows the code under test opened, or that it built none.
+
+**Cause:** `Window.WindowOpenedEvent` is raised for every window shown, and a class handler on it hears each one. A window constructed and never shown raises nothing that a test can read, short of replacing the windowing platform.
+
+**Fix:** Record the windows shown with a class handler on `Window.WindowOpenedEvent`, registered before the code under test runs and disposed after it. Where a test must know that a window was built and not shown, the code has to build it through something the test can replace; Avalonia offers no way to see it.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here.
+
+### A headless application's lifetime cannot be set once it is set up, so code that reads the main window is tested only where no application was set up
+
+**Symptom:** Code that finds the running application's main window through its `ApplicationLifetime` cannot be handed a main window in a headless test. The only path a test can take is the one with no application.
+
+**Cause:** The headless application's lifetime cannot be set once the application is set up, and `AvaloniaLocator`, which would swap in another application, is private API, as the entry on render tiers under *Virtualization / perf* says.
+
+**Fix:** Have the code take the main window, or something that answers it, from its caller, so the line that reads the lifetime is the only one no test reaches. Test the path with no application where no headless session has set one up; under `PerAssembly` isolation that is outside the headless assembly, for the reason the entry on `PerTest` isolation gives. This fix is advice, not measured.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here.
+
+### Headless, a window's storage provider answers every picker at once with nothing, and a test cannot replace it
+
+**Symptom:** A test that opens a file or folder picker from a headless window gets nothing back, at once, whatever options it passed, and cannot pick a folder at all.
+
+**Cause:** The window's storage provider is `NoopStorageProvider`. It cannot pick a folder, and it answers every picker at once with nothing, whatever its options. A test cannot put another in its place: `TopLevel` takes its provider from `AvaloniaLocator`, which is private API, or from the platform, and `IStorageProvider` is `[NotClientImplementable]`.
+
+**Fix:** Build a picker's options in a step of their own, which a test reads, and keep the call that opens the picker with them as small as it can be, since only its code guards that it passes them.
+
+Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here.
 
 ### A `PrintWindow` capture of an Avalonia window is solid black, and reports success, without `PW_RENDERFULLCONTENT`
 
