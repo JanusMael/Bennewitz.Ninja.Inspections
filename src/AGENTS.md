@@ -98,6 +98,10 @@ The family's one project, the analyzer, packed as `Bennewitz.Ninja.CodeQuality`.
 | `CodeQuality/Rules/CancellationTokenAnalyzer.cs` | `BNCQ1001`: a defaulted cancellation token, or a token-less overload of a tokened sibling; off by default |
 | `CodeQuality/LogTemplates.cs` | A message template as Serilog and Microsoft.Extensions.Logging read one, its holes, and the first place it leaves the family's one form for a log line, by plans/00014 decision 5 |
 | `CodeQuality/Rules/LogLineFormAnalyzer.cs` | `BNCQ1012`: a log template not in the family's one form, one that is not a constant, a `:l` hole, an enum given to a hole. It analyses generated code and leaves out only a file a tool wrote, by its name or header, since Roslyn takes a partial method for generated where its other half carries `[GeneratedCode]`: a consumer's own `[LoggerMessage]` method, or an MVVM Toolkit hook |
+| `CodeQuality/Rules/HeadlessIsolationAnalyzer.cs` | `BNCQ3004`: a headless test assembly that states no isolation, or states `PerAssembly` with no assembly fixture that dispatches, itself or through one helper, by plans/00015. It decides at the compilation's end, from what each body does, so it reads no semantic model of its own |
+| `CodeQuality/ApplicationValues.cs` | The gate the rules about `Application.Current` share, a reference to `Avalonia.Base` and the property itself, and the value a `?.` is taken on |
+| `CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs` | `BNCQ3005`: a null test of `Application.Current` that chooses between running work inline and posting it to a dispatcher, by plans/00015 |
+| `CodeQuality/Rules/ConverterThemeReadAnalyzer.cs` | `BNCQ3006`: a converter that reads the application's theme variant, itself, through a helper that reads `Application.Current`, or wherever the application is handed on, by plans/00015 and the developer's decision of 2026-12-02 on depth |
 | `CodeQuality/AnalyzerReleases.Unshipped.md`, `AnalyzerReleases.Shipped.md` | Release tracking (RS2007, RS2008): every rule is listed in one of them |
 
 ### Rules

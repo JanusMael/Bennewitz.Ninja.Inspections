@@ -1,0 +1,126 @@
+{
+  // BNCQ3004's own set, by plans/00015 decision 9: the gate shut and open, each way an assembly is headless left
+  // unread, where the finding lands, the level read, each way to a warm-up and each limit on it, the default
+  // severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3004.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/HeadlessIsolationTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "return session is null ? null : new Scope(session);",
+      "new": "return session is null || session.Name.Length > 0 ? null : new Scope(session);",
+      "killer": "An_application_with_no_isolation_stated_fires_on_its_attribute"
+    },
+    {
+      "name": "the gate opens without Avalonia.Headless",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Headless.HeadlessUnitTestSession\");",
+      "new": "GetTypeByMetadataName(\"Avalonia.Headless.HeadlessUnitTestSession\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_Avalonia_Headless_the_rule_registers_nothing"
+    },
+    {
+      "name": "the application attribute is unread",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "case \"Avalonia.Headless.AvaloniaTestApplicationAttribute\":",
+      "new": "case \"Avalonia.Headless.AvaloniaTestApplicationNever\":",
+      "killer": "An_application_with_no_isolation_stated_fires_on_its_attribute"
+    },
+    {
+      "name": "an AvaloniaFact is no headless test",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "if (type.Name is \"AvaloniaFactAttribute\" or \"AvaloniaTheoryAttribute\"",
+      "new": "if (type.Name is \"AvaloniaFactNever\" or \"AvaloniaTheoryAttribute\"",
+      "killer": "An_AvaloniaFact_with_no_isolation_stated_fires_on_the_first_test"
+    },
+    {
+      "name": "a call to Dispatch makes no assembly headless",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "dispatches.Add(Calls.NameOf(call));",
+      "new": "_ = Calls.NameOf(call);",
+      "killer": "A_plain_test_that_dispatches_with_no_isolation_stated_fires_on_the_first_call"
+    },
+    {
+      "name": "the finding lands on the last test or call, not the first",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": ".ThenBy(location => location.SourceSpan.Start)",
+      "new": ".ThenByDescending(location => location.SourceSpan.Start)",
+      "killer": "A_plain_test_that_dispatches_with_no_isolation_stated_fires_on_the_first_call"
+    },
+    {
+      "name": "PerAssembly is never read",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "level.GetMembers(\"PerAssembly\")",
+      "new": "level.GetMembers(\"PerAssemblyNever\")",
+      "killer": "PerAssembly_with_no_fixture_fires_on_the_isolation_attribute"
+    },
+    {
+      "name": "an assembly fixture is unread",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "case \"Xunit.AssemblyFixtureAttribute\" when",
+      "new": "case \"Xunit.AssemblyFixtureNever\" when",
+      "killer": "A_stated_level_with_its_warm_up_stays_silent"
+    },
+    {
+      "name": "a fixture that dispatches itself is no warm-up",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "if (body.Dispatches || body.Calls.Any(",
+      "new": "if (body.Calls.Any(",
+      "killer": "A_stated_level_with_its_warm_up_stays_silent"
+    },
+    {
+      "name": "a helper that dispatches is no warm-up",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "out Body? helper) && helper.Dispatches))",
+      "new": "out Body? helper) && helper.Dispatches && helper.Calls.Count < 0))",
+      "killer": "A_stated_level_with_its_warm_up_stays_silent"
+    },
+    {
+      "name": "a helper that only calls on counts as a warm-up",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "out Body? helper) && helper.Dispatches))",
+      "new": "out Body? helper) && (helper.Dispatches || helper.Calls.Count > 0)))",
+      "killer": "PerAssembly_whose_fixtures_dispatch_too_deep_or_not_at_all_fires"
+    },
+    {
+      "name": "a virtual method is followed",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "!method.IsVirtual && !method.IsAbstract",
+      "new": "!method.IsAbstract",
+      "killer": "PerAssembly_whose_fixtures_dispatch_too_deep_or_not_at_all_fires"
+    },
+    {
+      "name": "an assembly that runs nothing headless is reported",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "Location? where = SourceOf(application) ?? First(tests) ?? First(dispatches);",
+      "new": "Location? where = SourceOf(application) ?? First(tests) ?? First(dispatches) ?? Location.None;",
+      "killer": "An_assembly_that_runs_nothing_headless_stays_silent"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, where, Unstated));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, Location.None, Unstated));",
+      "killer": "A_suppressed_finding_stays_silent"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, where, Unstated));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, where, DiagnosticSeverity.Info, null, null, Unstated));",
+      "killer": "By_default_a_missing_level_is_a_warning_naming_both_levels"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/HeadlessIsolationAnalyzer.cs",
+      "old": "/// <summary>The type the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The type against which the rule compares, resolved once per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

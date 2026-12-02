@@ -36,6 +36,16 @@ internal static class AvaloniaReferences
     public static readonly ReferenceAssemblies HeadlessNet100 =
         ReferenceAssemblies.Net.Net100.AddPackages([new PackageIdentity("Avalonia", "12.1.3"), new PackageIdentity("Avalonia.Headless", "12.1.3")]);
 
+    /// <summary>
+    /// Avalonia, Avalonia.Headless and Avalonia.Headless.XUnit, which brings xUnit v3 and its
+    /// <c>AssemblyFixtureAttribute</c>, for the rule that reads a headless test assembly's attributes.
+    /// </summary>
+    public static readonly ReferenceAssemblies HeadlessXUnit =
+        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.1.3"), new PackageIdentity("Avalonia.Headless", "12.1.3"), new PackageIdentity("Avalonia.Headless.XUnit", "12.1.3")]);
+
+    public static Task<ImmutableArray<MetadataReference>> HeadlessXUnitReferences() =>
+        HeadlessXUnit.ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
+
     public static Task<ImmutableArray<MetadataReference>> References() =>
         Assemblies.ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
 
