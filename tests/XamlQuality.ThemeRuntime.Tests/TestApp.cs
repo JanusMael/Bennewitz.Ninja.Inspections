@@ -1,5 +1,9 @@
 [assembly: Avalonia.Headless.AvaloniaTestApplication(typeof(XamlQuality.ThemeRuntime.Tests.TestApp))]
 
+// The default, stated, as BNCQ3004 asks (plans/00015 decision 8): an ordinary [Fact] shares this assembly with the
+// [AvaloniaFact]s, and PerAssembly would give it the session's application too.
+[assembly: Avalonia.Headless.AvaloniaTestIsolation(Avalonia.Headless.AvaloniaTestIsolationLevel.PerTest)]
+
 namespace XamlQuality.ThemeRuntime.Tests;
 
 using Avalonia;
