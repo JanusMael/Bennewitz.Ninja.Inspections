@@ -1,0 +1,147 @@
+{
+  // BNCQ3005's own set, by plans/00015 decision 9: the gate shut and open, each null test and each way to the whole
+  // condition left unread, the choice of arms, each dispatcher call and dispatcher type, another property taken for
+  // Application.Current, the default severity, generated code, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3005.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/AppPresenceDispatchTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "return current is null || dispatcher is null",
+      "new": "return current is null || dispatcher is null || current.Name.Length > 0",
+      "killer": "The_measured_branch_fires"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "            ? null\n            : new Scope(current, dispatcher,",
+      "new": "            ? new Scope(compilation.GetSpecialType(SpecialType.System_String).GetMembers(\"Length\").OfType<IPropertySymbol>().First(), compilation.GetSpecialType(SpecialType.System_Object), null)\n            : new Scope(current, dispatcher,",
+      "killer": "Without_Avalonia_Base_the_rule_registers_nothing"
+    },
+    {
+      "name": "the gate asks for another assembly than Avalonia.Base",
+      "file": "src/CodeQuality/ApplicationValues.cs",
+      "old": "identity.Name == \"Avalonia.Base\"",
+      "new": "identity.Name == \"Avalonia.Never\"",
+      "killer": "The_measured_branch_fires"
+    },
+    {
+      "name": "is null is unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "IConstantPatternOperation constant => IsNull(constant.Value),",
+      "new": "IConstantPatternOperation constant => false,",
+      "killer": "The_measured_branch_fires"
+    },
+    {
+      "name": "a negated pattern is unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "INegatedPatternOperation negated => TestsForNull(negated.Pattern),",
+      "new": "INegatedPatternOperation negated => false,",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "is { } is unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "IRecursivePatternOperation recursive => recursive.PropertySubpatterns.IsEmpty && recursive.DeconstructionSubpatterns.IsEmpty,",
+      "new": "IRecursivePatternOperation recursive => false,",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "== null and != null are unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "when IsNull(binary.LeftOperand == subject ? binary.RightOperand : binary.LeftOperand):",
+      "new": "when binary.OperatorKind == BinaryOperatorKind.Add:",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "a null on the left is unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "when IsNull(binary.LeftOperand == subject ? binary.RightOperand : binary.LeftOperand):",
+      "new": "when IsNull(binary.RightOperand):",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "&& and || are not climbed",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "while (condition.Parent is IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }",
+      "new": "while (condition.Parent is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add }",
+      "killer": "The_measured_branch_fires"
+    },
+    {
+      "name": "! is not climbed",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "or IUnaryOperation { OperatorKind: UnaryOperatorKind.Not })",
+      "new": "or IUnaryOperation { OperatorKind: UnaryOperatorKind.Minus })",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "a dispatch in either arm is enough",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "&& Dispatches(choice.WhenTrue, scope) != Dispatches(whenFalse, scope))",
+      "new": "&& (Dispatches(choice.WhenTrue, scope) || Dispatches(whenFalse, scope)))",
+      "killer": "A_null_test_that_chooses_no_thread_stays_silent"
+    },
+    {
+      "name": "Invoke and RunJobs are unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "{ \"Post\", \"InvokeAsync\", \"Invoke\", \"RunJobs\" }",
+      "new": "{ \"Post\", \"InvokeAsync\" }",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "IDispatcher is unread",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "|| (scope.DispatcherInterface is { } contract",
+      "new": "|| (scope.DispatcherInterface is { } contract && contract.Name.Length < 0",
+      "killer": "Every_null_test_and_every_dispatcher_call_fires"
+    },
+    {
+      "name": "any type's Post is a dispatch",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "DispatchNames.Contains(call.TargetMethod.Name) && IsDispatcher(call.TargetMethod.ContainingType, scope));",
+      "new": "DispatchNames.Contains(call.TargetMethod.Name));",
+      "killer": "A_null_test_that_chooses_no_thread_stays_silent"
+    },
+    {
+      "name": "any property is taken for Application.Current",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "if (!ApplicationValues.IsCurrent(reference, scope.Current) || NullTest(reference) is not { } test)",
+      "new": "if (NullTest(reference) is not { } test)",
+      "killer": "A_null_test_that_chooses_no_thread_stays_silent"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "context.ReportDiagnostic(Diagnostic.Create(Rule, reference.Syntax.GetLocation()));",
+      "new": "context.ReportDiagnostic(Diagnostic.Create(Rule, Location.None));",
+      "killer": "A_suppressed_finding_stays_silent"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "context.ReportDiagnostic(Diagnostic.Create(Rule, reference.Syntax.GetLocation()));",
+      "new": "context.ReportDiagnostic(Diagnostic.Create(Rule, reference.Syntax.GetLocation(), DiagnosticSeverity.Info, null, null));",
+      "killer": "By_default_a_choice_by_the_applications_presence_is_a_warning"
+    },
+    {
+      "name": "generated code is reported",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "public const string Id = \"BNCQ3005\";",
+      "new": "public const string Id = \"BNCQ3005\"; protected override GeneratedCodeAnalysisFlags GeneratedCode => GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs",
+      "old": "/// <summary>The symbols the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The symbols against which the rule compares, resolved once per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

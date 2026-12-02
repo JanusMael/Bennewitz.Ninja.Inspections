@@ -1,0 +1,161 @@
+{
+  // BNCQ3006's own set, by plans/00015 decision 9: the gate shut and open, each converter contract and each theme
+  // member left unread, a member that reads on any thread counted, each way to the application left unread, each
+  // way the rule follows it and each limit on that, the message, the default severity, generated code, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3006.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ConverterThemeReadTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "return current is null || found.IsEmpty ? null : new Scope(current, found);",
+      "new": "return current is null || found.IsEmpty || current.Name.Length > 0 ? null : new Scope(current, found);",
+      "killer": "A_converter_that_reads_the_variant_itself_fires"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "return current is null || found.IsEmpty ? null : new Scope(current, found);",
+      "new": "return new Scope(current ?? compilation.GetSpecialType(SpecialType.System_String).GetMembers(\"Length\").OfType<IPropertySymbol>().First(), found);",
+      "killer": "Without_Avalonia_Base_the_rule_registers_nothing"
+    },
+    {
+      "name": "IMultiValueConverter is unread",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Data.Converters.IMultiValueConverter\"),",
+      "new": "GetTypeByMetadataName(\"Avalonia.Data.Converters.IMultiValueConverterNever\"),",
+      "killer": "A_read_in_a_helper_or_wherever_the_application_is_handed_fires"
+    },
+    {
+      "name": "ActualThemeVariant is unread",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "ImmutableHashSet.Create(new[] { \"ActualThemeVariant\", \"RequestedThemeVariant\" });",
+      "new": "ImmutableHashSet.Create(new[] { \"RequestedThemeVariant\" });",
+      "killer": "A_converter_that_reads_the_variant_itself_fires"
+    },
+    {
+      "name": "RequestedThemeVariant is unread",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "ImmutableHashSet.Create(new[] { \"ActualThemeVariant\", \"RequestedThemeVariant\" });",
+      "new": "ImmutableHashSet.Create(new[] { \"ActualThemeVariant\" });",
+      "killer": "The_message_names_the_member_and_where_it_is_read"
+    },
+    {
+      "name": "Resources, which reads on any thread, is counted",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "ImmutableHashSet.Create(new[] { \"ActualThemeVariant\", \"RequestedThemeVariant\" });",
+      "new": "ImmutableHashSet.Create(new[] { \"ActualThemeVariant\", \"RequestedThemeVariant\", \"Resources\" });",
+      "killer": "Resources_values_and_what_is_not_followed_stay_silent"
+    },
+    {
+      "name": "a pattern variable is not followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "case IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol declared } recursive:",
+      "new": "case IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol declared } recursive when declared.Name.Length < 0:",
+      "killer": "A_converter_that_reads_the_variant_itself_fires"
+    },
+    {
+      "name": "a declared local is not followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "case IVariableDeclaratorOperation { Initializer.Value: { } initial } declarator:",
+      "new": "case IVariableDeclaratorOperation { Initializer.Value: { } initial } declarator when declarator.Symbol.Name.Length < 0:",
+      "killer": "A_converter_that_reads_the_variant_itself_fires"
+    },
+    {
+      "name": "a ?. is taken on the wrong value",
+      "file": "src/CodeQuality/ApplicationValues.cs",
+      "old": "if (parent is IConditionalAccessOperation access && access.WhenNotNull == child)",
+      "new": "if (parent is IConditionalAccessOperation access && access.WhenNotNull != child)",
+      "killer": "A_converter_that_reads_the_variant_itself_fires"
+    },
+    {
+      "name": "a helper that reads Application.Current is not followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "if (bodies.TryGetValue(callee, out Body? helper) && Follow(callee, helper, FromCurrent, bodies, visited) is { } found)",
+      "new": "if (callee.Name.Length < 0 && bodies.TryGetValue(callee, out Body? helper) && Follow(callee, helper, FromCurrent, bodies, visited) is { } found)",
+      "killer": "A_read_in_a_helper_or_wherever_the_application_is_handed_fires"
+    },
+    {
+      "name": "a read of Application.Current is followed through every call",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "if (bodies.TryGetValue(callee, out Body? helper) && Follow(callee, helper, FromCurrent, bodies, visited) is { } found)",
+      "new": "if (bodies.TryGetValue(callee, out Body? helper) && Find(callee, helper, bodies) is { } found)",
+      "killer": "Resources_values_and_what_is_not_followed_stay_silent"
+    },
+    {
+      "name": "a property's getter is not followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "case IPropertyReferenceOperation { Property.GetMethod: { } getter } when Followable(getter):",
+      "new": "case IPropertyReferenceOperation { Property.GetMethod: { } getter } when Followable(getter) && getter.Name.Length < 0:",
+      "killer": "A_read_in_a_helper_or_wherever_the_application_is_handed_fires"
+    },
+    {
+      "name": "the application handed on is not followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "body.Handoffs.Add((handed, call.TargetMethod.OriginalDefinition, parameter.Ordinal));",
+      "new": "_ = handed;",
+      "killer": "The_message_names_the_member_and_where_it_is_read"
+    },
+    {
+      "name": "a parameter never holds the application",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "SymbolEqualityComparer.Default.Equals(parameter.Parameter.ContainingSymbol, method) => parameter.Parameter.Ordinal,",
+      "new": "SymbolEqualityComparer.Default.Equals(parameter.Parameter.ContainingSymbol, method) => (int?)null,",
+      "killer": "The_message_names_the_member_and_where_it_is_read"
+    },
+    {
+      "name": "a read on any parameter counts",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "            if (from == origin)\n",
+      "new": "            if (from == origin || from >= 0)\n",
+      "killer": "Resources_values_and_what_is_not_followed_stay_silent"
+    },
+    {
+      "name": "a virtual method is followed",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "!method.IsVirtual && !method.IsAbstract",
+      "new": "!method.IsAbstract",
+      "killer": "Resources_values_and_what_is_not_followed_stay_silent"
+    },
+    {
+      "name": "the message does not say where the member is read",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "string where = SymbolEqualityComparer.Default.Equals(read.In, method) ? string.Empty : $\" in {read.In.ContainingType.Name}.{read.In.Name}\";",
+      "new": "string where = string.Empty;",
+      "killer": "The_message_names_the_member_and_where_it_is_read"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, location, $\"{type.Name}.{method.Name}\", read.Member, where));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, Location.None, $\"{type.Name}.{method.Name}\", read.Member, where));",
+      "killer": "A_suppressed_finding_stays_silent"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, location, $\"{type.Name}.{method.Name}\", read.Member, where));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, location, DiagnosticSeverity.Info, null, null, $\"{type.Name}.{method.Name}\", read.Member, where));",
+      "killer": "By_default_a_converter_that_reads_the_theme_is_a_warning"
+    },
+    {
+      "name": "generated code is reported",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "public const string Id = \"BNCQ3006\";",
+      "new": "public const string Id = \"BNCQ3006\"; protected override GeneratedCodeAnalysisFlags GeneratedCode => GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ConverterThemeReadAnalyzer.cs",
+      "old": "/// <summary>The symbols the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The symbols against which the rule compares, resolved once per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

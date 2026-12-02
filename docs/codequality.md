@@ -38,6 +38,9 @@ where warnings are errors.
 | [`BNCQ1012`](#bncq1012) | on | A log template is not in the family's one form |
 | [`BNCQ3001`](#bncq3001) | on | An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch |
 | [`BNCQ3002`](#bncq3002) | on | A wait blocks on the task a headless dispatch returns |
+| [`BNCQ3004`](#bncq3004) | on | A headless test assembly does not state its isolation, or states PerAssembly with no warm-up |
+| [`BNCQ3005`](#bncq3005) | on | Whether an application exists decides whether work runs on the UI thread |
+| [`BNCQ3006`](#bncq3006) | on | A converter reads the application's theme |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -433,6 +436,91 @@ does a `Result` read after the task was awaited: suppress such a finding where i
 take the value from the `await`. Inert in a compilation that cannot name
 `Avalonia.Headless.HeadlessUnitTestSession`, which is every project that does not reference
 `Avalonia.Headless`.
+
+### BNCQ3004
+
+**A headless test assembly does not state its isolation, or states PerAssembly with no warm-up.** No
+counterpart.
+
+Under Avalonia's default isolation, `PerTest`, the headless session clears the UI thread as each dispatch
+starts and ends, so a thread an earlier test left running can take it, and a dispatch fails in
+`VerifyAccess`, now and then, in whichever test comes next. `PerAssembly` avoids that, but gives every test in
+the assembly one application, which breaks ordinary tests beside the headless ones, and it needs one dispatch
+before any test, or a thread that reads `Dispatcher.UIThread` first owns it for good. Neither level is right
+everywhere, so the rule asks that the choice be written. What was measured is in
+[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
+of `docs/avalonia-gotchas.md`.
+
+A headless test assembly is one that declares `[assembly: AvaloniaTestApplication]`, has an `[AvaloniaFact]` or
+`[AvaloniaTheory]` test, or calls `HeadlessUnitTestSession.Dispatch`, as plain `[Fact]`s that run headless do.
+With no `[assembly: AvaloniaTestIsolation]`, the finding is on the `AvaloniaTestApplication` attribute, or else
+on the first such test or call. State `PerTest` where ordinary tests share the assembly, and `PerAssembly` where
+every test runs through the session. Under `PerAssembly`, the finding is on the isolation attribute unless an
+`[assembly: AssemblyFixture(typeof(X))]` warms up: `X` calls `Dispatch` in a method or constructor it declares,
+or in a method the compilation declares that one of them calls, one call deep, not through a virtual or
+interface method or a delegate.
+
+```csharp
+[assembly: AvaloniaTestApplication(typeof(TestApp))]
+[assembly: AvaloniaTestIsolation(AvaloniaTestIsolationLevel.PerAssembly)]
+[assembly: AssemblyFixture(typeof(HeadlessWarmUp))]
+
+public sealed class HeadlessWarmUp : IAsyncLifetime
+{
+    public async ValueTask InitializeAsync() => await Session.Dispatch(() => { }, CancellationToken.None);
+
+    public ValueTask DisposeAsync() => default;
+}
+```
+
+Inert in a compilation that cannot name `Avalonia.Headless.HeadlessUnitTestSession`, which is every project
+that does not reference `Avalonia.Headless`, directly or through another package or project.
+
+### BNCQ3005
+
+**Whether an application exists decides whether work runs on the UI thread.** No counterpart.
+
+A branch that runs work inline when `Application.Current` is null, and posts it to a dispatcher otherwise,
+takes an application for a running message loop. Under headless `PerAssembly` isolation every test in the
+assembly sees the session's application, whose dispatcher runs only inside a dispatch, and after an
+application's main loop has ended nobody pumps it either, so the posted work never runs. Such a branch broke
+ordinary tests the moment their assembly moved to `PerAssembly`, which
+[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
+of `docs/avalonia-gotchas.md` records.
+
+The rule reads a condition, in an `if` with an `else` or a conditional expression, that tests
+`Application.Current` against null, by `is null`, `is not null`, `== null`, `!= null`, or `is { }` and
+`is not { }` with or without a variable, alone or joined to other tests by `&&`, `||` or `!`, where one arm
+calls `Post`, `InvokeAsync`, `Invoke` or `RunJobs` on a dispatcher and the other does not. A null-guarded read,
+`Application.Current?.PlatformSettings`, or an `is { } app` that guards a use of `app`, chooses no thread and is
+not reported, and neither is an `if` with no `else`.
+
+The fix is to decide by the thread, `Dispatcher.UIThread.CheckAccess()`, or to take the dispatcher as a
+dependency a test can replace. Inert in a compilation that does not reference `Avalonia.Base`, directly or
+through another package or project, or cannot name `Avalonia.Application`.
+
+### BNCQ3006
+
+**A converter reads the application's theme.** No counterpart.
+
+`Application.ActualThemeVariant` and `RequestedThemeVariant` are Avalonia properties whose getters check the
+thread. Measured on Avalonia 12.1.3, read through `Application.Current` from a thread other than the UI
+thread, both threw `InvalidOperationException`, every time, while `Resources`, `Styles`, `TryGetResource`,
+`FindResource` and `TryFindResource` read on any thread. A binding calls its converter on the UI thread, so a
+running application never shows it; a test that calls the converter itself, outside a dispatch, does, and under
+headless `PerAssembly` isolation, where every test sees an application, the converter's own null check on
+`Application.Current` no longer keeps it away.
+
+The rule reports, in a type that implements `IValueConverter` or `IMultiValueConverter`, a `Convert` or
+`ConvertBack` that reads either member on the application: in its own body; in a method the compilation
+declares that it calls and that reads `Application.Current` itself, a property's getter included; or wherever
+either hands the application on, as an argument to a method the compilation declares, at any depth. A call
+through a virtual or interface method or a delegate is not followed. The finding is on the method, and its
+message names the method that reads the member.
+
+The fix is to take the theme from the binding, as a `MultiBinding` value or a converter parameter, or to
+resolve the brush in the view. Inert in a compilation that does not reference `Avalonia.Base`, directly or
+through another package or project, or cannot name `Avalonia.Application`.
 
 ## Licence
 
