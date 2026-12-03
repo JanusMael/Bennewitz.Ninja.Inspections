@@ -4,6 +4,9 @@
   <PropertyGroup>
     <AssemblyName>AssemblyQuality.Fixtures.KeyedDebug</AssemblyName>
     <SolutionFriendGrants>false</SolutionFriendGrants>
+    <!-- Passes keys BNAQ1011 must report, on purpose, for its tests; BNCQ1011, its source-side counterpart, would
+         report each of them too. The IL the tests read is the same either way. -->
+    <NoWarn>$(NoWarn);BNCQ1011</NoWarn>
     <Optimize>false</Optimize>
     <DebugType>portable</DebugType>
   </PropertyGroup>
