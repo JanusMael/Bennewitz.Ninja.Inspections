@@ -102,6 +102,10 @@ The family's one project, the analyzer, packed as `Bennewitz.Ninja.CodeQuality`.
 | `CodeQuality/ApplicationValues.cs` | The gate the rules about `Application.Current` share, a reference to `Avalonia.Base` and the property itself, and the value a `?.` is taken on |
 | `CodeQuality/Rules/AppPresenceDispatchAnalyzer.cs` | `BNCQ3005`: a null test of `Application.Current` that chooses between running work inline and posting it to a dispatcher, by plans/00015 |
 | `CodeQuality/Rules/ConverterThemeReadAnalyzer.cs` | `BNCQ3006`: a converter that reads the application's theme variant, itself, through a helper that reads `Application.Current`, or wherever the application is handed on, by plans/00015 and the developer's decision of 2026-12-02 on depth |
+| `CodeQuality/GeneratedFiles.cs` | A file a tool wrote, by its name or its header, for the rules that read generated code and report outside it: `BNCQ1012`, `BNCQ1011` and `BNCQ3003`. Roslyn's own heuristic also reads `[GeneratedCode]`, which a partial method carries through its generated half |
+| `CodeQuality/ResourceKeys.cs` | Plans/00013 decision 3's following, which `BNCQ1011` and `BNCQ3003` share: the key attribute matched by its full name and the class it names, and a key followed through locals, conditionals, `??`, switch expressions, tuples and a parameter's callers, to a depth of eight, to a named constant, a marked parameter, or another value with why, as `BNAQ1011`'s `KeyFlow` follows one in IL. Bodies are recorded as the compiler hands them over and followed at the compilation's end |
+| `CodeQuality/Rules/HelperKeyAnalyzer.cs` | `BNCQ1011`: a key given to a marked parameter that is not one of its key class's constants, named, and a marked method made into a delegate, by plans/00013 |
+| `CodeQuality/Rules/ResourceLookupAnalyzer.cs` | `BNCQ3003`: an Avalonia resource lookup whose key does not come from a marked parameter, outside test projects, by plans/00013 |
 | `CodeQuality/AnalyzerReleases.Unshipped.md`, `AnalyzerReleases.Shipped.md` | Release tracking (RS2007, RS2008): every rule is listed in one of them |
 
 ### Rules

@@ -1,0 +1,133 @@
+{
+  // BNCQ3003's own set, by plans/00013 decision 9: the gate shut and open, test projects, each lookup left unread, a
+  // method of the same name counted, the key found by place, a marked parameter not taken as clean, the message, the
+  // default severity, generated code, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3003.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ResourceLookupTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(\"Avalonia.Controls.IResourceNode\")",
+      "new": "compilation.GetTypeByMetadataName(\"Avalonia.Controls.IResourceNodeNever\")",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "INamedTypeSymbol? node = avalonia ? compilation.GetTypeByMetadataName(\"Avalonia.Controls.IResourceNode\") : null;",
+      "new": "INamedTypeSymbol? node = compilation.GetTypeByMetadataName(\"Avalonia.Controls.IResourceNode\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_Avalonia_Base_the_rule_registers_nothing"
+    },
+    {
+      "name": "a test project is read",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "if (TestFrameworks.Contains(identity.Name))",
+      "new": "if (TestFrameworks.Contains(identity.Name) && identity.Name.Length < 0)",
+      "killer": "In_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "GetResourceObservable is unread",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "new[] { \"TryGetResource\", \"FindResource\", \"TryFindResource\", \"GetResourceObservable\" }",
+      "new": "new[] { \"TryGetResource\", \"FindResource\", \"TryFindResource\" }",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "TryFindResource is unread",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "new[] { \"TryGetResource\", \"FindResource\", \"TryFindResource\", \"GetResourceObservable\" }",
+      "new": "new[] { \"TryGetResource\", \"FindResource\", \"GetResourceObservable\" }",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "a resource node's TryGetResource is unread",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "return method.Name == \"TryGetResource\"",
+      "new": "return method.Name == \"TryGetResourceNever\"",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "any TryGetResource is a lookup",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "&& (SymbolEqualityComparer.Default.Equals(type, scope.Node) || type.AllInterfaces.Contains(scope.Node, SymbolEqualityComparer.Default));",
+      "new": ";",
+      "killer": "Adding_a_resource_and_a_lookup_outside_Avalonia_stay_silent"
+    },
+    {
+      "name": "a markup extension's constructor is unread",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "case IObjectCreationOperation { Constructor: { } constructor } creation when IsExtension(constructor.ContainingType, scope):",
+      "new": "case IObjectCreationOperation { Constructor: { } constructor } creation when IsExtension(constructor.ContainingType, scope) && constructor.Parameters.Length < 0:",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "a markup extension's ResourceKey is unread",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "when IsExtension(property.ContainingType, scope):",
+      "new": "when IsExtension(property.ContainingType, scope) && property.Name.Length < 0:",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "the key is found by its place",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "if (argument.Parameter?.Name == name && !argument.IsImplicit)",
+      "new": "if (argument.Parameter?.Ordinal == 0 && !argument.IsImplicit)",
+      "killer": "Each_lookup_fires_where_the_attribute_is_not_declared"
+    },
+    {
+      "name": "a marked parameter is not clean",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": ".Where(value => value.Kind != KeyKind.Marked)",
+      "new": ".Where(value => value.Kind != KeyKind.Other)",
+      "killer": "A_key_from_a_marked_parameter_is_clean_and_any_other_fires"
+    },
+    {
+      "name": "a marked parameter ends no path",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "into.Add(new KeyValue(KeyKind.Marked, $\"{OwnerOf(parameter)}({parameter.Name})\", at.Syntax.GetLocation(), null, parameter));",
+      "new": "Other(\"a marked parameter\", at, into);",
+      "killer": "A_key_from_a_marked_parameter_is_clean_and_any_other_fires"
+    },
+    {
+      "name": "the message does not say where a value arises",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": ".Select(value => $\"{(value.Kind == KeyKind.Constant ? \"the constant \" : string.Empty)}{value.Text} ({ResourceKeys.At(value.Location)})\")",
+      "new": ".Select(value => value.Text)",
+      "killer": "The_message_names_the_lookup_and_each_value"
+    },
+    {
+      "name": "generated code is reported",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "if (written)",
+      "new": "if (written && tree.Length < 0)",
+      "killer": "Generated_code_is_not_reported"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, lookup.Place.GetLocation(), lookup.Member, string.Join(\"; \", wrong)));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, Location.None, lookup.Member, string.Join(\"; \", wrong)));",
+      "killer": "A_suppressed_finding_stays_silent"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, lookup.Place.GetLocation(), lookup.Member, string.Join(\"; \", wrong)));",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, lookup.Place.GetLocation(), DiagnosticSeverity.Info, null, null, lookup.Member, string.Join(\"; \", wrong)));",
+      "killer": "By_default_a_lookup_is_a_warning"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
+      "old": "/// <summary>The lookup as a message names it.</summary>",
+      "new": "/// <summary>The lookup, as a message names it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

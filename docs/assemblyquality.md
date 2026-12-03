@@ -85,7 +85,7 @@ forbid nothing, returns zero findings and reads exactly like a clean result. `In
 tells "nothing is wrong" apart from "nothing was checked" — which is the failure every guard this
 library replaced actually had.
 
-**Source-side counterparts.** Three of these rules also exist as Roslyn analyzers in
+**Source-side counterparts.** Four of these rules also exist as Roslyn analyzers in
 [Bennewitz.Ninja.CodeQuality](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/codequality.md), with the same
 number under the `BNCQ` prefix. The analyzer reports at the line as it is typed and reads the source,
 internal code included. This package reads what actually shipped, including everything a source
@@ -256,7 +256,8 @@ var rule = new ConfinedUseRule(
   is the control it extends. The use is allowed wherever every value that argument takes traces, as `BNAQ1011`
   follows a key, to a parameter marked `[ResourceKey]`, directly or through private methods. A literal, a field, a
   computed key, or a parameter the attribute does not mark is allowed only by a place, inside a marked method or
-  not:
+  not. At compile time, [`BNCQ3003`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/codequality.md#bncq3003)
+  reports every Avalonia resource lookup whose key does not come from a marked parameter:
 
   ```csharp
   // A resource is looked up only by a key a marked helper was given.
@@ -337,5 +338,6 @@ value its key takes and where that value arises, and every delegate made of a me
 from it. `Inspected` is the number of calls to marked parameters, zero where none is called, which is what a
 misspelt attribute leaves. `Skipped` names an assembly with no file to read, a method body the decompiler cannot
 read, a marked parameter that takes no `string`, an attribute without one type, given to its constructor, that
-resolves, a key class with no `const string` field, and two fields of one class that hold one value. It has no
-source-side counterpart yet.
+resolves, a key class with no `const string` field, and two fields of one class that hold one value. Its
+source-side counterpart is [`BNCQ1011`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/codequality.md#bncq1011),
+which reads the source and so reports a literal that equals a key, where this rule cannot tell the two apart.

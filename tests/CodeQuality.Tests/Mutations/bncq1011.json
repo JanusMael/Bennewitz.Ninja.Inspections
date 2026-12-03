@@ -1,0 +1,224 @@
+{
+  // BNCQ1011's own set, by plans/00013 decision 9: the gate shut and open, the attribute matched by its full name and
+  // its key class read, each path the following takes and each limit on it, each reason a parameter is not followed,
+  // a constant or a mark of another class passed, delegates, the message, the default severity, generated code, and
+  // a control. Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1011.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/HelperKeyTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "ResourceKeys.CanName(compilation) ? new Scope(compilation.Assembly) : null;",
+      "new": "ResourceKeys.CanName(compilation) && compilation.AssemblyName == \"never\" ? new Scope(compilation.Assembly) : null;",
+      "killer": "Each_value_that_is_not_a_named_constant_of_the_key_class_fires"
+    },
+    {
+      "name": "the gate opens where the attribute cannot be named",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "ResourceKeys.CanName(compilation) ? new Scope(compilation.Assembly) : null;",
+      "new": "new Scope(compilation.Assembly);",
+      "killer": "Where_the_compilation_cannot_name_the_attribute_the_rule_registers_nothing"
+    },
+    {
+      "name": "the attribute is matched outside its namespace",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "&& type.ContainingNamespace?.ToDisplayString() == \"Bennewitz.Ninja\"",
+      "new": "&& type.ContainingNamespace?.ToDisplayString() != \"Bennewitz.Ninja\"",
+      "killer": "Each_value_that_is_not_a_named_constant_of_the_key_class_fires"
+    },
+    {
+      "name": "the key class is never read",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "? keys",
+      "new": "? null",
+      "killer": "Each_value_that_is_not_a_named_constant_of_the_key_class_fires"
+    },
+    {
+      "name": "a constant of any class passes",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "KeyKind.Constant => SymbolEqualityComparer.Default.Equals(value.Field!.ContainingType.OriginalDefinition, keyClass.OriginalDefinition),",
+      "new": "KeyKind.Constant => true,",
+      "killer": "Each_value_that_is_not_a_named_constant_of_the_key_class_fires"
+    },
+    {
+      "name": "a parameter marked with any class passes",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "&& SymbolEqualityComparer.Default.Equals(other.OriginalDefinition, keyClass.OriginalDefinition),",
+      "new": "&& other.Name.Length >= 0,",
+      "killer": "A_parameter_marked_with_another_class_fires"
+    },
+    {
+      "name": "a string constant is not a constant",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "case IFieldReferenceOperation { Field: { IsConst: true, Type.SpecialType: SpecialType.System_String } field } reference:",
+      "new": "case IFieldReferenceOperation { Field: { IsConst: false, Type.SpecialType: SpecialType.System_String } field } reference:",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a declared local is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Add(declarator.Symbol, Store.Of(initial));",
+      "new": "Add(declarator.Symbol, Store.Unknown(\"which is not followed\", initial));",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "an assignment is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Add(variable, Store.Of(assignment.Value));",
+      "new": "Add(variable, Store.Unknown(\"which is not followed\", assignment.Value));",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a deconstruction is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Deconstruct(deconstruction.Target, deconstruction.Value);",
+      "new": "_ = deconstruction;",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a conditional's second arm is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Trace(whenFalse, depth, visited, into);",
+      "new": "_ = whenFalse;",
+      "killer": "One_wrong_value_among_right_ones_fires"
+    },
+    {
+      "name": "a ?? is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "case ICoalesceOperation coalesce:",
+      "new": "case ICoalesceOperation coalesce when coalesce.Type is null:",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a switch expression is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "case ISwitchExpressionOperation switched:\n                foreach (ISwitchExpressionArmOperation arm in switched.Arms)\n                {\n                    Trace(arm.Value",
+      "new": "case ISwitchExpressionOperation switched when switched.Arms.Length < 0:\n                foreach (ISwitchExpressionArmOperation arm in switched.Arms)\n                {\n                    Trace(arm.Value",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a tuple's named element is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "case IFieldReferenceOperation { Instance: { } tuple } element when TupleItem(element.Field) is int item:",
+      "new": "case IFieldReferenceOperation { Instance: { } tuple } element when TupleItem(element.Field) is int item && item < 0:",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a tuple's element is read one along",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "? name[4] - '1'",
+      "new": "? name[4] - '0'",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "no call is kept",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, _assembly) || Surface.IsVisibleOutside(target))",
+      "new": "if (target.Name.Length >= 0)",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a caller's argument is not followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Trace(argument, depth + 1, visited, into);",
+      "new": "Other(\"a caller's argument\", argument, into);",
+      "killer": "A_named_constant_reached_by_each_path_the_rule_follows_stays_silent"
+    },
+    {
+      "name": "a parameter no call gives a value passes",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "Other($\"{named}, which no call in the compilation gives a value\", at, into);",
+      "new": "_ = named;",
+      "killer": "A_parameter_no_call_gives_a_value_fires"
+    },
+    {
+      "name": "the depth is one more",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "if (depth >= Depth)",
+      "new": "if (depth > Depth)",
+      "killer": "A_path_eight_callers_deep_is_followed_and_nine_is_reported"
+    },
+    {
+      "name": "the depth is one less",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "if (depth >= Depth)",
+      "new": "if (depth >= Depth - 1)",
+      "killer": "A_path_eight_callers_deep_is_followed_and_nine_is_reported"
+    },
+    {
+      "name": "a method visible outside is followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "return \"of a method visible outside its assembly\";",
+      "new": "return null;",
+      "killer": "The_message_says_why_a_parameter_is_not_followed"
+    },
+    {
+      "name": "an implicit implementation is followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "if (method.IsOverride || !method.ExplicitInterfaceImplementations.IsEmpty || ImplementsAnInterface(method))",
+      "new": "if (method.IsOverride || !method.ExplicitInterfaceImplementations.IsEmpty)",
+      "killer": "The_message_says_why_a_parameter_is_not_followed"
+    },
+    {
+      "name": "a method made into a delegate is followed",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "return _delegated.ContainsKey(Normal(method)) ? \"of a method made into a delegate\" : null;",
+      "new": "return null;",
+      "killer": "A_parameter_whose_callers_the_compilation_cannot_all_see_fires"
+    },
+    {
+      "name": "a lambda's parameter is followed as a method's",
+      "file": "src/CodeQuality/ResourceKeys.cs",
+      "old": "if (parameter.ContainingSymbol is not IMethodSymbol method || method.MethodKind is MethodKind.AnonymousFunction)",
+      "new": "if (parameter.ContainingSymbol is not IMethodSymbol method)",
+      "killer": "The_message_says_why_a_parameter_is_not_followed"
+    },
+    {
+      "name": "a marked method made into a delegate is not reported",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "case IMethodReferenceOperation reference when reference.Method.Parameters.Any(parameter => ResourceKeys.Mark(parameter) is not null):",
+      "new": "case IMethodReferenceOperation reference when reference.Method.Parameters.Any(parameter => ResourceKeys.Mark(parameter) is not null) && reference.Method.Name.Length < 0:",
+      "killer": "A_marked_method_made_into_a_delegate_fires"
+    },
+    {
+      "name": "the message does not say where a value arises",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": ".Select(value => $\"{Why(value, keyClass)} ({ResourceKeys.At(value.Location)})\")",
+      "new": ".Select(value => Why(value, keyClass))",
+      "killer": "The_message_names_each_value_and_where_it_arises"
+    },
+    {
+      "name": "generated code is reported",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "if (Generated(argument.Syntax.SyntaxTree) || ResourceKeys.KeyClass(ResourceKeys.Mark(parameter)!) is not { } keyClass)",
+      "new": "if (ResourceKeys.KeyClass(ResourceKeys.Mark(parameter)!) is not { } keyClass)",
+      "killer": "Generated_code_is_not_reported"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, argument.Syntax.GetLocation(),",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, Location.None,",
+      "killer": "A_suppressed_finding_stays_silent"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "end.ReportDiagnostic(Diagnostic.Create(Rule, argument.Syntax.GetLocation(),",
+      "new": "end.ReportDiagnostic(Diagnostic.Create(Rule, argument.Syntax.GetLocation(), DiagnosticSeverity.Info, null, null,",
+      "killer": "By_default_a_wrong_key_is_a_warning"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/HelperKeyAnalyzer.cs",
+      "old": "/// <summary>What the rule needs of a compilation it is in: the assembly whose methods it follows into.</summary>",
+      "new": "/// <summary>What the rule needs of a compilation in scope: the assembly whose methods it follows into.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

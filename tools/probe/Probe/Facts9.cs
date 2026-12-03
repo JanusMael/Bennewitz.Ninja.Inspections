@@ -48,7 +48,9 @@ internal static partial class Facts9
     {
         foreach (Type type in (Type[])[typeof(ContentControl), typeof(UserControl), typeof(Border), typeof(Panel), typeof(ContentPresenter), typeof(ListBoxItem), typeof(ComboBoxItem), typeof(TabItem)])
         {
+#pragma warning disable BNCQ3003 // The probe measures what Avalonia finds for the implicit theme of each type it names.
             bool found = Application.Current!.TryGetResource(type, ThemeVariant.Default, out object? value);
+#pragma warning restore BNCQ3003
             string what = found && value is ControlTheme theme
                 ? "ControlTheme, Template " + (theme.Setters.OfType<Setter>().FirstOrDefault(s => s.Property == TemplatedControl.TemplateProperty)?.Value?.GetType().Name ?? "none")
                 : found ? value?.GetType().Name ?? "null" : "none";

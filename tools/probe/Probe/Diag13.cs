@@ -334,7 +334,9 @@ internal static partial class Facts9
 
         foreach (object key in host.Resources.Keys)
         {
+#pragma warning disable BNCQ3003 // The probe measures what Avalonia finds for each key the dictionary holds.
             if (host.Resources.TryGetResource(key, null, out object? value) && ReferenceEquals(value, theme))
+#pragma warning restore BNCQ3003
             {
                 return key is Type type ? "{x:Type " + type.Name + "}" : key.ToString() ?? "?";
             }
