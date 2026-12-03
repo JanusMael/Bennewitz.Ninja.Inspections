@@ -474,6 +474,7 @@ documents, by the developer's decision of 2026-10-12.
 | 2026-12-03 | DiffView | On plan 00013's id message: whether a key class may be the control that declares its own key, `DiffPanePresenter.TextAreaThemeKey`, a public constant its surface gate pins; and `DiffBrushes`' table of 30 colour tokens, each a key and a fallback, looked up in a loop, which `BNCQ1011` could never pass, with two shapes offered for letting a table through: a sealed static array whose keys are named constants, or the attribute on a field | Received, and a receipt sent the same day. The developer decided on 2026-12-03, by /choices, after a comparison of the options, that a table is not followed: a key read out of an array is reported by both rules, as `BNAQ1011` reports it in IL, and `docs/codequality.md` names one call per key to the marked helper as the fix, each line still pairing its key with its fallback. Any class the attribute names is a key class, the control included, with `BNAQ1011`'s every-constant check as the caveat. The outcome was sent the same day, its text approved by the developer |
 | 2026-12-03 | Templates | `bbavalonia` takes plan 00013's rules: the pull request that raises its pin to the release carrying `BNCQ1011` and `BNCQ3003` gives it the attribute, a key class and one keyed helper used by a real lookup, with a plant proving the rule runs, by its maintainer's decision; and CodeQuality `2026.4.1202` is pinned in every template, JanusMael/Bennewitz.Ninja.Templates#133 | Received, and a receipt sent the same day. It wants the version when it is out, and word if the attribute's shape has changed; DiffView's table question left it as it was |
 | 2026-12-03 | DiffView | Plans 00013's and 00015's readings match its code: `BNCQ3004` at `BaselineTestApp.cs` and `HeadlessTestApp.cs`, which declare `[AvaloniaTestApplication]` and no isolation; at its bump, `DiffPanePresenter`'s lookup goes through a helper marked with its own class, and `DiffBrushes`' table becomes one call per key, each a named constant with its fallback; it runs neither `BNAQ1010` nor `BNAQ1011`. Its pin stays at `2026.4.1104` until one bump, with Templates' conventions sync, after its plan 00037 merges, taking the newest CodeQuality release then. It notes that Avalonia.Headless 12.1.2's documentation calls `PerTest` the default | Received, and a receipt sent the same day. `docs/codequality.md`'s `BNCQ3004` section already says `PerTest` is the default. Nothing asked of this repository |
+| 2026-12-03 | Templates | CodeQuality `2026.4.1203` taken: JanusMael/Bennewitz.Ninja.Templates#134 pins it in every template. A generated `bbavalonia` declares the attribute once, internal, a `Palette` key class with a marked `Palette.Brush`, and a converter calling it once per key, with a headless test that fails where a key names no brush; plants fired `BNCQ3003` at a `FindResource` past the helper and `BNCQ1011` at a literal key, and a renamed `x:Key` passed the build and failed that test, as designed. Every template verifies and the root tests pass 276 of 276 | Received; no reply asked for. Nothing asked of this repository |
 
 ### Rule backlog
 
@@ -1183,10 +1184,33 @@ repository kept under `tools/`.
   refuses as a summary missing a count. `InProcessLogTests.A_summary_that_prints_every_count_for_no_tests_is_red`
   gives the green capture's line every count at none, so the floor alone decides it.
 
+### Plan 00016, measured
+
+[Plan 00016](plans/00016-mutate-reads-every-test-form.md), approved 2026-12-03 and merged as #174: `mutate` reads a test in
+every form xUnit runs, and an expression-bodied test's body ends where it does.
+
+| Step | Result |
+|---|---|
+| 2, the reading | **Measured 2026-12-03** in scratch, by a file-based app holding the reader as it is and as decisions 1 and 2 describe, over the 292 `.cs` files under `tests/` in this repository at `51b5051` and DiffView at `8e51345`, `bin`, `obj` and the like pruned. **Tests newly seen: 99.** 90 are real tests in 10 of CodeQuality's rule test files, `CancellationTokenTests` 14, `SurfaceLeakTests` 14, `RxProducerCatchTests` 11, `UnguardedCallbackTests` 11, `RxAsyncDelegateTests` 10, `RxTimeOperatorTests` 10, `NamespaceShadowTests` 8, `GateReleaseTests` 7 and `DispatcherTimerTickTests` 5, none of them named by a set, and `HeadlessIsolationTests`, whose two are not tests (below). 7 are DiffView's, in `MenuSnapshotTests` and `MinimapSnapshotTests`, each of which declared none before, and no DiffView set names either. **Bodies ending elsewhere: 77**, 73 here and 4 in DiffView's `CorpusExclusionTests`, `CorpusTests`, `DecisionFileTests` and `StartupTests`, every one an expression body, which ran on into the next test before. **Markers credited to another test: none.** **Verbatim strings at the left margin: none**; the 39 lines a test file starts at the margin are class attributes. **Sets:** 9 committed here and 23 in DiffView name test files; of the files that gain a test, `bncq3004.json`'s alone is named, and no DiffView set's file gains one, so nothing is owed to DiffView. Decision 2, read as written, ends 1,893 bodies at their opening brace (below) |
+
+### Where step 2 departs from plan 00016
+
+- **Decision 2, as written, is refuted.** "The first non-blank line after the declaration that is indented no deeper
+  than the declaration" is the lone `{` that opens a block body in this repository and in DiffView, so 1,893 bodies
+  would end on their second line. The developer decided on 2026-12-03, by /choices, that a block body, one whose next
+  line at the declaration's depth is a lone `{`, ends as it does now, at the `}` at that depth, and an expression body
+  at its next line at that depth or shallower. Measured, that rule moves no block body and gives the 77 above.
+- **Two of the methods decision 1 adds are not tests.** `HeadlessIsolationTests`' test of a plain `[Fact]` that
+  dispatches writes, inside its C# source string, `[Fact]` on one line and `public Task Shows() => …` on the next,
+  twice, which a line reader takes for two tests of the class; `bncq3004.json` names the file, so its full run would
+  hold them to a kill nothing can make. The developer decided on 2026-12-03, by /choices, that step 3 rewrites that
+  source with each `[Fact]` on its method's line, the form the reader passes over and the one plan 00015's step 3 used
+  for an `[AvaloniaTheory]`; the test compiles the same source.
+
 ### Follow-ups
 
 - **`mutate` declares no test written `public Task Name() =>`.** `Setup`'s `TestMethod` pattern takes only
   `public void` and `public async Task`, as DiffView's runner did, so a set over CodeQuality's rule tests, which
   return `Task` without `async`, is refused for killers its files "do not declare". Found 2026-11-19 by plan 00010's
   set, whose tests were written `async` instead. The pattern is code moved from DiffView, changed only by a plan
-  (`src/AGENTS.md`), so widening it waits for the developer.
+  (`src/AGENTS.md`), so widening it waits for the developer. Taken on by plan 00016, approved 2026-12-03 (#174).
