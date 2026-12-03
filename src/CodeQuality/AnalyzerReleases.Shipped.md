@@ -45,3 +45,12 @@ Rule ID | Category | Severity | Notes
 BNCQ3004 | Bennewitz.Ninja.CodeQuality | Warning | A headless test assembly does not state its isolation, or states PerAssembly with no warm-up
 BNCQ3005 | Bennewitz.Ninja.CodeQuality | Warning | Whether an application exists decides whether work runs on the UI thread
 BNCQ3006 | Bennewitz.Ninja.CodeQuality | Warning | A converter reads the application's theme
+
+## Release 2026.4.1203
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1011 | Bennewitz.Ninja.CodeQuality | Warning | A key given to a marked parameter is not one of its key class's constants
+BNCQ3003 | Bennewitz.Ninja.CodeQuality | Warning | An Avalonia resource lookup's key does not come from a marked parameter
