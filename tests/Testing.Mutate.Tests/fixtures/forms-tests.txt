@@ -1,0 +1,50 @@
+// Every form of test xUnit runs that plans/00016 adds to the reader, beside a method of each form that is no
+// test, and a marker in the test after an expression-bodied one, which a body read by its closing brace alone
+// would credit to the expression-bodied test.
+
+public sealed class FormTests
+{
+    [Fact]
+    public Task An_expression_bodied_task() => Task.CompletedTask;
+
+    [Fact]
+    public void A_block_after_an_expression_body()
+    {
+        // inert-at-pin: Fixture.Package 1.0.0
+    }
+
+    [AvaloniaFact]
+    public async ValueTask A_value_task_that_awaits()
+    {
+        await Task.Yield();
+    }
+
+    [Fact]
+    public static void A_static_fact()
+    {
+    }
+
+    [Theory]
+    [InlineData(1)]
+    public static async Task A_static_theory_that_awaits(int value)
+    {
+        await Task.Delay(value);
+    }
+
+    [Fact]
+    public ValueTask An_expression_body_over_two_lines() =>
+        ValueTask.CompletedTask;
+
+    [Fact]
+    public int Not_a_test_though_it_carries_the_attribute() => 0;
+
+    public Task Not_a_test_returning_a_task() => Task.CompletedTask;
+
+    public static async ValueTask Not_a_test_returning_a_value_task()
+    {
+        await Task.Yield();
+    }
+
+    [Fact]
+    public Task The_last_test_ends_at_the_class() => Task.CompletedTask;
+}

@@ -90,7 +90,9 @@ summary of more than no tests with no error and no failure reads as green: a fil
 ### Completeness
 
 A set that names its test files is held to every test in them: a full run fails while any of them was killed by no
-mutation. A test no mutation of yours can break, one that asks about a dependency, is excused by a line in its body,
+mutation. A test is a public method, `static` or not, `async` or not, returning `void`, `Task` or `ValueTask`, whose
+attributes, on the lines above it, hold a `Fact` or a `Theory`, xUnit's or Avalonia's; the files are read by lines, so
+a method written on its attribute's line is not one. A test no mutation of yours can break, one that asks about a dependency, is excused by a line in its body,
 `// inert-at-pin: <package> <version>`, while the set's pins hold that package at that version. A moved pin, a
 marker in no test, and a marked test some mutation killed anyway each fail the run.
 

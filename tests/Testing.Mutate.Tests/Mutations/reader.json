@@ -1,0 +1,76 @@
+{
+  // What plans/00016 changes in the reader of a set's test files: a test in every form xUnit runs, and no method that is
+  // not one, and an expression body ended where it ends, a block body where it always has.
+  // Run with this repository's build of the tool, from outside the worktrees it cuts:
+  //   dotnet tests/Testing.Mutate.Tests/bin/Release/net10.0/Testing.Mutate.dll --set tests/Testing.Mutate.Tests/Mutations/reader.json
+  "project": "tests/Testing.Mutate.Tests/Testing.Mutate.Tests.csproj",
+  "tests": [
+    "tests/Testing.Mutate.Tests/ReaderTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "a static test is not read",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "public\\s+(?:static\\s+)?(?:async\\s+)?",
+      "new": "public\\s+(?:async\\s+)?",
+      "killer": "Each_form_xUnit_runs_is_read_as_a_test"
+    },
+    {
+      "name": "an async test is read only as it was",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "(?:async\\s+)?(?:void|Task|ValueTask)",
+      "new": "(?:void|Task|ValueTask|async\\s+Task)",
+      "killer": "Each_form_xUnit_runs_is_read_as_a_test"
+    },
+    {
+      "name": "a test returning a ValueTask is not read",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "|Task|ValueTask)",
+      "new": "|Task)",
+      "killer": "Each_form_xUnit_runs_is_read_as_a_test"
+    },
+    {
+      "name": "a test returning a Task is not read",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "(?:void|Task|ValueTask)",
+      "new": "(?:void|ValueTask)",
+      "killer": "A_set_whose_killer_is_written_public_Task_is_accepted"
+    },
+    {
+      "name": "a method returning anything is read",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "(?:void|Task|ValueTask)\\s+(?<name>",
+      "new": "\\w+\\s+(?<name>",
+      "killer": "A_method_of_those_forms_that_is_no_test_is_not_read"
+    },
+    {
+      "name": "an expression body runs to the next closing brace",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "if (next >= lines.Length || lines[next].Trim() != \"{\")",
+      "new": "if (next >= lines.Length)",
+      "killer": "A_marker_after_an_expression_bodied_test_is_credited_to_the_test_whose_body_holds_it"
+    },
+    {
+      "name": "a block body ends at the brace that opens it",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "lines[next].Trim() != \"{\"",
+      "new": "lines[next].Trim() != \"{ \"",
+      "killer": "A_marker_after_an_expression_bodied_test_is_credited_to_the_test_whose_body_holds_it"
+    },
+    {
+      "name": "a body ends only shallower than its declaration",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "line.Length - line.TrimStart().Length <= depth",
+      "new": "line.Length - line.TrimStart().Length < depth",
+      "killer": "A_marker_after_an_expression_bodied_test_is_credited_to_the_test_whose_body_holds_it"
+    },
+    {
+      "name": "a comment of the reader's changes",
+      "file": "src/Testing.Mutate/Setup.cs",
+      "old": "indented no deeper than <paramref name=\"depth\"/>, or the end of the file.",
+      "new": "indented no deeper than <paramref name=\"depth\"/>, else the file's end.",
+      "expect": "green",
+      "because": "a documentation comment is compiled into no instruction"
+    }
+  ]
+}

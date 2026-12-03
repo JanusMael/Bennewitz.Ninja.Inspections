@@ -168,8 +168,10 @@ the analyzer or the package list is wrong, not the test.
 | `WorktreeRunTests.cs` | Whole runs over a repository the class makes in temp, an xUnit v3 project with one test in an untracked file: the checkout left as it was, the budget, a dead run's worktree swept |
 | `RealPathTests.cs` | A path through a link resolved as git names it, which a sweep compares; skipped where the account cannot make a link |
 | `OwnSetTests.cs`, `HelpTests.cs` | A set that edits itself is refused; help answers outside a checkout, and nothing else does |
+| `ReaderTests.cs`, `fixtures/forms-tests.txt` | The reader of a set's test files, by `plans/00016`: a test in every form xUnit runs, a method of each form that is no test, and a marker after an expression-bodied test credited to the test that holds it |
 | `Packaging/PackagingTests.cs` | Every packable project classified, and the release workflow globbing nothing |
 | `Mutations/worktrees.json` | The tool's own set over what `plans/00008` added; no test reads it |
+| `Mutations/reader.json` | The reader's set, by `plans/00016`, run as `worktrees.json` is; no test reads it |
 
 ### Rules
 

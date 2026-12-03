@@ -1,0 +1,24 @@
+{
+  // A set over forms-tests.txt, whose killer is a test written `public Task Name() =>`, a form the reader took for no
+  // test before plans/00016. Read by ReaderTests under --check, and under --kills, which runs nothing.
+  "project": "tests/AgentBaseline.Tests/AgentBaseline.Tests.csproj",
+  "tests": ["tests/Testing.Mutate.Tests/fixtures/forms-tests.txt"],
+  "pins": "tests/Testing.Mutate.Tests/fixtures/pins.xml",
+  "mutations": [
+    {
+      "name": "the one place changes",
+      "file": "tests/Testing.Mutate.Tests/fixtures/subject.txt",
+      "old": "The one place an edit applies.",
+      "new": "Somewhere else.",
+      "killer": "An_expression_bodied_task"
+    },
+    {
+      "name": "a change that should not matter",
+      "file": "tests/Testing.Mutate.Tests/fixtures/subject.txt",
+      "old": "Nothing compiles it",
+      "new": "Nothing builds it",
+      "expect": "green",
+      "because": "the subject is read by no test"
+    }
+  ]
+}
