@@ -619,6 +619,23 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         protected virtual Type StyleKeyOverride => typeof(Border);
     }
 
+    /// <summary>A consumer's row that borrows ListBoxItem's style key, so a style picks it by that key's chain and never by its own name.</summary>
+    public class KeyedRow : ListBoxItem
+    {
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => typeof(ListBoxItem);
+    }
+
+    /// <summary>A consumer's list of those rows, which borrows ListBox's style key in turn.</summary>
+    public class KeyedRowList : ListBox
+    {
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => typeof(ListBox);
+
+        /// <inheritdoc />
+        protected override Control CreateContainerForItemOverride() => new KeyedRow();
+    }
+
     /// <summary>A consumer's rectangle whose static constructor makes its Fill a brush by default.</summary>
     public class FilledRect : Rectangle
     {

@@ -215,6 +215,20 @@ internal sealed class ElementTypes
     internal Type StyleKeyOf(Type type) => StyleKeyRead(type).Key;
 
     /// <summary>
+    /// The names of the types an <c>:is()</c> in a selector picks an element of <paramref name="type"/> by: those of its
+    /// style key, <see cref="StyleKeyOf"/>, and the key's bases, without <c>Object</c>.
+    /// </summary>
+    /// <remarks>
+    /// ⛔ <b>Never the element's own chain.</b> <c>TypeNameAndClassSelector.Evaluate</c> at 12.1.3 takes
+    /// <c>control.StyleKey ?? control.GetType()</c> and asks whether the type an <c>:is()</c> names is assignable from
+    /// it, so a control whose <c>StyleKeyOverride</c> borrows its base's key is picked by neither its own name nor
+    /// <c>:is()</c> of it. Measured headless at 12.1.3 under Fluent, Simple and Semi, the probe's <c>SK</c> cases:
+    /// <c>:is()</c> of a border's, a row's or a list's own type picked nothing where its key was its base's, and
+    /// <c>:is()</c> of the base did.
+    /// </remarks>
+    internal IReadOnlyCollection<string> SelectorChainOf(Type type) => NamesOf(StyleKeyOf(type));
+
+    /// <summary>
     /// Whether <see cref="StyleKeyOf"/> read <paramref name="type"/>'s style key rather than took its own type for it:
     /// <c>false</c> where the <c>StyleKeyOverride</c> its chain overrides returns no single <c>typeof</c>, or cannot be read.
     /// </summary>

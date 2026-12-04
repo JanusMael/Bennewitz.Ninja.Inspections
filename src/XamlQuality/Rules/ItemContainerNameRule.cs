@@ -376,7 +376,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return Verdict.NotASubject;
             }
 
-            IReadOnlyCollection<string> chain = ElementTypes.NamesOf(container);
+            IReadOnlyCollection<string> chain = _types.SelectorChainOf(container);
             string styleKey = _types.StyleKeyOf(container).Name;
             string rows = $"its {container.Name} containers";
 
@@ -411,7 +411,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return Verdict.Undecided(hostStyled);
             }
 
-            if (Styled(chain, $"the {container.Name} containers", "Theme") is { } containerStyled)
+            if (Styled(ElementTypes.NamesOf(container), $"the {container.Name} containers", "Theme") is { } containerStyled)
             {
                 return Verdict.Undecided(containerStyled);
             }

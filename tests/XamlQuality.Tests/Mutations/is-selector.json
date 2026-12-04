@@ -1,0 +1,58 @@
+{
+  // The set for :is() read against a style key's chain in BNXQ1009 and BNXQ1010: each place the fix reads the key's
+  // chain, put back to the element's own, killed by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/is-selector.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.ItemContainer*",
+  "mutations": [
+    {
+      "name": "the selector chain is the type's own",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "SelectorChainOf(Type type) => NamesOf(StyleKeyOf(type));",
+      "new": "SelectorChainOf(Type type) => NamesOf(type);",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "RowsThatBorrowTheirBasesStyleKey_ArePickedByThatKeyAlone"
+    },
+    {
+      "name": "BNXQ1009 picks rows by their own chain",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "IReadOnlyCollection<string> chain = _types.SelectorChainOf(container);",
+      "new": "IReadOnlyCollection<string> chain = ElementTypes.NamesOf(container);",
+      "class": "XamlQuality.Tests.Rules.ItemContainerNameRuleTests",
+      "killer": "RowsThatBorrowTheirBasesStyleKey_ArePickedByThatKeyAlone"
+    },
+    {
+      "name": "BNXQ1010 picks rows by their own chain",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "IReadOnlyCollection<string> chain = _types.SelectorChainOf(container);",
+      "new": "IReadOnlyCollection<string> chain = ElementTypes.NamesOf(container);",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "RowsThatBorrowTheirBasesStyleKey_ArePickedByThatKeyAlone"
+    },
+    {
+      "name": "BNXQ1010 takes the host as a context by its own chain",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "_types.StyleKeyOf(type).Name, _types.SelectorChainOf(type),",
+      "new": "_types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type),",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "AListThatBorrowsItsBasesStyleKey_IsTheContextOnlyByThatKey"
+    },
+    {
+      "name": "BNXQ1010 picks a template element by its own chain",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "elementName, _types.SelectorChainOf(type))",
+      "new": "elementName, ElementTypes.NamesOf(type))",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ATypeSelector_MatchesTheStyleKey"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "/// ⛔ <b>Never the element's own chain.</b>",
+      "new": "/// ⛔ <b>Never an element's own chain.</b>",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

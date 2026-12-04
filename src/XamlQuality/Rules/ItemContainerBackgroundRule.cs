@@ -535,9 +535,13 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         }
     }
 
-    /// <summary>How a style or a theme picks an element: its name, its type when it resolves, its style key, its type chain, its classes and its name.</summary>
+    /// <summary>
+    /// How a style or a theme picks an element: its name, its type when it resolves, its style key, its type chain, its
+    /// classes and its name, and the chain of its style key, which alone an <c>:is()</c> in a selector matches.
+    /// </summary>
     private readonly record struct Identity(
-        string Name, Type? Type, string StyleKey, IReadOnlyCollection<string> Chain, IReadOnlyCollection<string> Classes, string? ElementName);
+        string Name, Type? Type, string StyleKey, IReadOnlyCollection<string> Chain, IReadOnlyCollection<string> Classes, string? ElementName,
+        IReadOnlyCollection<string> KeyChain);
 
     /// <summary>One scan's worth of resolved types, resources and styles, shared by every control it decides.</summary>
     private sealed class Analysis
@@ -674,7 +678,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 return Verdict.NotASubject;
             }
 
-            IReadOnlyCollection<string> chain = ElementTypes.NamesOf(container);
+            IReadOnlyCollection<string> chain = _types.SelectorChainOf(container);
             string styleKey = _types.StyleKeyOf(container).Name;
             string rows = $"The {container.Name} rows this {hostName} generates from ItemsSource";
             string them = $"the {container.Name} rows";
@@ -701,7 +705,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 return Verdict.Undecided(hostStyled);
             }
 
-            if (Styled(chain, them, "Theme", "Template") is { } containerStyled)
+            if (Styled(ElementTypes.NamesOf(container), them, "Theme", "Template") is { } containerStyled)
             {
                 return Verdict.Undecided(containerStyled);
             }
@@ -725,7 +729,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
 
             // How a style picks these rows: by their type, by the host, by what their theme binds to each item,
             // and by the states they may start in.
-            RowsPicking picking = new(styleKey, chain, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type),
+            RowsPicking picking = new(styleKey, chain, _types.StyleKeyOf(type).Name, _types.SelectorChainOf(type),
                 property => BoundToEachItem(containerTheme, property), _starting);
 
             // A style written with no type that may pick the rows and give them a theme or a template changes
@@ -1712,8 +1716,8 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             string name = element.Name.LocalName;
             (IReadOnlyCollection<string> classes, string? elementName) = ClassesAndName(element);
             return _types.Resolve(name).Type is { } type
-                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName)
-                : new Identity(name, null, name, [name], classes, elementName);
+                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName, _types.SelectorChainOf(type))
+                : new Identity(name, null, name, [name], classes, elementName, [name]);
         }
 
         /// <summary>
@@ -1722,7 +1726,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         /// </summary>
         private IEnumerable<(XamlFile File, XElement Style)> StylesPicking(XamlFile file, XElement element, Identity id) =>
             _scope.Styles.Concat(StylesDeclaredAround(file, element))
-                .Where(entry => MayPick(entry.Item2, id.StyleKey, id.Chain, id.Classes, id.ElementName, _starting.States));
+                .Where(entry => MayPick(entry.Item2, id.StyleKey, id.KeyChain, id.Classes, id.ElementName, _starting.States));
 
         /// <summary>
         /// The theme an element takes, as the framework finds it: the one its <c>Theme</c> names, else, with
@@ -1947,7 +1951,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             // A style that reaches into its template may change what a part of it draws.
             foreach ((XamlFile styleFile, XElement style) in _scope.Styles)
             {
-                if (PicksTemplateOf(style, id.StyleKey, id.Chain) != Pick.No && !RequiresState(style, _starting.States)
+                if (PicksTemplateOf(style, id.StyleKey, id.KeyChain) != Pick.No && !RequiresState(style, _starting.States)
                     && style.Elements().FirstOrDefault(setter => Sets(setter, PaintingProperties)) is { } setter)
                 {
                     return (new Drawing(Drawn.Unknown,
