@@ -475,6 +475,7 @@ can be collected first).
 | Counting coloured pixels | Count filled scanlines, or compare regions of one row |
 | A headless timer never fires | Build on something a fixture can drive |
 | A harness left red right after your change | Rebuild the base, run both arms at the same commit, several times, before attributing it |
+|
 
 ---
 

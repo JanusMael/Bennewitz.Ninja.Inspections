@@ -188,6 +188,16 @@ Measured by mutation on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.A
 
 Measured on Avalonia 12.1.3 and .NET 10.0.14, headless with headless drawing, on Linux and here on Windows 11, each case twice in its own process with the same result: a `StackPanel` in a 400×300 window held a control that throws `FileNotFoundException` once from `ArrangeOverride` and a control that counts its passes. Before the throw, invalidating the counting control arranged it again, 1 to 2. After it, neither control was arranged again: invalidating either, and widening the window to 500, left both at 2. The same with `MeasureOverride` throwing: neither control was measured or arranged again. Not checked in a running application on a real platform. Two more results, measured headless on Linux and not reproduced here: a window opened after the throw laid out normally, and an explicit `UpdateLayout()` on a control of the stuck window forced a pass; and a throw from `Render`, drawn with Skia, stopped that window drawing.
 
+### Moving a control from one shown window to another in one go throws in the layout pass of the window it left
+
+**Symptom:** A control removed from a panel in one shown window and added to a panel in another, with no dispatcher jobs run between, throws when the jobs next run: the layout pass of the window it left raises `ArgumentException: Attempt to call InvalidateArrange on wrong LayoutManager.` A plain `TextBlock`, a plain `Button` and a `Button` subclass all do it.
+
+**Cause:** Not read in the source. Measured: the throw comes from the window the control left, and only when the remove and the add fall in one run of the jobs.
+
+**Fix:** Let the dispatcher's jobs run between the remove and the add; measured, that throws nothing.
+
+Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here.
+
 ### A `TextBlock`'s `LineHeight` centres the glyphs in the taller line; `LineSpacing` puts the extra below
 
 **Symptom:** Text given a `LineHeight` above its face's natural height to fit a row pitch sits lower in each line than expected, or higher than text laid out with `LineSpacing`. A comment that says `LineHeight` adds the extra below the glyphs is wrong.
@@ -318,13 +328,13 @@ this section explains.
 
 ### A subclass that borrows its base's theme through `StyleKeyOverride` is not selected by a type selector naming its own type
 
-**Symptom:** A style that reaches into a custom control through the control's own type, such as `controls|MessageTextBox TextBlock.message`, never applies, and nothing is logged. The control derives from a framework control and returns the base's type from `StyleKeyOverride`, to borrow its theme. Written with the base's type, `TextBox TextBlock.message`, the same style applies.
+**Symptom:** A style that reaches into a custom control through the control's own type, such as `controls|MessageTextBox TextBlock.message`, never applies, and nothing is logged. The control derives from a framework control and returns the base's type from `StyleKeyOverride`, to borrow its theme. Written with the base's type, `TextBox TextBlock.message`, the same style applies. A style through `:is()` of the control's own type misses it the same way.
 
-**Cause:** Inferred, not read: a type selector compares the control's style key, which `StyleKeyOverride` makes the base's. The selector's source was not read, and `:is()` was not tried.
+**Cause:** A type selector and `:is()` both read the control's style key, which `StyleKeyOverride` makes the base's. `TypeNameAndClassSelector.Evaluate` takes `control.StyleKey ?? control.GetType()`; a type selector then requires exactly that type, and `:is(T)` requires that `T` be that type or one of its bases. A subclass is never a base of its own base, so `:is()` of its type selects nothing either. Read in the source at 12.1.3.
 
-**Fix:** Name the type the style key gives, the base, in the selector.
+**Fix:** Name the type the style key gives, the base, in the selector, or give the control a style class and select by that.
 
-Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1, headless on Linux, not reproduced here: for a `MessageTextBox : TextBox` returning `typeof(TextBox)`, the styles `controls|MessageTextBox TextBlock.message`, setting `Opacity` to 0.56, and `controls|MessageTextBox TextBlock.message.error`, setting a `Foreground` from the palette, never applied, and written with `TextBox` they did. Two fixtures held it, one reading the effective `Opacity` and `Foreground` and one the captured pixels, each checked by mutation.
+Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1, headless on Linux, not reproduced here: for a `MessageTextBox : TextBox` returning `typeof(TextBox)`, the styles `controls|MessageTextBox TextBlock.message`, setting `Opacity` to 0.56, and `controls|MessageTextBox TextBlock.message.error`, setting a `Foreground` from the palette, never applied, and written with `TextBox` they did. Two fixtures held it, one reading the effective `Opacity` and `Foreground` and one the captured pixels, each checked by mutation. Measured again on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here: for a `Button` subclass returning `typeof(Button)`, a style whose selector is `OfType` of the subclass and one whose selector is `Is` of it each selected nothing, while a style for `Button`, and one for the control's style class, reached it.
 
 ### A focus ring is built once, when keyboard focus arrives, so a `FocusAdorner` a style varies by state goes stale
 
@@ -1146,6 +1156,16 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, under Semi.Aval
 **Fix:** Where a click on an inline control should select nothing, keep its press from the block; inferred, not measured, is that a press the control handles does not reach it. Where the press is let through on purpose, expect a double click on the control to select its U+FFFC, and leave that character out of whatever the selection is used for.
 
 Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, with the control letting its press through to the block on purpose, not reproduced here.
+
+### Dragging a `ToggleSwitch`'s knob changes it without a click, so its `Command` never runs
+
+**Symptom:** A `ToggleSwitch` whose `Command` applies the change it shows turns on or off when its knob is dragged, and the command never runs, so the switch shows a state nothing applied. A UI Automation test that toggles the switch passes either way.
+
+**Cause:** A drag of the knob sets `IsChecked` through `SetCurrentValue`, with no click (`ToggleSwitch.cs`, lines 227 to 252, at 12.1.3), and a `Command` runs only on a click. UI Automation's `Toggle` clicks the switch, so the command runs there, and the drag is never tested.
+
+**Fix:** Act on the switch's state, through `IsCheckedChanged`, not on its click, and test the drag headless, each way, beside a tap.
+
+Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here: wired through `IsCheckedChanged`, a test that drags the knob each way and taps the switch held, and with the `Command` put back it failed at the drag. The drag that found it was made with real pointer input.
 
 ## Virtualization / perf
 
@@ -1972,6 +1992,16 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced 
 **Fix:** Build a picker's options in a step of their own, which a test reads, and keep the call that opens the picker with them as small as it can be, since only its code guards that it passes them.
 
 Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced here.
+
+### Headless, a popup opens in its window's overlay layer, which only a theme gives a window, so with no theme a tooltip throws
+
+**Symptom:** A headless test that loads no theme opens a tooltip, and it throws `Unable to create IPopupImpl and no overlay layer is found for the target control`.
+
+**Cause:** The headless platform opens a popup in its window's overlay layer unless `OverlayPopups` is false, and a window has an overlay layer only under a theme. With `OverlayPopups` false, each popup opens in a `PopupRoot`, a top level of its own, as on the desktop platforms.
+
+**Fix:** Load a theme in a test that opens a popup, or turn `OverlayPopups` off. Either way, a tooltip and a flyout take the application's theme variant and follow each change of it while open, and one opened from inside a `ThemeVariantScope` that requests `Dark` stays dark through the application's changes, in the overlay and in a top level alike.
+
+Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here.
 
 ### A `PrintWindow` capture of an Avalonia window is solid black, and reports success, without `PW_RENDERFULLCONTENT`
 
