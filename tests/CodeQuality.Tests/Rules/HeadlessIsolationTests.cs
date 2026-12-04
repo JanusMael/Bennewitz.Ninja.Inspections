@@ -72,11 +72,9 @@ public sealed class HeadlessIsolationTests
 
             public sealed class Tests
             {
-                [Fact]
-                public Task Shows() => Ui.Session.{|BNCQ3004:Dispatch|}(() => { }, CancellationToken.None);
+                [Fact] public Task Shows() => Ui.Session.{|BNCQ3004:Dispatch|}(() => { }, CancellationToken.None);
 
-                [Fact]
-                public Task ShowsAgain() => Ui.Session.Dispatch(() => { }, CancellationToken.None);
+                [Fact] public Task ShowsAgain() => Ui.Session.Dispatch(() => { }, CancellationToken.None);
             }
             """);
 

@@ -1,0 +1,4 @@
+{
+  // Kills as a run records them, by mutation, for set-forms.json: none at all, so the judgement names every test the
+  // reader declared, those killed by none and those excused by a marker.
+}
