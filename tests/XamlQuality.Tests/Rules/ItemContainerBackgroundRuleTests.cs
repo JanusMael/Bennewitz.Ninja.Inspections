@@ -2498,6 +2498,8 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
     /// <summary>
     /// A type selector matches an element's style key, as Avalonia's does: measured, a Border style painted a
     /// control whose StyleKeyOverride borrows Border's, and a selector naming the control's own type did not.
+    /// An :is() matches a type in the style key's chain, read in TypeNameAndClassSelector.Evaluate at 12.1.3,
+    /// so one naming the control's own type misses it too.
     /// </summary>
     [Fact]
     public void ATypeSelector_MatchesTheStyleKey()
@@ -2507,6 +2509,37 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
 
         AssertSkipped(Test(Rows(Holding("Border"))));
         AssertNoBackground(Test(Rows(Holding("KeyedBorder"))));
+        AssertSkipped(Test(Rows(Holding(":is(Border)"))));
+        AssertNoBackground(Test(Rows(Holding(":is(KeyedBorder)"))));
+    }
+
+    /// <summary>
+    /// Rows whose StyleKeyOverride borrows ListBoxItem's are picked by a type in that key's chain, never by their
+    /// own type, through :is() or a type selector alike.
+    /// </summary>
+    [Fact]
+    public void RowsThatBorrowTheirBasesStyleKey_ArePickedByThatKeyAlone()
+    {
+        XamlRuleResult With(string selector) => Test(View(List(Themed, host: "KeyedRowList"), Theme(), Style(selector, Background("Transparent"))));
+
+        AssertClean(With(":is(ListBoxItem)"));
+        AssertClean(With("ListBoxItem"));
+        AssertNullWhereDrawn(With(":is(KeyedRow)"));
+        AssertNullWhereDrawn(With("KeyedRow"));
+    }
+
+    /// <summary>
+    /// A list whose StyleKeyOverride borrows ListBox's is the host a style's context names only by that key's chain:
+    /// <c>:is()</c> of its own type is some other ancestor's, which may hold or not.
+    /// </summary>
+    [Fact]
+    public void AListThatBorrowsItsBasesStyleKey_IsTheContextOnlyByThatKey()
+    {
+        XamlRuleResult With(string selector) => Test(View(List(Themed, host: "KeyedRowList"), Theme(), Style(selector, Background("Transparent"))));
+
+        AssertClean(With(":is(ListBox) ListBoxItem"));
+        AssertClean(With("ListBox > ListBoxItem"));
+        AssertSkipped(With(":is(KeyedRowList) ListBoxItem"));
     }
 
     // ── What the rows present decides nothing ──────────────────────────────────

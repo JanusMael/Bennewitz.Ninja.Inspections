@@ -535,6 +535,31 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Rows whose StyleKeyOverride borrows ListBoxItem's are picked by a type in that key's chain, never by their own
+    /// type: :is() matches a type the style key is assignable to, read in TypeNameAndClassSelector.Evaluate at 12.1.3.
+    /// </summary>
+    [Theory]
+    [InlineData(":is(ListBoxItem)", true)]
+    [InlineData("ListBoxItem", true)]
+    [InlineData(":is(m|KeyedRow)", false)]
+    [InlineData("m|KeyedRow", false)]
+    public void RowsThatBorrowTheirBasesStyleKey_ArePickedByThatKeyAlone(string selector, bool named)
+    {
+        Write("View.axaml", View(Items(Template(PanelRoot, host: "m:KeyedRowList") + $"<m:KeyedRowList.Styles>{NamingStyle(selector)}</m:KeyedRowList.Styles>", host: "m:KeyedRowList")));
+
+        XamlRuleResult result = Run();
+
+        if (named)
+        {
+            AssertNamed(result);
+        }
+        else
+        {
+            Assert.Contains("KeyedRow containers", AssertUnnamed(result).Message, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>A selector with a state, a class or a context may name some rows, or rows in some places. Measured: ":selected" named only the selected row.</summary>
     [Theory]
     [InlineData("ListBoxItem:selected")]
