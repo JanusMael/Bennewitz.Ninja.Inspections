@@ -199,8 +199,8 @@ Pull request and issue numbers in this section are this repository's own, from b
 
 | | |
 |---|---|
-| Published | `2026.4.1111`, released 2026-11-11 on the maintainer's word: tag `xamlquality/v2026.4.1111` on `03d4767`, release run `43092577880`, which pushed `Bennewitz.Ninja.XamlQuality`, `.ThemeAudit` and `.ThemeRuntime` alone. It carries PR #130, the audit resolving an alias where Avalonia resolves it, by plan 00006; PR #131, the redefinitions a theme's own reads never see, by plan 00007; and PR #134, `BNXQ1011`. Verified from the feed: the flat container lists all three, each served nuspec names Inspections at `03d4767`, the GitHub release's assets are the three packages, and a project restoring from nuget.org alone runs `InputTooltipRule`, which reports a button with no tooltip and not one with a tooltip. Before it, `2026.4.1109`, released 2026-11-09, the family's first from here: tag `xamlquality/v2026.4.1109` on `827c54e`, carrying PR #123 and the move, under *Merged into Inspections* above |
-| `main` | PR #178, under *On `main`, not yet released* below |
+| Published | `2026.4.1204`, released 2026-12-04 on the maintainer's word: tag `xamlquality/v2026.4.1204` on `0e91486`, release run `47449159954`, which pushed `Bennewitz.Ninja.XamlQuality`, `.ThemeAudit` and `.ThemeRuntime` alone. It carries PR #178, `BNXQ1009` and `BNXQ1010` reading `:is()` against the style key's chain, stricter, as the note under *On `main`, not yet released* says. Verified from the feed: the flat container lists all three, each served nuspec names Inspections at `0e91486`, the GitHub release's assets are the three packages, and a project restoring from nuget.org alone loads the library at `2026.4.1204` and runs `InputTooltipRule`, which reports a button with no tooltip and not one with a tooltip. Before it, `2026.4.1111`, released 2026-11-11: tag `xamlquality/v2026.4.1111` on `03d4767`, carrying PR #130, PR #131 and PR #134 |
+| `main` | Nothing a consumer can see since `2026.4.1204` |
 | Next release | On the developer's word, from an `xamlquality/vYYYY.Q.MMDD` tag; its notes start at the family's previous tag. One release per calendar day |
 | Order of work | The developer's order of 2026-10-15 is done: the brand catalogue's generator, as a `theme-audit` output, by [plan 00004](plans/00004-brand-catalogue.md), in PR #84 and PR #85, released in `2026.4.1026`. Replies and entries for other repositories go out as small pull requests from `main`. The shared mutation runner is taken on by the developer's decision of 2026-11-06, as a plan of its own, after plans 00006 and 00007: plan 00006, the audit's aliases resolved where Avalonia resolves them, is PR #130, and plan 00007, the redefinitions a theme's own reads never see reported, is PR #131, both released in `2026.4.1111`; its request is below, and it is plan 00008, under *Testing* at the end |
 | What a release publishes | The family's ids, the three packages above, as `families` in `.github/repository.json` names them: `scripts/release-target.cs` resolves them from the tag, and `scripts/assert-packages.cs --family xamlquality` checks the pack against them. `packages.push` lists every family's ids, and `packages.local` is empty. XamlQuality gained `packages.push` in PR #94, step 2 of Templates' `plans/00009`; step 5 brought AssemblyQuality and CodeQuality here, under *Merged into Inspections* above |
@@ -346,21 +346,20 @@ Pull request and issue numbers in this section are this repository's own, from b
 
 #### On `main`, not yet released
 
-Every change after the `xamlquality/v2026.4.1111` tag (`03d4767`) that a consumer can see; this
+Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
 repository's own working documents are left out. A change that makes a rule stricter or adds API goes
 here with its effect on a consumer, so the release that carries it can say so. `main` takes squash and
 rebase merges only, and both give a branch's commits new hashes, so a row cites its pull request.
 
 | Commit or PR | Change | Effect on a consumer |
 |---|---|---|
-| PR #178 | `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as Avalonia 12.1.3's `TypeNameAndClassSelector` does, and no longer against the element's own type: a row, a list or a template element whose `StyleKeyOverride` borrows its base's key is picked by `:is()` of that base, never by `:is()` of its own type, as a type selector already was. `ElementTypes.SelectorChainOf` gives the chain. Measured headless under Fluent, Simple and Semi in the probe's `SK` cases | Stricter. Rows that a style names or paints only through `:is()` of their own type, where that type borrows its base's key, were taken as named or painted and are now reported; a template element painted only that way no longer leaves the rows in `Skipped`; and a style whose context is `:is()` of such a list's own type is now in `Skipped`, where it was taken to hold of every row. The real-code comparison over ClaudeForge, DiffView and ScopedEditors is unchanged |
+| | Nothing yet | |
 
-`2026.4.1111` carried the three rows before this one. PR #130 and PR #131 change the theme audit: every committed report drifts once, in its opening sentence and by the section "Redefinitions the theme does not see", and is regenerated on upgrading; `UnseenRedefinition`, `ConsumerThemeFindings.Unseen` and
-`ConsumerThemeFindings.UnseenNotDecided` are new and permanent; `theme-audit report`'s summary line gains the
-unseen-redefinition count before the low-contrast one; and a compat dictionary or a contrast pair moves where an
-alias now resolves as Avalonia resolves it, as DiffView's `FluentKeys.Semi.axaml` moves
-`TextControlBorderThemeThicknessFocused` from 0 to 2. PR #134 adds `BNXQ1011`, which changes nothing until a
-consumer constructs it.
+`2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
+Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
+type borrows its base's key, are now reported; a template element painted only that way no longer leaves the rows in
+`Skipped`; and a style whose context is `:is()` of such a list's own type is now in `Skipped`. `2026.4.1111` carried
+PR #130, PR #131 and PR #134, the audit's aliases, its unseen redefinitions and `BNXQ1011`, as its release notes say.
 
 ### Consumers inside the family
 
@@ -1137,7 +1136,7 @@ repository kept under `tools/`.
 |---|---|
 | Published | Nothing yet |
 | Not yet released | `Bennewitz.Ninja.Testing.Mutate`, the dotnet tool `mutate`, merged in PR #144, steps 2 to 6 of plan 00008; and its tests run directly where they can, by [plan 00009](plans/00009-direct-test-run.md), approved 2026-11-17; and it reads a test in every form xUnit runs, by [plan 00016](plans/00016-mutate-reads-every-test-form.md), approved 2026-12-03. **Effect on a consumer:** a new package. A run over xUnit v3 tests prints `test run: direct, <assembly>` and runs them through the in-process runner xUnit builds into the assembly; any other prints `test run: dotnet test, since …` and runs as before. A set is held to every test its files hold written `public Task Name() =>`, returning a `ValueTask` or `static`, which the runner DiffView kept passed over: one may be a killer, and a full run fails while one is killed by no mutation. DiffView moves its sets to it and retires its script once a release carries it, which is DiffView's change |
-| Next release | On the developer's word, from a `testing/vYYYY.Q.MMDD` tag, once the trusted-publishing policy has the pattern `Bennewitz.Ninja.Testing*`, which only the developer can add on nuget.org (`docs/publishing.md`). The direct test run it waited for, by the developer's decision of 2026-11-16, is plan 00009, below |
+| Next release | On hold by the developer's decision of 2026-12-04, until more of the wider refactor of the family's libraries is done. Then on the developer's word, from a `testing/vYYYY.Q.MMDD` tag, once the trusted-publishing policy has the pattern `Bennewitz.Ninja.Testing*`, which only the developer can add on nuget.org (`docs/publishing.md`). The direct test run it waited for, by the developer's decision of 2026-11-16, is plan 00009, below |
 | GitHub description | Four families, applied by `repo-conventions apply` on 2026-11-16 at the developer's word |
 
 ### Plan 00008, measured
