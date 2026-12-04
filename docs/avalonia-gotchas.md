@@ -274,6 +274,8 @@ Working reference: `Button.hint-segment` / `.active` in `GuidedRuleBuilderView.a
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless and Skia, and Semi.Avalonia 12.1.0.1, dark variant, headless on Linux, not reproduced here: in a templated control whose compiled `ControlTheme` gives it a template of one `Border#Part` with `Background="{TemplateBinding Background}"`, its own `Background` set by its theme, `MyControl /template/ Border#Part` setting magenta left the part the template's green, all 4,800 px, and the part's `GetDiagnostic(Border.BackgroundProperty)` reported `Template` priority, the style's frame attached and active at `Style`, below the template's. With the class set, or `IsFocused` asserted, the part was magenta, all 4,800 px, at `StyleTrigger`. 12 processes in three passes read the same. Semi's own `TextBox`, focused, with its `BorderBrush` `Transparent`, drew its part `#54A9FF`, 448 px. Not measured: the unconditional form nested in a `ControlTheme`, `^ /template/ …`, and a template built in code.
 
+⚠ **A value the template writes itself is held at `Template` as well, not only one it binds.** Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, headless, not reproduced here: Semi's scroll bar template names its buttons in English, `AutomationProperties.Name="Column left"` among them. `ScrollBar /template/ RepeatButton#PART_LineUpButton` setting `AutomationProperties.Name` left Semi's name. `ScrollBar:not(.never) /template/ RepeatButton#PART_LineUpButton` and `ScrollBar /template/ RepeatButton#PART_LineUpButton:not(.never)` set the style's: a `:not()` is an activator too, wherever it stands in the selector, so it serves as one that always holds. `ScrollBar:horizontal /template/ RepeatButton#PART_LineUpButton` set the style's name on the horizontal bar and left Semi's on the vertical one. So a style that names, or otherwise sets, a theme's template parts needs an activator wherever the template sets that value, and with a plain selector it fails without a word.
+
 ⭐ **Candidate rule.** A style that reaches a template part through `/template/` with no activator, in its selector or in a style it is nested in, and sets a property the template gives that part by `TemplateBinding`, is visible to a scan that reads the style and the control's theme together. Where the template is not in the scanned markup, as a framework theme's is not, such a scan can decide nothing.
 
 ### A control's `Styles` apply to the control itself, as well as to its descendants
@@ -811,6 +813,26 @@ The `/template/` combinator is not optional — a selector without it does not r
 **Guard:** ScopedEditors' `tests/ScopedEditors.Tests/Themes/TemplatePartAutomationNameTests.cs` builds a real templated `NumericUpDown` on the headless UI thread — in an app that loads exactly the host's `SemiBundle.axaml` include — and reads its automation PEERS, because the `ToString()` fallback lives in the peer and only the peer can show it is gone. It asserts its own premise first (one `ButtonSpinner`, one button per part name), since a template whose parts get renamed would otherwise hand the test an empty set to pass over.
 
 ⭐ **Related:** `CopyFromScreen` captures the **physical screen**, so screenshotting a background window silently yields whatever is on top of it — for one run here, the editor that launched the harness. Force the window foreground first (`ShowWindow` + `SetWindowPos` topmost + `SetForegroundWindow`) or treat the UIA dump, not the image, as the evidence.
+
+### Semi's templates hold interactive parts with no name, tooltip or id of their own
+
+**Symptom:** A walk of the automation tree, or of the visual tree, that holds every `Button`, `ToggleButton`, `RepeatButton` and `TextBox` to a name, a tooltip and an id reports parts that appear in no view's markup, however carefully every view names its controls.
+
+**Cause:** Semi.Avalonia 12.1.0's templates write interactive parts and give them none of the three:
+
+| Control | Parts with no name, tooltip or id |
+|---|---|
+| `TextBox` | `PART_ClearButton`, a `Button`, and `PART_RevealButton`, a `ToggleButton`, both hidden by default |
+| `NumericUpDown` | `PART_TextBox`, and its `ButtonSpinner`'s `PART_IncreaseButton` and `PART_DecreaseButton` |
+| `AutoCompleteBox` | `PART_TextBox` |
+| `ComboBox` | `ClearButton` and `PART_EditableTextBox`, hidden while it is not editable |
+| `Expander` | `ExpanderHeader`, a `ToggleButton` |
+
+A `ScrollBar`'s four `RepeatButton`s and its `Thumb` are the exception: the template names them, in English, as "Line up", "Column left", "Position" and the rest.
+
+**Fix:** Name a part from the theme, with a style that reaches into the template, as the `NumericUpDown` entry above does for its inner `TextBox` and its spin buttons, scoped to the control whose template owns the part. Where the template sets the value itself, as the scroll bar's does its names, the style needs an activator, by the `TemplateBinding` entry under *Styling / theming*. A walker that treats these parts as findings needs either the names or a list of the parts it leaves to the theme.
+
+Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, headless, `new SemiTheme()` on the application, not reproduced here. The theme's markup is not in a consumer's scanned markup, so no rule in this repository can see these parts.
 
 ### Before 12.1.3, a list's selection reaches a Windows UIA client EMPTY — and no headless test can show it
 
