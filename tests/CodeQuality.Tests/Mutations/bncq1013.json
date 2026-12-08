@@ -1,0 +1,315 @@
+{
+  // BNCQ1013's own set, by plans/00017 decision 12: the gate shut and open, test projects, the console run decided at
+  // the end, Main and what is nested in it, each use read, each kind of static, decision 7 both ways, the mark, generated
+  // code, the message, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1013.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/RunStateTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "private const string AppMainName = \"Bennewitz.Ninja.AppServices.EntryPoint.AppMain\";",
+      "new": "private const string AppMainName = \"Bennewitz.Ninja.AppServices.EntryPoint.AppMainNever\";",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "the gate opens without AppMain",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "INamedTypeSymbol? appMain = compilation.GetTypeByMetadataName(AppMainName);",
+      "new": "INamedTypeSymbol? appMain = compilation.GetTypeByMetadataName(AppMainName) ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_AppMain_the_rule_registers_nothing"
+    },
+    {
+      "name": "a test project is read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length < 0)",
+      "killer": "In_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "a compilation that never calls RunConsoleAsync is reported",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (Volatile.Read(ref runs) == 0)",
+      "new": "if (Volatile.Read(ref runs) < 0)",
+      "killer": "Without_a_call_to_RunConsoleAsync_nothing_fires"
+    },
+    {
+      "name": "a method group of RunConsoleAsync is not a call",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "IMethodReferenceOperation reference => reference.Method,",
+      "new": "IMethodReferenceOperation reference when reference.Method.Name != \"RunConsoleAsync\" => reference.Method,",
+      "killer": "A_method_group_of_RunConsoleAsync_makes_a_console_run"
+    },
+    {
+      "name": "a method group is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "IMethodReferenceOperation reference => reference.Method,",
+      "new": "IMethodReferenceOperation reference when reference.Method.Name == \"RunConsoleAsync\" => reference.Method,",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "a nameof counts",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (Use(operationContext.Operation, scope) is not { } use || InNameOf(operationContext.Operation))",
+      "new": "if (Use(operationContext.Operation, scope) is not { } use)",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "an event is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "            OperationKind.EventReference);",
+      "new": "            OperationKind.PropertyReference);",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "the console is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (scope.Console is not null && SymbolEqualityComparer.Default.Equals(type, scope.Console))",
+      "new": "if (scope.Console is not null && SymbolEqualityComparer.Default.Equals(type, scope.Console) && type.Name.Length < 0)",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "Serilog's static log is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return scope.Log is not null && SymbolEqualityComparer.Default.Equals(type, scope.Log)",
+      "new": "return scope.Log is not null && SymbolEqualityComparer.Default.Equals(type, scope.Log) && type.Name.Length < 0",
+      "killer": "Each_use_of_Serilogs_static_log_fires_in_Main_too"
+    },
+    {
+      "name": "Main is not exempt",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (use.Nested || main is null || !SymbolEqualityComparer.Default.Equals(use.Owner, main))",
+      "new": "if (use.Nested || main is not null || !SymbolEqualityComparer.Default.Equals(use.Owner, main))",
+      "killer": "Main_may_use_the_console_but_not_a_lambda_or_local_function_in_it"
+    },
+    {
+      "name": "everything is Main",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (use.Nested || main is null || !SymbolEqualityComparer.Default.Equals(use.Owner, main))",
+      "new": "if (use.Nested || main is null)",
+      "killer": "Each_use_of_the_console_outside_Main_fires"
+    },
+    {
+      "name": "a lambda in Main is Main",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)",
+      "new": "if (parent is ILocalFunctionOperation)",
+      "killer": "Top_level_statements_are_Main"
+    },
+    {
+      "name": "a local function in Main is Main",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)",
+      "new": "if (parent is IAnonymousFunctionOperation)",
+      "killer": "Main_may_use_the_console_but_not_a_lambda_or_local_function_in_it"
+    },
+    {
+      "name": "a static auto-property is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (field.AssociatedSymbol is not IPropertySymbol property)",
+      "new": "if (field.AssociatedSymbol is not IPropertySymbol property || property.IsStatic)",
+      "killer": "Each_kind_of_static_is_its_field"
+    },
+    {
+      "name": "a static need not be readonly",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "null when !field.IsReadOnly => \"it is not readonly\",",
+      "new": "null when !field.IsReadOnly && field.Type.SpecialType == SpecialType.None => \"it is not readonly\",",
+      "killer": "Each_kind_of_static_is_its_field"
+    },
+    {
+      "name": "a static event is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (!declaration.Modifiers.Any(SyntaxKind.StaticKeyword))",
+      "new": "if (declaration.Modifiers.Any(SyntaxKind.StaticKeyword))",
+      "killer": "Each_kind_of_static_is_its_field"
+    },
+    {
+      "name": "an event's field: mark is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (list.Target?.Identifier.IsKind(SyntaxKind.FieldKeyword) != true)",
+      "new": "if (list.Target is not null)",
+      "killer": "A_mark_with_a_reason_is_clean_and_a_blank_one_fires"
+    },
+    {
+      "name": "a blank reason is a reason",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "{ } reason when reason.Length > 0 => null,",
+      "new": "{ } reason when reason.Length >= 0 => null,",
+      "killer": "A_mark_with_a_reason_is_clean_and_a_blank_one_fires"
+    },
+    {
+      "name": "a mark in any namespace counts",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "&& type.ContainingNamespace?.ToDisplayString() == \"Bennewitz.Ninja\";",
+      "new": "&& type.ContainingNamespace is not null;",
+      "killer": "A_mark_with_a_reason_is_clean_and_a_blank_one_fires"
+    },
+    {
+      "name": "a mark is found only in source",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "type is { Name: \"SharedAcrossRunsAttribute\", ContainingType: null }",
+      "new": "type is { Name: \"SharedAcrossRunsAttribute\", ContainingType: null, DeclaringSyntaxReferences.Length: > 0 }",
+      "killer": "A_mark_declared_in_a_referenced_assembly_counts"
+    },
+    {
+      "name": "new() is not a lock",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "ImplicitObjectCreationExpressionSyntax { Initializer: null } implicitCreation => implicitCreation.ArgumentList.Arguments.Count == 0,",
+      "new": "ImplicitObjectCreationExpressionSyntax { Initializer: null } implicitCreation => implicitCreation.ArgumentList.Arguments.Count < 0,",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "new object() is not a lock",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "predefined.Keyword.IsKind(SyntaxKind.ObjectKeyword) && creation.ArgumentList is not { Arguments.Count: > 0 },",
+      "new": "predefined.Keyword.IsKind(SyntaxKind.StringKeyword) && creation.ArgumentList is not { Arguments.Count: > 0 },",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "any object is a lock",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "                    _ => false,",
+      "new": "                    _ => true,",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a type the developer added is not named",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "\"System.StringComparer\", \"System.Text.Rune\",",
+      "new": "\"System.Text.Rune\",",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "Lock is not named",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "        \"System.Threading.Lock\",",
+      "new": "        \"System.Threading.LockNever\",",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "a delegate is mutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "case TypeKind.Delegate:",
+      "new": "case TypeKind.Module:",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "a string is mutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "case SpecialType.System_String:",
+      "new": "case SpecialType.System_String when type.Name.Length < 0:",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "an immutable collection is not recognised",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "definition.Name.StartsWith(\"Immutable\", StringComparison.Ordinal)",
+      "new": "definition.Name.StartsWith(\"ImmutableNever\", StringComparison.Ordinal)",
+      "killer": "Each_immutable_type_is_clean"
+    },
+    {
+      "name": "an array is immutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, an array, whose elements can be set\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "an interface is immutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, an interface, which a mutable type may implement\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a type parameter is immutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, a type parameter, which may be any type\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "object is immutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return \"it holds an object, which may be anything\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a type argument is not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, whose {Shown(argument)} is not immutable\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a type from another assembly is immutable",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, a type from another assembly, whose private fields the compiler cannot see\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a class need not be sealed",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (definition.TypeKind != TypeKind.Class || !definition.IsSealed)",
+      "new": "if (definition.TypeKind != TypeKind.Class)",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a base from another assembly is read as clean",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return $\"it holds {Shown(type)}, which derives from {Shown(level)}, a type from another assembly, whose private fields the compiler cannot see\";",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a struct's fields are not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "return InstanceFields(named, requireReadOnly: false, scope, reading);",
+      "new": "return null;",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a class's fields need not be readonly",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (requireReadOnly && !field.IsReadOnly)",
+      "new": "if (requireReadOnly && !field.IsReadOnly && field.Type.SpecialType == SpecialType.None)",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "a class's field types are not read",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (MutableBecause(field.Type, scope, reading) is not null)",
+      "new": "if (MutableBecause(field.Type, scope, reading) is not null && !requireReadOnly)",
+      "killer": "Each_mutable_type_fires"
+    },
+    {
+      "name": "generated code is reported",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "if (!written)",
+      "new": "if (!written || tree.Length >= 0)",
+      "killer": "A_file_a_tool_wrote_reports_nothing_and_its_call_counts"
+    },
+    {
+      "name": "the message does not say how to mark a property",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "{(kind == \"field\" ? string.Empty : \", written [field: SharedAcrossRuns(\\\"why\\\")] on a property or an event\")}",
+      "new": "{string.Empty}",
+      "killer": "The_message_names_the_member_and_why"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/RunStateAnalyzer.cs",
+      "old": "/// <summary>Whether a lambda or a local function holds it.</summary>",
+      "new": "/// <summary>Whether a lambda, or a local function, holds it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
