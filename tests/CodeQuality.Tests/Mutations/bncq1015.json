@@ -1,0 +1,232 @@
+{
+  // BNCQ1015's own set, by plans/00018 decision 14: the gate shut, open, and each builder that opens it; test projects;
+  // what a key is; each way a key is read, in code and in markup, and what is no read; a read by name, and where it is
+  // reported; WPF's and MAUI's markup; where an unused key is reported; the message, the default severity, and controls.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1015.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ResourceStringTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "return classes.Count == 0 ? null : new Scope([.. classes], markupHidden);",
+      "new": "return classes.Count >= 0 ? null : new Scope([.. classes], markupHidden);",
+      "killer": "An_unused_key_is_reported_at_its_property"
+    },
+    {
+      "name": "the gate opens with no resource class",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "return classes.Count == 0 ? null : new Scope([.. classes], markupHidden);",
+      "new": "return new Scope([.. classes], markupHidden);",
+      "killer": "Without_a_resource_class_the_rule_registers_nothing"
+    },
+    {
+      "name": "a test project is read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length < 0)",
+      "killer": "In_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "any class with a ResourceManager is a resource class",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "&& IsBuilt(type))",
+      "new": "&& (IsBuilt(type) || type.Name.Length >= 0))",
+      "killer": "A_class_no_builder_marks_registers_nothing"
+    },
+    {
+      "name": "ResXFileCodeGenerator's builder is not read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "new[] { \"System.Resources.Tools.StronglyTypedResourceBuilder\", ",
+      "new": "new[] { \"System.Resources.Tools.StronglyTypedResourceBuilderX\", ",
+      "killer": "An_unused_key_is_reported_at_its_property"
+    },
+    {
+      "name": "MSBuild's builder is not read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "\"Microsoft.Build.Tasks.StronglyTypedResourceBuilder\" });",
+      "new": "\"Microsoft.Build.Tasks.StronglyTypedResourceBuilderX\" });",
+      "killer": "A_class_MSBuilds_builder_marks_is_read"
+    },
+    {
+      "name": "Culture is a key",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "key.Name is not (\"ResourceManager\" or \"Culture\")",
+      "new": "key.Name is not \"ResourceManager\"",
+      "killer": "An_unused_key_is_reported_at_its_property"
+    },
+    {
+      "name": "a name in a comment is read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (!names.Contains(name.Identifier.ValueText) || name.IsPartOfStructuredTrivia())",
+      "new": "if (!names.Contains(name.Identifier.ValueText))",
+      "killer": "A_key_named_only_in_a_comment_or_a_string_is_reported"
+    },
+    {
+      "name": "a key's read is not recorded",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "read.TryAdd(property, 0);",
+      "new": "_ = property;",
+      "killer": "A_key_read_in_any_spelling_or_in_markup_is_clean"
+    },
+    {
+      "name": "the ResourceManager is read as a key",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (!SymbolEqualityComparer.Default.Equals(property, owner.Manager))",
+      "new": "if (property.Name.Length >= 0)",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "a ResourceManager read in a file a tool wrote is reported",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "else if (!generated.GetOrAdd(name.SyntaxTree, tree => GeneratedFiles.Is(tree, node.CancellationToken)))",
+      "new": "else if (name.SyntaxTree.Length >= 0)",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "a read by name is reported at the name alone",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;",
+      "new": "name;",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "a typeof in a file a tool wrote is reported",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "|| generated.GetOrAdd(typeOf.SyntaxTree, tree => GeneratedFiles.Is(tree, node.CancellationToken)))",
+      "new": ")",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "a typeof is not reported",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "byName.Add(Diagnostic.Create(Rule, typeOf.GetLocation(), ByName($\"typeof({owner.Type.Name})\", owner)));",
+      "new": "_ = owner;",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "a read by name is never reported",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "end.ReportDiagnostic(diagnostic);",
+      "new": "_ = diagnostic;",
+      "killer": "A_read_by_name_is_reported"
+    },
+    {
+      "name": "markup is not read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "|| written.Contains((resource.Type.Name, key.Name)))",
+      "new": ")",
+      "killer": "A_key_read_in_any_spelling_or_in_markup_is_clean"
+    },
+    {
+      "name": "an XML comment is read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "Read(WithoutComments(text.ToString()), pairs);",
+      "new": "Read(text.ToString(), pairs);",
+      "killer": "A_key_named_only_in_a_comment_or_a_string_is_reported"
+    },
+    {
+      "name": "an axaml file is not markup",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "path.EndsWith(\".axaml\", StringComparison.OrdinalIgnoreCase) || ",
+      "new": "",
+      "killer": "A_key_read_in_any_spelling_or_in_markup_is_clean"
+    },
+    {
+      "name": "a xaml file is not markup",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": " || path.EndsWith(\".xaml\", StringComparison.OrdinalIgnoreCase);",
+      "new": ";",
+      "killer": "Where_WPF_or_MAUI_markup_is_added_an_unused_key_is_reported"
+    },
+    {
+      "name": "WPF's and MAUI's hidden markup is ignored",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (scope.MarkupHidden && !markup.Any(",
+      "new": "if (scope.Classes.IsDefault && !markup.Any(",
+      "killer": "Where_WPF_or_MAUI_markup_cannot_be_seen_no_key_is_reported_unused"
+    },
+    {
+      "name": "an added xaml file does not reveal the markup",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "!markup.Any(file => file.Path.EndsWith(\".xaml\", StringComparison.OrdinalIgnoreCase))",
+      "new": "markup.Length >= 0",
+      "killer": "Where_WPF_or_MAUI_markup_is_added_an_unused_key_is_reported"
+    },
+    {
+      "name": "MAUI's markup is taken as seen",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "new[] { \"PresentationFramework\", \"Microsoft.Maui.Controls\" }",
+      "new": "new[] { \"PresentationFramework\" }",
+      "killer": "Where_WPF_or_MAUI_markup_cannot_be_seen_no_key_is_reported_unused"
+    },
+    {
+      "name": "WPF's markup is taken as seen",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "new[] { \"PresentationFramework\", \"Microsoft.Maui.Controls\" }",
+      "new": "new[] { \"Microsoft.Maui.Controls\" }",
+      "killer": "Where_WPF_or_MAUI_markup_cannot_be_seen_no_key_is_reported_unused"
+    },
+    {
+      "name": "an unused key is never reported",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (place is not null)",
+      "new": "if (place is null)",
+      "killer": "An_unused_key_is_reported_at_its_property"
+    },
+    {
+      "name": "an unused key is reported at its class",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "Location? place = key.Locations.FirstOrDefault(location => location.IsInSource);",
+      "new": "Location? place = resource.Type.Locations.FirstOrDefault(location => location.IsInSource);",
+      "killer": "A_suppression_that_targets_the_property_silences_it"
+    },
+    {
+      "name": "generated code is neither read nor reported in",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "new": "GeneratedCodeAnalysisFlags.None;",
+      "killer": "An_unused_key_is_reported_at_its_property"
+    },
+    {
+      "name": "generated code is not read",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "new": "GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "killer": "A_key_read_in_any_spelling_or_in_markup_is_clean"
+    },
+    {
+      "name": "the message names the class without its namespace",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "$\"The string resource {resource.Type.ToDisplayString()}.{key.Name}",
+      "new": "$\"The string resource {resource.Type.Name}.{key.Name}",
+      "killer": "The_message_names_the_key_and_the_ways_out"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "                            Rule,\n                            place,\n",
+      "new": "                            Rule,\n                            place,\n                            DiagnosticSeverity.Info,\n                            null,\n                            null,\n",
+      "killer": "By_default_an_unused_key_is_a_warning"
+    },
+    {
+      "name": "the quick check before the search is skipped",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "if (!compilation.ContainsSymbolsWithName(\"ResourceManager\", SymbolFilter.Member, cancellationToken)\n            || compilation",
+      "new": "if (compilation",
+      "expect": "green",
+      "because": "the search that follows finds the same resource classes; the check only spares it where no member is so named"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ResourceStringAnalyzer.cs",
+      "old": "/// <summary>The names <c>[GeneratedCode]</c> carries on a strongly-typed resource class.</summary>",
+      "new": "/// <summary>The tool names <c>[GeneratedCode]</c> carries on a strongly-typed resource class.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
