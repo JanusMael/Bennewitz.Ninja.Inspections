@@ -54,3 +54,11 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BNCQ1011 | Bennewitz.Ninja.CodeQuality | Warning | A key given to a marked parameter is not one of its key class's constants
 BNCQ3003 | Bennewitz.Ninja.CodeQuality | Warning | An Avalonia resource lookup's key does not come from a marked parameter
+
+## Release 2026.4.1208
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1013 | Bennewitz.Ninja.CodeQuality | Warning | A console app's run leaves state in the process
