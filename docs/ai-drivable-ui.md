@@ -231,6 +231,10 @@ the same state: it was never activated.
    first in the window.
 5. **Poll with a deadline, never sleep once.** The predicate must still hold, and the last observed
    value is what gets asserted — this does not weaken the check, and a fixed sleep is the flake.
+   **Wait for the effect, not for the tree to go quiet**: poll for the element or the file the action is
+   meant to produce, about every 200 ms, under a deadline that throws. A harness that waited before every
+   action for the window's descendant count to hold over three samples 700 ms apart walked the whole tree
+   each time; keep a stability check only before a dump of content that loads in the background.
 6. **Assert preconditions as INCONCLUSIVE, claims as FAIL.** "The file never opened" is not "the
    feature is broken". Three verdicts with three exit codes: PASS 0, FAIL 1, INCONCLUSIVE 2. **A run
    that stops early is not a pass**: set a flag as the run's last statement and lead the summary with
@@ -266,6 +270,19 @@ the same state: it was never activated.
     cross-process calls per row, each waiting on the application's UI thread; cache `Name` and
     `BoundingRectangle` and fetch them in one call. One harness went from 250 s to 166 s, with
     identical readings.
+    Make it one `FindAll` under the cache request, its `AutomationElementMode` `Full` so a row's patterns
+    can still be invoked, and read `.Cached` and `GetCachedPropertyValue` after it. ⚠ **Read a pattern's
+    cached property only where its `Is…PatternAvailable` property is true.** Without the pattern,
+    `GetCachedPropertyValue(ValuePattern.ValueProperty)` returned the property's default, an empty string,
+    which reads as a real empty value; only the overload taking `ignoreDefaultValue: true` returned
+    `AutomationElement.NotSupported`. Measured on Windows 11 on .NET 10.0.15 and 11.0.0.
+14. **One process for the run.** Starting `pwsh -File` for each action loads pwsh and the UI Automation
+    assemblies again every time; write the run as one long-lived script with its steps as functions. With
+    rule 13's cached walk and rule 5's wait for the effect, one Avalonia application's dump of a 165-row
+    page went from 9.1 s to 3.1 s, start-up included, and a scope switch with eight page dumps and two tabs
+    from several minutes to 38 s, the same rows read. Measured on Windows 11 from pwsh 7.7.0, not
+    reproduced here. [`UiaHarness.ps1`](ai-drivable-ui/UiaHarness.ps1) is the shape: dot-source it once and
+    build the steps on its `Get-HarnessWindow`, `Get-Rows`, `Wait-Row` and `Save-Dump`.
 
 **A harness that sends real input guards every event**, because Windows delivers it to whatever is
 on top or in focus, in whatever application. Each of these was measured in Windows Sandbox at
@@ -356,6 +373,25 @@ application, IDA Pro 9.3, on Windows 11, not reproduced here:
 - **Every language makes the same calls.** Python's `subprocess.STARTUPINFO` has no `lpDesktop`, so it takes
   `ctypes`; C# and PowerShell reach the same functions through P/Invoke. An environment passed to
   `CreateProcessW` is a Unicode block, flagged `CREATE_UNICODE_ENVIRONMENT`, sorted by name ignoring case.
+
+Measured with an Avalonia application on Windows 11, driven from pwsh 7.7.0 on .NET 11.0.0, not reproduced here:
+
+- **A UI Automation driver works there when it runs on that desktop too.** With the application and the
+  driver both started on it, patterns answered with nothing in the foreground, a `ComboBox`'s `Expand` and
+  its item's `Select` included. The run was about 3.5 times slower than on the person's desktop: eight page
+  dumps took 104 s there and 26 to 30 s on the visible one. The single-process cached flow of rule 14 kept
+  its lead there, about 20 s a dump against 39 s for one process per action.
+- ⚠ **The launcher holds the desktop until the application has attached to it.** One that exited straight
+  after `CreateProcess`, holding the desktop's only handle, left the application dying in initialisation
+  with no log line and no event-log entry. Waiting for the application's first log line fixed it.
+- **A Windows file dialog can be answered by window messages, with no focus.** In the Vista-style Save and
+  Open dialogs the file-name box is an `Edit` whose parent is a `ComboBox`, under `DUIViewWndClassName`,
+  `DirectUIHWND` and `FloatNotifySink`, so `GetDlgItem(0x47C)` finds nothing. Find it with
+  `EnumChildWindows`, set the path with `WM_SETTEXT`, read it back with `WM_GETTEXT`, then
+  `PostMessage(dialog, WM_COMMAND, IDOK)`. That completed Save and Open dialogs on the person's desktop
+  and on a hidden one; UI Automation sees such a dialog as bare panes (section 8).
+- **Over a single-screen RDP session the person's screen is the only screen**, so a harness window launched
+  the ordinary way appears on it and takes focus. A desktop of its own keeps it off that screen.
 
 Reach for it only where the application cannot run headless. The toolkit's own offscreen platform comes
 first, Avalonia.Headless or Qt's `QT_QPA_PLATFORM=offscreen`, and on Linux Xvfb or the offscreen platform does
@@ -475,7 +511,10 @@ can be collected first).
 | Counting coloured pixels | Count filled scanlines, or compare regions of one row |
 | A headless timer never fires | Build on something a fixture can drive |
 | A harness left red right after your change | Rebuild the base, run both arms at the same commit, several times, before attributing it |
-|
+| A Windows file dialog reads as bare panes to the managed UI Automation client: its file-name box and its button offer no Value or Invoke pattern | Answer it by window messages (section 5, a desktop of its own), or seed the state it would have chosen (rule 8) |
+| `ClientSettings.RegisterClientSideProviderAssembly` throws "Cannot find type 'UIAutomationClientSideProviders.UIAutomationClientSideProviders'": the assembly spells its namespace `UIAutomationClientsideProviders` | Pass its `ClientSideProviderDescriptionTable` to `RegisterClientSideProviders` instead, from C#: measured on .NET 10.0.15 and 11.0.0, the call succeeds from C# and throws `NullReferenceException` in `ProxyManager.LoadDefaultProxies` from pwsh 7.7.0. Whether the dialog's parts then offer their patterns is not measured |
+| A cached pattern property of an element without that pattern reads as an empty string | Read it only where `Is…PatternAvailable` is true (rule 13) |
+| A launcher exited right after starting the application on a desktop of its own, and the application died with no log | Hold the desktop until the application's first log line (section 5) |
 
 ---
 
@@ -489,7 +528,8 @@ can be collected first).
 4. **Stand up headless fixtures over the real views** — the real container, real rendering — and a
    parent-relative overflow detector plus window-relative checks, run at several window sizes.
 5. **Write the harness helper** (isolation, process-scoped search, three verdicts, display metrics)
-   and the sweep runner **before** the second harness.
+   and the sweep runner **before** the second harness, starting from
+   [`UiaHarness.ps1`](ai-drivable-ui/UiaHarness.ps1), in one long-lived process per run (section 5, rule 14).
 6. **Classify every harness** into no-input, foreground, or real-input, and route each to the
    machine state it needs.
 7. **For every new check: break it, see it fail, restore, rebuild.** For every new runtime harness:

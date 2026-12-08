@@ -67,6 +67,12 @@ did not finish never reads as PASS; guard every negative; give every claim a con
 after the **second** value. Then **break the code under it, see it go red, restore, rebuild
 both legs** — and prove a new runtime harness against a worktree build of the base commit.
 
+Keep it fast: **one long-lived process for the run**, never `pwsh -File` per action; read many
+elements in **one `FindAll` under a `CacheRequest`**, and a pattern's cached property only where
+its `Is…PatternAvailable` is true, since without it the value reads as an empty string; **wait for
+the effect an action produces**, never for the whole tree to settle. The guide's
+`docs/ai-drivable-ui/UiaHarness.ps1` is that shape, to dot-source or copy.
+
 ## 5. Run them as a set, with the person's consent
 
 A sweep runner with per-harness timeouts, stray-process cleanup, one output file per harness, and an
