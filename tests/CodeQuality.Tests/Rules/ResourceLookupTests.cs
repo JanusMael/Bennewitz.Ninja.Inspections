@@ -227,4 +227,33 @@ public sealed class ResourceLookupTests
         Assert.True(control.Registrations > 0, "Outside a test project, the rule registered nothing, so a zero proves nothing.");
         Assert.Single(control.Diagnostics);
     }
+
+    /// <summary>
+    /// A reference to any test framework's assembly makes a test project, MSTest 4's <c>MSTest.TestFramework</c> among
+    /// them, which plans/00017's step 2 measured in place of the older name, by the developer's decision of 2026-12-08.
+    /// The reference is an assembly of that name built here, since only its name decides.
+    /// </summary>
+    [Theory]
+    [InlineData("xunit.core")]
+    [InlineData("xunit.v3.core")]
+    [InlineData("nunit.framework")]
+    [InlineData("Microsoft.VisualStudio.TestPlatform.TestFramework")]
+    [InlineData("MSTest.TestFramework")]
+    public async Task A_reference_to_any_test_framework_makes_a_test_project(string framework)
+    {
+        var avalonia = await AvaloniaReferences.References();
+        MetadataReference named = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            framework,
+            [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("namespace Framework { public sealed class Marker { } }", cancellationToken: TestContext.Current.CancellationToken)],
+            avalonia,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).ToMetadataReference();
+
+        Plain.Run inert = await Plain.Analyze(new ResourceLookupAnalyzer(), Literal, [.. avalonia, named]);
+        Plain.Run control = await Plain.Analyze(new ResourceLookupAnalyzer(), Literal, avalonia);
+
+        Assert.Empty(inert.Errors);
+        Assert.Equal(0, inert.Registrations);
+        Assert.True(control.Registrations > 0, "Outside a test project, the rule registered nothing, so a zero proves nothing.");
+        Assert.Single(control.Diagnostics);
+    }
 }

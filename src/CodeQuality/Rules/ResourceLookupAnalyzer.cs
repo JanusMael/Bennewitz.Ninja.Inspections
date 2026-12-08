@@ -28,9 +28,9 @@ namespace Bennewitz.Ninja.CodeQuality.Rules;
 /// </para>
 /// <para>
 /// ⛔ <b>Inert where <c>Avalonia.Base</c> is not referenced, and in a test project</b>, one that references
-/// <c>xunit.core</c>, <c>xunit.v3.core</c>, <c>nunit.framework</c> or
-/// <c>Microsoft.VisualStudio.TestPlatform.TestFramework</c>, by the developer's decision of 2026-12-03: a test that
-/// asserts a theme looks its key up on purpose.
+/// a framework <see cref="TestFrameworks"/> names, by the developer's decision of 2026-12-03: a test that asserts a
+/// theme looks its key up on purpose. MSTest 4's <c>MSTest.TestFramework</c> joined the list by the developer's
+/// decision of 2026-12-08.
 /// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -38,10 +38,6 @@ internal sealed class ResourceLookupAnalyzer : ScopedAnalyzer<ResourceLookupAnal
 {
     /// <summary>The rule's ID. Public API: a consumer's suppressions name it.</summary>
     public const string Id = "BNCQ3003";
-
-    private static readonly ImmutableHashSet<string> TestFrameworks = ImmutableHashSet.CreateRange(
-        StringComparer.OrdinalIgnoreCase,
-        new[] { "xunit.core", "xunit.v3.core", "nunit.framework", "Microsoft.VisualStudio.TestPlatform.TestFramework" });
 
     private static readonly ImmutableHashSet<string> ExtensionLookups = ImmutableHashSet.CreateRange(new[] { "TryGetResource", "FindResource", "TryFindResource", "GetResourceObservable" });
 
@@ -71,7 +67,7 @@ internal sealed class ResourceLookupAnalyzer : ScopedAnalyzer<ResourceLookupAnal
         bool avalonia = false;
         foreach (AssemblyIdentity identity in compilation.ReferencedAssemblyNames)
         {
-            if (TestFrameworks.Contains(identity.Name))
+            if (TestFrameworks.Is(identity))
             {
                 return null;
             }
