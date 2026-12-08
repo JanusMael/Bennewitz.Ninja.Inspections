@@ -1,0 +1,315 @@
+{
+  // BNCQ1014's own set, by plans/00018 decision 14: the gate shut, open, and each way it opens; test projects; each
+  // spelling of a hex string and what is not one; each colour type and member; each test of a view-model; generated
+  // code; the message, the default severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1014.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ViewModelColourTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (!mayHold)",
+      "new": "if (mayHold || !mayHold)",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (!mayHold)",
+      "new": "if (!mayHold && mayHold)",
+      "killer": "Where_nothing_could_be_a_view_model_the_rule_registers_nothing"
+    },
+    {
+      "name": "a test project is read",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length < 0)",
+      "killer": "In_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "a path does not open the gate",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| compilation.SyntaxTrees.Any(tree => IsViewModelPath(tree.FilePath))",
+      "new": "|| false",
+      "killer": "A_view_model_path_or_an_MVVM_library_opens_the_gate"
+    },
+    {
+      "name": "an MVVM library does not open the gate",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "bool mayHold = library",
+      "new": "bool mayHold = false",
+      "killer": "A_view_model_path_or_an_MVVM_library_opens_the_gate"
+    },
+    {
+      "name": "a type's name does not open the gate",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| compilation.ContainsSymbolsWithName(",
+      "new": "|| false && compilation.ContainsSymbolsWithName(",
+      "killer": "A_hand_written_view_model_with_no_framework_fires"
+    },
+    {
+      "name": "a view-model base's name does not open the gate",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| name.EndsWith(\"ViewModelBase\", StringComparison.Ordinal), SymbolFilter.Type",
+      "new": "|| name.EndsWith(\"ViewModelBaseNever\", StringComparison.Ordinal), SymbolFilter.Type",
+      "killer": "A_view_model_base_alone_opens_the_gate"
+    },
+    {
+      "name": "any string is a colour",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "when operation.ConstantValue is { HasValue: true, Value: string text } && IsHex(text) &&",
+      "new": "when operation.ConstantValue is { HasValue: true, Value: string text } &&",
+      "killer": "A_theme_lookup_stays_silent"
+    },
+    {
+      "name": "a UTF-8 string is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case IUtf8StringOperation utf8 when IsHex(utf8.Value):",
+      "new": "case IUtf8StringOperation utf8 when IsHex(utf8.Value) && utf8.Value.Length < 0:",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "a concatenation is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case ILiteralOperation or IBinaryOperation or IInterpolatedStringOperation",
+      "new": "case ILiteralOperation or IInterpolatedStringOperation",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "an interpolation is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case ILiteralOperation or IBinaryOperation or IInterpolatedStringOperation",
+      "new": "case ILiteralOperation or IBinaryOperation",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "a colour inside a constant of the same value is reported twice",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (parent is IBinaryOperation or IInterpolatedStringOperation && (string)parent.ConstantValue.Value! == text)",
+      "new": "if (parent is IBinaryOperation or IInterpolatedStringOperation && (string)parent.ConstantValue.Value! == text + \"never\")",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "five digits are a colour",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (text.Length is not (4 or 5 or 7 or 9) || text[0] != '#')",
+      "new": "if (text.Length is not (4 or 5 or 6 or 7 or 9) || text[0] != '#')",
+      "killer": "A_string_that_is_not_wholly_a_hex_colour_stays_silent"
+    },
+    {
+      "name": "eight digits are not a colour",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (text.Length is not (4 or 5 or 7 or 9) || text[0] != '#')",
+      "new": "if (text.Length is not (4 or 5 or 7) || text[0] != '#')",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "a colour need not start with a hash",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (text.Length is not (4 or 5 or 7 or 9) || text[0] != '#')",
+      "new": "if (text.Length is not (4 or 5 or 7 or 9))",
+      "killer": "A_string_that_is_not_wholly_a_hex_colour_stays_silent"
+    },
+    {
+      "name": "lower-case digits are not hex",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (!(c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))",
+      "new": "if (!(c is >= '0' and <= '9' or >= 'A' and <= 'F'))",
+      "killer": "Each_spelling_of_a_hex_string_fires"
+    },
+    {
+      "name": "G is a hex digit",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (!(c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))",
+      "new": "if (!(c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'G'))",
+      "killer": "A_string_that_is_not_wholly_a_hex_colour_stays_silent"
+    },
+    {
+      "name": "a Color made is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case IObjectCreationOperation { Type: INamedTypeSymbol created } when Contains(scope.ColorTypes, created):",
+      "new": "case IObjectCreationOperation { Type: INamedTypeSymbol created } when Contains(scope.ColorTypes, created) && created.Name.Length < 0:",
+      "killer": "Each_WPF_colour_member_fires"
+    },
+    {
+      "name": "Avalonia's Color is not a colour type",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "Types(new[] { \"Avalonia.Media.Color\", \"System.Windows.Media.Color\"",
+      "new": "Types(new[] { \"Avalonia.Media.ColorNever\", \"System.Windows.Media.Color\"",
+      "killer": "Each_Avalonia_colour_member_fires"
+    },
+    {
+      "name": "MAUI's Color is not a colour type",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "\"System.Windows.Media.Color\", \"Microsoft.Maui.Graphics.Color\" }",
+      "new": "\"System.Windows.Media.Color\", \"Microsoft.Maui.Graphics.ColorNever\" }",
+      "killer": "Each_MAUI_colour_member_fires"
+    },
+    {
+      "name": "Parse and TryParse make no colour",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| name is \"Parse\" or \"TryParse\";",
+      "new": "|| name is \"ParseNever\";",
+      "killer": "Each_Avalonia_colour_member_fires"
+    },
+    {
+      "name": "every static method of a colour type makes one",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "name.StartsWith(\"From\", StringComparison.Ordinal) || name is",
+      "new": "name.Length >= 0 || name is",
+      "killer": "Each_WPF_colour_member_fires"
+    },
+    {
+      "name": "a static method is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case IInvocationOperation { TargetMethod: { IsStatic: true } method } when Contains(scope.ColorTypes, method.ContainingType) && MakesAColour(method.Name):",
+      "new": "case IInvocationOperation { TargetMethod: { IsStatic: true } method } when method.Name.Length < 0:",
+      "killer": "Each_MAUI_colour_member_fires"
+    },
+    {
+      "name": "Avalonia's Brushes are unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "\"Avalonia.Media.Brushes\", \"System.Windows.Media.Brushes\" }",
+      "new": "\"Avalonia.Media.BrushesNever\", \"System.Windows.Media.Brushes\" }",
+      "killer": "The_real_Avalonia_colour_types_fire"
+    },
+    {
+      "name": "WPF's Colors are unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "Types(new[] { \"Avalonia.Media.Colors\", \"System.Windows.Media.Colors\"",
+      "new": "Types(new[] { \"Avalonia.Media.Colors\", \"System.Windows.Media.ColorsNever\"",
+      "killer": "Each_WPF_colour_member_fires"
+    },
+    {
+      "name": "MAUI's Colors fields are unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "case IFieldReferenceOperation { Field: { IsStatic: true } field } when NamesByName(",
+      "new": "case IFieldReferenceOperation { Field: { IsStatic: true } field } when false && NamesByName(",
+      "killer": "Each_MAUI_colour_member_fires"
+    },
+    {
+      "name": "MAUI's Brush is unread",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(\"Microsoft.Maui.Controls.Brush\"),",
+      "new": "compilation.GetTypeByMetadataName(\"Microsoft.Maui.Controls.BrushNever\"),",
+      "killer": "Each_MAUI_colour_member_fires"
+    },
+    {
+      "name": "MAUI's Brush.Default is a colour",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "&& !SymbolEqualityComparer.Default.Equals(type, brush)",
+      "new": "",
+      "killer": "Each_MAUI_colour_member_fires"
+    },
+    {
+      "name": "a nested type is not its owner's",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "for (INamedTypeSymbol? current = candidate; current is not null; current = current.ContainingType)",
+      "new": "for (INamedTypeSymbol? current = candidate; current is not null; current = null)",
+      "killer": "Each_kind_of_view_model_fires_and_other_types_stay_silent"
+    },
+    {
+      "name": "a type's name does not make a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (type.Name.EndsWith(\"ViewModel\", StringComparison.Ordinal)",
+      "new": "if (type.Name.EndsWith(\"ViewModelNever\", StringComparison.Ordinal)",
+      "killer": "A_hand_written_view_model_with_no_framework_fires"
+    },
+    {
+      "name": "a file's name does not make a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (segments[segments.Length - 1].EndsWith(\"ViewModel.cs\", StringComparison.OrdinalIgnoreCase))",
+      "new": "if (segments[segments.Length - 1].EndsWith(\"ViewModelNever.cs\", StringComparison.OrdinalIgnoreCase))",
+      "killer": "Each_kind_of_view_model_fires_and_other_types_stay_silent"
+    },
+    {
+      "name": "a folder's name does not make a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (segments[i].Equals(\"ViewModels\", StringComparison.OrdinalIgnoreCase))",
+      "new": "if (segments[i].Equals(\"ViewModelsNever\", StringComparison.OrdinalIgnoreCase))",
+      "killer": "Each_kind_of_view_model_fires_and_other_types_stay_silent"
+    },
+    {
+      "name": "a folder that only holds the name makes a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (segments[i].Equals(\"ViewModels\", StringComparison.OrdinalIgnoreCase))",
+      "new": "if (segments[i].EndsWith(\"ViewModels\", StringComparison.OrdinalIgnoreCase))",
+      "killer": "Each_kind_of_view_model_fires_and_other_types_stay_silent"
+    },
+    {
+      "name": "a base named as a view-model is not one",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (baseType.Name.EndsWith(\"ViewModel\", StringComparison.Ordinal)",
+      "new": "if (baseType.Name.EndsWith(\"ViewModelNever\", StringComparison.Ordinal)",
+      "killer": "Each_kind_of_view_model_fires_and_other_types_stay_silent"
+    },
+    {
+      "name": "a view-model base is not one",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| baseType.Name.EndsWith(\"ViewModelBase\", StringComparison.Ordinal)",
+      "new": "|| baseType.Name.EndsWith(\"ViewModelBaseNever\", StringComparison.Ordinal)",
+      "killer": "A_view_model_base_alone_opens_the_gate"
+    },
+    {
+      "name": "a library's base is not a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| Contains(scope.LibraryBases, baseType))",
+      "new": "|| false)",
+      "killer": "A_class_on_an_MVVM_librarys_base_fires"
+    },
+    {
+      "name": "a library's base is found by its name alone",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "|| Contains(scope.LibraryBases, baseType))",
+      "new": "|| baseType.Name is \"ObservableObject\" or \"ObservableRecipient\" or \"ObservableValidator\" or \"ReactiveObject\")",
+      "killer": "A_base_named_as_a_librarys_in_another_namespace_stays_silent"
+    },
+    {
+      "name": "ReactiveUI's base is not a view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "\"ReactiveUI.ReactiveObject\",",
+      "new": "\"ReactiveUI.ReactiveObjectNever\",",
+      "killer": "A_class_on_an_MVVM_librarys_base_fires"
+    },
+    {
+      "name": "a file a tool wrote is reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "if (generated.GetOrAdd(tree, written => GeneratedFiles.Is(written, operation.CancellationToken)))",
+      "new": "if (false && generated.GetOrAdd(tree, written => GeneratedFiles.Is(written, operation.CancellationToken)))",
+      "killer": "Generated_code_is_not_reported"
+    },
+    {
+      "name": "Roslyn's heuristic decides what is generated",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "protected override GeneratedCodeAnalysisFlags GeneratedCode => GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics;",
+      "new": "protected override GeneratedCodeAnalysisFlags GeneratedCode => GeneratedCodeAnalysisFlags.None;",
+      "killer": "A_hand_written_hook_Roslyn_takes_for_generated_fires"
+    },
+    {
+      "name": "the message names no view-model",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), named, type.ToDisplayString()));",
+      "new": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), named, type.Name));",
+      "killer": "The_message_names_the_colour_the_view_model_and_the_fix"
+    },
+    {
+      "name": "a finding is reported below a warning",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), named, type.ToDisplayString()));",
+      "new": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), DiagnosticSeverity.Info, null, null, named, type.ToDisplayString()));",
+      "killer": "By_default_a_colour_is_a_warning"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "/// <summary>The MVVM libraries' view-model bases the compilation can name.</summary>",
+      "new": "/// <summary>The view-model bases of the MVVM libraries the compilation can name.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
