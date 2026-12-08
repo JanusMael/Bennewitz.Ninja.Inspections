@@ -135,6 +135,7 @@ executable that is never packed.
 | `CodeQuality.Tests/Mutations/bncq1012.json` | `BNCQ1012`'s mutation set, by `plans/00014`, run the same way; no test reads it |
 | `CodeQuality.Tests/Mutations/bncq3004.json`, `bncq3005.json`, `bncq3006.json` | `BNCQ3004`'s, `BNCQ3005`'s and `BNCQ3006`'s mutation sets, by `plans/00015`, run the same way; no test reads them |
 | `CodeQuality.Tests/Mutations/bncq1011.json`, `bncq3003.json` | `BNCQ1011`'s and `BNCQ3003`'s mutation sets, by `plans/00013`, run the same way; no test reads them |
+| `CodeQuality.Tests/Mutations/bncq1013.json` | `BNCQ1013`'s mutation set, by `plans/00017`, run the same way; no test reads it. `RunStateTests` builds its sources as a console app, with a stand-in `AppMain` named as AppServices' is and the real Serilog `LoggingReferences` brings |
 | `CodeQuality.Tests/Packaging/PackagingTests.cs` | Every packable project is classified in exactly one package list; the release workflow globs nothing |
 | `CodeQuality.Tests/Packaging/AnalyzerShapeTests.cs` | Read off the compiled assembly: an analyzer targets `netstandard2.0` and references only what the compiler host provides; a library carries the trimmable mark. Read from the project file: an analyzer packs only itself, under `analyzers/dotnet/cs`, with no dependencies |
 

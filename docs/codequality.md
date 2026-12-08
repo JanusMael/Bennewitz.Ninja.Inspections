@@ -37,6 +37,7 @@ where warnings are errors.
 | [`BNCQ1009`](#bncq1009) | on | A callback no caller catches is not wholly inside a try/catch |
 | [`BNCQ1011`](#bncq1011) | on | A key given to a marked parameter is not one of its key class's constants |
 | [`BNCQ1012`](#bncq1012) | on | A log template is not in the family's one form |
+| [`BNCQ1013`](#bncq1013) | on | A console app's run leaves state in the process |
 | [`BNCQ3001`](#bncq3001) | on | An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch |
 | [`BNCQ3002`](#bncq3002) | on | A wait blocks on the task a headless dispatch returns |
 | [`BNCQ3003`](#bncq3003) | on | An Avalonia resource lookup's key does not come from a marked parameter |
@@ -433,6 +434,88 @@ decides nothing: Roslyn takes a partial method for generated code where its othe
 would hide a consumer's own `[LoggerMessage]` method and the body of an MVVM Toolkit `On…Changed` hook.
 
 Inert in a compilation that names neither `Microsoft.Extensions.Logging.ILogger` nor `Serilog.ILogger`.
+
+### BNCQ1013
+
+**A console app's run leaves state in the process.** No counterpart: an app checks its own compiled fields in its own
+tests.
+
+A console app built on AppServices' `AppMain.RunConsoleAsync` hands its work to a run that tests call case after case,
+in one process. Whatever one run leaves in the process, the next run meets, so a run keeps its state to itself:
+
+```csharp
+internal static class LineCount
+{
+    private static int counted;                    // BNCQ1013: every run in the process shares it
+
+    public static int Run(TextReader input, TextWriter output)
+    {
+        Console.Error.WriteLine("counting");       // BNCQ1013: the process's console, not the run's
+        Log.Information("[Count.Start] ok=true");  // BNCQ1013: Serilog's static logger
+        output.WriteLine(input.ReadToEnd().Length); // clean: the streams the run was handed
+        return 0;
+    }
+}
+```
+
+- **The console is the process's.** Every use of a member of `System.Console` is reported outside `Main`'s own body:
+  a property read or written, a method called or made into a delegate, an event subscribed, through
+  `using static System.Console` too. A lambda or a local function declared in `Main` is not `Main`, since the work it
+  holds runs inside the run. Top-level statements are `Main`'s body. Read and write only the streams `Main` hands
+  the run.
+- **Serilog's static logger is the process's.** Every use of a member of `Serilog.Log` is reported, `Main`
+  included: `Log.Logger` read or assigned, a line logged, `ForContext`, `CloseAndFlush`, and a method group of any of
+  them. Create the log in the run and hand it on as an `ILogger`.
+- **A static field outlives every run.** One is reported unless it is `const`, `readonly` of an immutable type, or
+  marked. A static auto-property is its backing field, `readonly` when it has no setter, and a static field-like
+  event is a field that is not `readonly`. `[ThreadStatic]` changes nothing.
+
+A type is immutable when it is one of these:
+- a special type, `bool`, `char`, a number, `decimal`, `string`, `nint`, `nuint` or `DateTime`, or an enum;
+- `TimeSpan`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `Guid`, `Uri`, `Version`, `Type`, `Regex`,
+  `CompositeFormat`, `StringComparer`, `Rune`, `XName`, `XNamespace`, `PropertyChangedEventArgs`,
+  `PropertyChangingEventArgs` or `System.Threading.Lock`;
+- a delegate;
+- a `Nullable<T>` or a value tuple whose type arguments are immutable;
+- an `Immutable…` collection, a `FrozenSet<T>` or a `FrozenDictionary<TKey, TValue>` whose type arguments are
+  immutable, never a nested `Builder`;
+- a sealed class the compilation declares whose instance fields are all `readonly` and immutable, or a struct it
+  declares whose instance fields are immutable, read through every type they hold.
+
+A `readonly` field of type `object` made by `new object()` or `new()` is a lock, and immutable too. Anything else is
+mutable: an array, an interface, `object`, a type parameter, a class that is not sealed, and every other type from
+another assembly, whose private fields the compiler cannot see.
+
+What runs share by design is marked, with the reason they may. Declare the mark once in the app, as
+`ResourceKeyAttribute` is declared; it is found by its full name in any assembly the app can see:
+
+```csharp
+namespace Bennewitz.Ninja;
+
+[AttributeUsage(AttributeTargets.Field)]
+internal sealed class SharedAcrossRunsAttribute(string reason) : Attribute
+{
+    public string Reason { get; } = reason;
+}
+```
+
+```csharp
+[SharedAcrossRuns("one compiled pattern cache for every run")]
+private static readonly ConcurrentDictionary<string, Regex> Patterns = new();
+
+[field: SharedAcrossRuns("set once by the host before any run")]
+public static TimeProvider Clock { get; set; } = TimeProvider.System;
+```
+
+The mark goes on the field. On an auto-property or a field-like event it is written `field:`, which puts it on the
+field the compiled assembly holds, where a test over that assembly reads the same mark. A mark whose reason is blank
+is reported.
+
+Findings are reported only in a compilation that calls `AppMain.RunConsoleAsync`, by a call or a method group: an app
+that references `AppMain` for `RunHostAsync` or `RunDesktop` is not a console run. A file a tool wrote, by its name or
+its `<auto-generated>` header, is read for that call and never reported. Inert in a compilation that cannot name
+`Bennewitz.Ninja.AppServices.EntryPoint.AppMain`, and in one that references `xunit.core`, `xunit.v3.core`,
+`nunit.framework`, `Microsoft.VisualStudio.TestPlatform.TestFramework` or `MSTest.TestFramework`.
 
 ### BNCQ3001
 

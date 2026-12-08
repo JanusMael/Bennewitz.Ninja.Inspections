@@ -26,8 +26,8 @@
     {
       "name": "a test project is read",
       "file": "src/CodeQuality/Rules/ResourceLookupAnalyzer.cs",
-      "old": "if (TestFrameworks.Contains(identity.Name))",
-      "new": "if (TestFrameworks.Contains(identity.Name) && identity.Name.Length < 0)",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length < 0)",
       "killer": "In_a_test_project_the_rule_registers_nothing"
     },
     {
