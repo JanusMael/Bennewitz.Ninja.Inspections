@@ -62,3 +62,12 @@ BNCQ3003 | Bennewitz.Ninja.CodeQuality | Warning | An Avalonia resource lookup's
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BNCQ1013 | Bennewitz.Ninja.CodeQuality | Warning | A console app's run leaves state in the process
+
+## Release 2026.4.1211
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1014 | Bennewitz.Ninja.CodeQuality | Warning | A view-model names a colour
+BNCQ1015 | Bennewitz.Ninja.CodeQuality | Warning | A string resource is read nowhere, or read by name
