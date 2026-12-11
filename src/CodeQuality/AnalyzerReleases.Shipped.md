@@ -63,7 +63,7 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BNCQ1013 | Bennewitz.Ninja.CodeQuality | Warning | A console app's run leaves state in the process
 
-## Release 2026.4.1210
+## Release 2026.4.1211
 
 ### New Rules
 
