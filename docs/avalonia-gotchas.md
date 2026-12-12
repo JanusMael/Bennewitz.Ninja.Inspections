@@ -1706,23 +1706,23 @@ They are the price of referencing DataGrid, not a defect to hunt for in your cod
 
 ### A nested X server takes `xdotool`'s input without touching the desktop, and the AT-SPI tree still answers from it
 
-**Symptom:** A harness that drives an application with `xdotool` on the desktop's own display moves the person's pointer and types into whatever has their keyboard. Started on a nested X server instead, the application cannot be found by a window lookup, and keys sent to it reach nothing.
+**Symptom:** A harness that drives an application with `xdotool` on the desktop's own display moves the person's pointer and types into whatever has their keyboard.
 
-**Cause:** A nested X server, Xephyr or Xvfb, takes the X server's test input that `xdotool` sends without touching the desktop's pointer or keyboard, and drives the application through X11's input path. Xephyr shows a window; Xvfb shows none. The AT-SPI bus is the session's, not the display's, so the accessibility tree answers across displays, and the rows found there give coordinates that the nested display's test input lands on. But the nested display has no window manager: a window lookup through `_NET_CLIENT_LIST` finds nothing, and nothing gives the window keyboard focus.
+**Cause:** A nested X server takes the X server's test input that `xdotool` sends without touching the desktop's pointer or keyboard, and drives the application through X11's input path. Xephyr shows a window; Xvfb, which shows none, should do the same, though only Xephyr was driven. The accessibility tree answered for the application on the nested display, found by its process id, and the rows found there gave coordinates that the nested display's test input landed on. That the AT-SPI bus is the session's, not the display's, is the likely reason, inferred and not traced. The nested display has no window manager, so a window lookup through `_NET_CLIENT_LIST`, which only a window manager keeps, has nothing to find, and nothing gives the window keyboard focus.
 
-**Fix:** Find the window through AT-SPI by the application's process id, or walk the X tree for `_NET_WM_PID`, as `xdotool search --pid` does. Run `xdotool windowfocus` on it before sending keys.
+**Fix:** Start the application on a nested display and send its test input there. Find the window through AT-SPI by the application's process id, or walk the X tree for `_NET_WM_PID`, as `xdotool search --pid` does. Focus it with `xdotool windowfocus` before sending keys.
 
-Measured once on Avalonia 12.1.3 on Linux, not reproduced here: 120 drag-selections driven on a nested display, each checked in the list and in what Ctrl+C copied, with a break leg that failed as it should.
+Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not reproduced here: 120 drag-selections, each checked in the list and in what Ctrl+C copied, the rows' coordinates from the tree landing where they should on every one. A break leg stopped each drag one row short of its target: both drags, up and down, were reported wrong, each missing exactly that row in the list and in the copy, and the run exited 1.
 
-### On an X display whose GLX renderer is llvmpipe, Avalonia logs an `Error` and renders in software anyway
+### On an X display whose GLX renderer is llvmpipe, Avalonia logs an `Error` and carries on
 
-**Symptom:** A harness that fails a run on any logged error fails on an X display whose GLX renderer is llvmpipe, a nested Xephyr display among them, though the application draws. `Avalonia.OpenGL` logs at `Error`: `Unable to initialize GLX-based rendering: Avalonia.OpenGL.OpenGlException: Renderer 'llvmpipe (LLVM 19.1.7, 256 bits)' is blacklisted by 'llvmpipe'`.
+**Symptom:** A harness that fails a run on any logged error fails on an X display whose GLX renderer is llvmpipe, a nested Xephyr display among them, though the application keeps running. `Avalonia.OpenGL` logs at `Error`: `Unable to initialize GLX-based rendering: Avalonia.OpenGL.OpenGlException: Renderer 'llvmpipe (LLVM 19.1.7, 256 bits)' is blacklisted by 'llvmpipe'`.
 
-**Cause:** Avalonia refuses llvmpipe as a GLX renderer, logs the refusal as an error, and then falls back to software rendering.
+**Cause:** Avalonia refuses llvmpipe as a GLX renderer and logs the refusal as an error. The application then kept running: it laid out its rows, whose rectangles read through AT-SPI, and took drags and Ctrl+C. That it falls back to software rendering is Avalonia's documented behaviour, inferred here; its pixels on that display were not captured.
 
-**Fix:** Set the application's rendering mode to software for a run on such a display. The line is then gone.
+**Fix:** Start the application in software rendering for a run on such a display. Its log then held no error.
 
-Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not reproduced here.
+Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not reproduced here: with software rendering, no error among the 757 log entries of a 120-drag run.
 
 ### On the Wayland backend, an application is not on the AT-SPI bus
 
