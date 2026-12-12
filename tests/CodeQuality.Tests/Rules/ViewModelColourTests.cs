@@ -15,8 +15,8 @@ namespace CodeQuality.Tests.Rules;
 /// <remarks>
 /// ⚠ <b>The colour types are stand-ins</b>, named as each framework's are and holding the members its reference
 /// assemblies list, read on 2026-12-08: Avalonia 12.1.3's <c>Avalonia.Base</c>, WPF's <c>PresentationCore</c> from the
-/// 10.0.15 reference pack, and MAUI 10's <c>Microsoft.Maui.Graphics</c> and <c>Microsoft.Maui.Controls</c>. The rule
-/// finds them by full name, as it finds the real ones.
+/// 10.0.15 reference pack, and MAUI 10's <c>Microsoft.Maui.Graphics</c> and <c>Microsoft.Maui.Controls</c>; and on
+/// 2026-12-11, Avalonia's two solid brushes' constructors. The rule finds them by full name, as it finds the real ones.
 /// </remarks>
 public sealed class ViewModelColourTests
 {
@@ -46,6 +46,22 @@ public sealed class ViewModelColourTests
             public static class Brushes
             {
                 public static IImmutableSolidColorBrush Orange => null!;
+            }
+
+            public sealed class SolidColorBrush
+            {
+                public SolidColorBrush() { }
+                public SolidColorBrush(Color color, double opacity = 1) { }
+                public SolidColorBrush(uint color) { }
+            }
+        }
+
+        namespace Avalonia.Media.Immutable
+        {
+            public sealed class ImmutableSolidColorBrush : Avalonia.Media.IImmutableSolidColorBrush
+            {
+                public ImmutableSolidColorBrush(Avalonia.Media.Color color, double opacity = 1, object? transform = null) { }
+                public ImmutableSolidColorBrush(uint color) { }
             }
         }
         """;
@@ -284,6 +300,31 @@ public sealed class ViewModelColourTests
             """,
             Avalonia,
             Maui);
+
+    /// <summary>
+    /// Avalonia's solid brushes made from a colour packed in a <c>uint</c>, by the developer's decision of 2026-12-11;
+    /// one made from a colour, or with none, names none of its own.
+    /// </summary>
+    [Fact]
+    public async Task An_Avalonia_brush_made_from_a_packed_colour_fires() =>
+        await Run("""
+            using Avalonia.Media;
+            using Avalonia.Media.Immutable;
+
+            internal sealed class KindViewModel
+            {
+                public object[] All(Color existing, uint packed) =>
+                [
+                    {|BNCQ1014:new SolidColorBrush(0xFFF57C00)|},
+                    {|BNCQ1014:new SolidColorBrush(packed)|},
+                    {|BNCQ1014:new ImmutableSolidColorBrush(0xFFF57C00)|},
+                    new SolidColorBrush(existing),
+                    new SolidColorBrush(),
+                    new ImmutableSolidColorBrush(existing, 0.5),
+                ];
+            }
+            """,
+            Avalonia);
 
     /// <summary>A brush the view-model looks up from the theme's resources names no colour.</summary>
     [Fact]
@@ -611,6 +652,8 @@ public sealed class ViewModelColourTests
                     {|BNCQ1014:Brushes.Orange|},
                     {|BNCQ1014:new Color(255, 245, 124, 0)|},
                     {|BNCQ1014:Color.Parse("#F57C00")|},
+                    {|BNCQ1014:new SolidColorBrush(0xFFF57C00)|},
+                    {|BNCQ1014:new Avalonia.Media.Immutable.ImmutableSolidColorBrush(0xFFF57C00)|},
                 ];
             }
             """);

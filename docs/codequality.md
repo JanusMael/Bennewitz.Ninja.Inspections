@@ -545,11 +545,12 @@ Give the meaning a token in each theme variant, and bind it through a converter 
   reported where it is written, but where it is handed straight to a call this rule reports: `Color.Parse("#F57C00")`
   is reported once, at the call. A string that only holds a colour among other text, such as a message, is not one.
 - **A colour built, or named.** In Avalonia's `Avalonia.Media` and WPF's `System.Windows.Media`: a `Color` made with
-  `new`, its static `From…` methods, `Parse` and `TryParse`, and the members of `Colors` and `Brushes`. In MAUI:
-  `Microsoft.Maui.Graphics.Color` made with `new`, its static `From…` methods, `Parse` and `TryParse`, the members of
-  `Microsoft.Maui.Graphics.Colors`, and the named brushes of `Microsoft.Maui.Controls.Brush`, not `Brush.Default`. A
-  colour's arithmetic, such as WPF's `Color.Multiply`, names none, and neither does a brush looked up from the
-  theme's resources.
+  `new`, its static `From…` methods, `Parse` and `TryParse`, and the members of `Colors` and `Brushes`; and Avalonia's
+  `SolidColorBrush` and `ImmutableSolidColorBrush` made from a colour packed in a `uint`,
+  `new SolidColorBrush(0xFFF57C00)`. In MAUI: `Microsoft.Maui.Graphics.Color` made with `new`, its static `From…`
+  methods, `Parse` and `TryParse`, the members of `Microsoft.Maui.Graphics.Colors`, and the named brushes of
+  `Microsoft.Maui.Controls.Brush`, not `Brush.Default`. A colour's arithmetic, such as WPF's `Color.Multiply`, names
+  none, and neither does a brush made from a colour already made or one looked up from the theme's resources.
 
 A view-model is any of these, and every type nested in one:
 - a type whose name ends in `ViewModel`;
