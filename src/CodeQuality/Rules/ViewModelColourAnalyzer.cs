@@ -21,8 +21,9 @@ namespace Bennewitz.Ninja.CodeQuality.Rules;
 /// </para>
 /// <para>
 /// ⭐ <b>Beyond decision 5, by the developer's decision of 2026-12-11:</b> Avalonia's <c>SolidColorBrush</c> and
-/// <c>ImmutableSolidColorBrush</c> made from a colour packed in a <c>uint</c>. A hex string handed straight to a call or
-/// a construction this rule reports, as <c>Color.Parse("#F57C00")</c> hands it, is reported once, at the call.
+/// <c>ImmutableSolidColorBrush</c> made from a colour packed in a <c>uint</c>, and a conversion a colour type declares
+/// into itself, which MAUI's <c>Color</c> declares from <c>Vector4</c>. A hex string handed straight to a call or a
+/// construction this rule reports, as <c>Color.Parse("#F57C00")</c> hands it, is reported once, at the call.
 /// </para>
 /// <para>
 /// ⚠ <b>A view-model is told by its name, its file, or its bases</b>, by decision 3: a type whose name ends in
@@ -54,7 +55,7 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
         Catalog.Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, MAUI's named brushes, and Avalonia's solid brushes made from a packed uint. A hex string handed straight to one of those calls is reported once, at the call.",
+        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, MAUI's named brushes, Avalonia's solid brushes made from a packed uint, and a colour type's own conversion into it, as MAUI's from Vector4. A hex string handed straight to one of those calls is reported once, at the call.",
         helpLinkUri: Catalog.HelpLink(Id));
 
     /// <summary>The bases of the MVVM libraries a view-model derives from, by full name.</summary>
@@ -148,7 +149,8 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
             OperationKind.ObjectCreation,
             OperationKind.Invocation,
             OperationKind.PropertyReference,
-            OperationKind.FieldReference);
+            OperationKind.FieldReference,
+            OperationKind.Conversion);
     }
 
     /// <summary>What <paramref name="operation"/> names a colour as, for the message, or null where it names none.</summary>
@@ -165,6 +167,9 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
                 return $"new {created.ToDisplayString()}";
             case IObjectCreationOperation { Type: INamedTypeSymbol brush, Constructor: { } constructor } when Contains(scope.PackedColourBrushes, brush) && TakesAPackedColour(constructor):
                 return $"new {brush.ToDisplayString()}(uint)";
+            case IConversionOperation { OperatorMethod: { } conversion }
+                when Contains(scope.ColorTypes, conversion.ContainingType) && SymbolEqualityComparer.Default.Equals(conversion.ReturnType.OriginalDefinition, conversion.ContainingType.OriginalDefinition):
+                return $"The conversion from {conversion.Parameters[0].Type.ToDisplayString()} to {conversion.ContainingType.ToDisplayString()}";
             case IInvocationOperation { TargetMethod: { IsStatic: true } method } when Contains(scope.ColorTypes, method.ContainingType) && MakesAColour(method.Name):
                 return $"{method.ContainingType.ToDisplayString()}.{method.Name}";
             case IPropertyReferenceOperation { Property: { IsStatic: true } property } when NamesByName(property.ContainingType, property.Type, scope):

@@ -16,7 +16,8 @@ namespace CodeQuality.Tests.Rules;
 /// ⚠ <b>The colour types are stand-ins</b>, named as each framework's are and holding the members its reference
 /// assemblies list, read on 2026-12-08: Avalonia 12.1.3's <c>Avalonia.Base</c>, WPF's <c>PresentationCore</c> from the
 /// 10.0.15 reference pack, and MAUI 10's <c>Microsoft.Maui.Graphics</c> and <c>Microsoft.Maui.Controls</c>; and on
-/// 2026-12-11, Avalonia's two solid brushes' constructors. The rule finds them by full name, as it finds the real ones.
+/// 2026-12-11, Avalonia's two solid brushes' constructors and MAUI 10.0.20's <c>Color</c> conversion from <c>Vector4</c>,
+/// its only one. The rule finds them by full name, as it finds the real ones.
 /// </remarks>
 public sealed class ViewModelColourTests
 {
@@ -107,6 +108,8 @@ public sealed class ViewModelColourTests
                 public Color(float red, float green, float blue) { }
                 public Color(byte red, byte green, byte blue) { }
                 public Color(int red, int green, int blue, int alpha) { }
+                public Color(System.Numerics.Vector4 color) { }
+                public static implicit operator Color(System.Numerics.Vector4 color) => new(color);
                 public static Color FromArgb(string colorAsHex) => new();
                 public static Color FromHex(string colorAsArgbHex) => new();
                 public static Color FromHsla(double h, double s, double l, double a) => new();
@@ -325,6 +328,34 @@ public sealed class ViewModelColourTests
             }
             """,
             Avalonia);
+
+    /// <summary>
+    /// A conversion a colour type declares into itself, as MAUI's <c>Color</c> declares from <c>Vector4</c>, implicit or
+    /// cast, by the developer's decision of 2026-12-11; a conversion another type declares, into a colour or into
+    /// itself, is not one.
+    /// </summary>
+    [Fact]
+    public async Task A_colour_types_own_conversion_fires() =>
+        await Run("""
+            using System.Numerics;
+            using Microsoft.Maui.Graphics;
+
+            internal readonly struct Shade
+            {
+                public static implicit operator Color(Shade shade) => Colors.Orange;
+                public static implicit operator Shade(int level) => default;
+            }
+
+            internal sealed class KindViewModel
+            {
+                public Color Implicit => {|BNCQ1014:new Vector4(1f, 0.5f, 0f, 1f)|};
+                public Color Cast => {|BNCQ1014:(Color)new Vector4(1f, 0.5f, 0f, 1f)|};
+                public Color FromShade(Shade shade) => shade;
+                public Shade FromLevel => 3;
+                public Vector4 Plain => new Vector4(1f, 0.5f, 0f, 1f);
+            }
+            """,
+            Maui);
 
     /// <summary>A brush the view-model looks up from the theme's resources names no colour.</summary>
     [Fact]

@@ -548,9 +548,10 @@ Give the meaning a token in each theme variant, and bind it through a converter 
   `new`, its static `From…` methods, `Parse` and `TryParse`, and the members of `Colors` and `Brushes`; and Avalonia's
   `SolidColorBrush` and `ImmutableSolidColorBrush` made from a colour packed in a `uint`,
   `new SolidColorBrush(0xFFF57C00)`. In MAUI: `Microsoft.Maui.Graphics.Color` made with `new`, its static `From…`
-  methods, `Parse` and `TryParse`, the members of `Microsoft.Maui.Graphics.Colors`, and the named brushes of
-  `Microsoft.Maui.Controls.Brush`, not `Brush.Default`. A colour's arithmetic, such as WPF's `Color.Multiply`, names
-  none, and neither does a brush made from a colour already made or one looked up from the theme's resources.
+  methods, `Parse` and `TryParse`, its conversion from `Vector4`, `Color c = new Vector4(1f, 0.5f, 0f, 1f);`, the
+  members of `Microsoft.Maui.Graphics.Colors`, and the named brushes of `Microsoft.Maui.Controls.Brush`, not
+  `Brush.Default`. A colour's arithmetic, such as WPF's `Color.Multiply`, names none, and neither does a brush made
+  from a colour already made or one looked up from the theme's resources.
 
 A view-model is any of these, and every type nested in one:
 - a type whose name ends in `ViewModel`;
