@@ -993,6 +993,33 @@ Measured on Avalonia 12.1.3, headless with Skia and the Fluent theme, with point
 
 Measured on Avalonia 12.1.3, headless with Skia and the Fluent theme: a `ListBox` of 400 strings, 270 pixels tall, with its first row focused and the key pressed through `KeyPressQwerty`.
 
+### A wheel turn bubbles through an `ILogicalScrollable` panel only over its own content, and never over the scroll bars
+
+**Symptom:** A panel that implements `ILogicalScrollable` inside a `ScrollViewer` hears `PointerWheelChanged` on itself, as an `OnPointerWheelChanged` override, to tell a notch from a drag of the bar, and still mistakes one for the other. Over the bar it never hears the turn, so in a word-wrapped view a notch that reached the foot of the bar was taken for a drag to the end: rows 273-287 to 286-300 in one notch. And a turn that moved nothing left its note standing, so the next move of the bar was taken for a notch.
+
+**Cause:** Bubbling, the turn reaches the panel only when the pointer is over the panel's own content, and then on its way up to `ScrollContentPresenter`. Unless the panel handles it, the presenter's `OnPointerWheelChanged` moves the offset, `Offset - delta * ScrollSize` for an `ILogicalScrollable`, read at the 12.1.3 tag, so a panel that leaves the move to the presenter has to pair a note of the turn with the offset write that follows. Over the scroll bars the event never routes through the panel, since the bars are the presenter's siblings in the `ScrollViewer`'s template; nor does it over empty space the panel does not hit-test. So no note is made there.
+
+**Fix:** Take the turn as it tunnels through the `ScrollViewer`, and mark it handled:
+
+```csharp
+_viewer = this.FindAncestorOfType<ScrollViewer>();
+_viewer?.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);   // OnWheel sets e.Handled
+```
+
+That gets every turn over the rows, over the bars and over any band below the last row, before the presenter. A bubbling handler on the panel, even one that marks the turn handled, never sees the bars or the space below the last row. Leave sideways turns to the presenter: a turn with no vertical part, and Shift with a purely vertical turn, which the presenter turns sideways. A touchpad's diagonal turn keeps its sideways part. Ctrl+wheel never arrives if the window zooms on the way down.
+
+Measured on Avalonia 12.1.3 with the Semi theme, not reproduced here: in headless fixtures on the same pin, whose wheel cases go through Avalonia's input stack, and by hand on Linux (GNOME on Wayland, the application under Xwayland), over the rows and over Semi's auto-hiding bar, with and without word wrap. The application's own log of 1,577 scroll requests showed one row a notch, or two or three where notches came faster than a frame. The end was reached with no overshoot, and the bar's last notch stepped rather than jumped.
+
+### A `ScrollViewer` writes offsets back into an `ILogicalScrollable`, so not every offset write is the user
+
+**Symptom:** A panel that reads every write of its `Offset` as the user scrolling acts on its own echoes and on the framework's coercions.
+
+**Cause:** `ScrollContentPresenter` binds the scrollable's offset both ways, at 12.1.3 `Skip(1).Subscribe(x => scrollable.Offset = x)`, so a panel's own change of offset comes back to it as a write. The scroll viewer also writes offsets of its own: it coerces the offset to the range as the extent or the viewport changes, and it writes one when a tab's view is shown again, while the panel's data context is being updated.
+
+**Fix:** Treat an offset write as a move of the bar, by thumb, track, automation or touch, and nothing else. Ignore a write made while the panel itself is changing, as on a data context update or its own move. Where the panel's receiver refuses a move, put the offset back.
+
+Measured on Avalonia 12.1.3, headless, not reproduced here, across a whole application's test suite with the wheel taken out of offsets as the entry above takes it: with the panel ignoring the offset write made while its data context is being updated, 29 writes moved something, 28 of them a test setting the `ScrollViewer`'s `Offset` and one an automation peer's scroll percent; without that guard, 31. Touch still arrives as offsets, and no case covered it.
+
 ### In the tunnel phase, one element's handlers run last added first
 
 **Symptom:** Two tunnelling handlers on one element: the one added second hears a key first, and when it marks the key handled the first never hears it. In a log view, PageUp and PageDown reached only the newest handler, while Home, End and the arrows, which it left unhandled, reached all of them.
@@ -1676,6 +1703,26 @@ They are the price of referencing DataGrid, not a defect to hunt for in your cod
 **Cause:** Found in the environment of the entries above, not reproduced here. A reparenting window manager's frame is a window of its own, and `xdotool getwindowgeometry` counts its offset twice. `xwininfo`'s per-window field labels are fixed strings and are not translated, but each line of the root's child list holds the window's name, which is free text.
 
 **Fix:** Take positions from `xwininfo`'s absolute upper-left, and grab the client window, not the frame. Read each line of the root's child list by its two ends, the window id first and the geometry last. A harness that parses English text breaks exactly when someone is checking a translation.
+
+### A nested X server takes `xdotool`'s input without touching the desktop, and the AT-SPI tree still answers from it
+
+**Symptom:** A harness that drives an application with `xdotool` on the desktop's own display moves the person's pointer and types into whatever has their keyboard. Started on a nested X server instead, the application cannot be found by a window lookup, and keys sent to it reach nothing.
+
+**Cause:** A nested X server, Xephyr or Xvfb, takes the X server's test input that `xdotool` sends without touching the desktop's pointer or keyboard, and drives the application through X11's input path. Xephyr shows a window; Xvfb shows none. The AT-SPI bus is the session's, not the display's, so the accessibility tree answers across displays, and the rows found there give coordinates that the nested display's test input lands on. But the nested display has no window manager: a window lookup through `_NET_CLIENT_LIST` finds nothing, and nothing gives the window keyboard focus.
+
+**Fix:** Find the window through AT-SPI by the application's process id, or walk the X tree for `_NET_WM_PID`, as `xdotool search --pid` does. Run `xdotool windowfocus` on it before sending keys.
+
+Measured once on Avalonia 12.1.3 on Linux, not reproduced here: 120 drag-selections driven on a nested display, each checked in the list and in what Ctrl+C copied, with a break leg that failed as it should.
+
+### On an X display whose GLX renderer is llvmpipe, Avalonia logs an `Error` and renders in software anyway
+
+**Symptom:** A harness that fails a run on any logged error fails on an X display whose GLX renderer is llvmpipe, a nested Xephyr display among them, though the application draws. `Avalonia.OpenGL` logs at `Error`: `Unable to initialize GLX-based rendering: Avalonia.OpenGL.OpenGlException: Renderer 'llvmpipe (LLVM 19.1.7, 256 bits)' is blacklisted by 'llvmpipe'`.
+
+**Cause:** Avalonia refuses llvmpipe as a GLX renderer, logs the refusal as an error, and then falls back to software rendering.
+
+**Fix:** Set the application's rendering mode to software for a run on such a display. The line is then gone.
+
+Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not reproduced here.
 
 ### On the Wayland backend, an application is not on the AT-SPI bus
 
