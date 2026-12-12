@@ -542,7 +542,8 @@ Give the meaning a token in each theme variant, and bind it through a converter 
 
 - **A hex string.** A string constant whose whole value is `#` and 3, 4, 6 or 8 hex digits, in any spelling: a
   literal, verbatim, raw or UTF-8, a `const`, a concatenation of constants, or a constant interpolated string. It is
-  reported where it is written. A string that only holds a colour among other text, such as a message, is not one.
+  reported where it is written, but where it is handed straight to a call this rule reports: `Color.Parse("#F57C00")`
+  is reported once, at the call. A string that only holds a colour among other text, such as a message, is not one.
 - **A colour built, or named.** In Avalonia's `Avalonia.Media` and WPF's `System.Windows.Media`: a `Color` made with
   `new`, its static `From…` methods, `Parse` and `TryParse`, and the members of `Colors` and `Brushes`. In MAUI:
   `Microsoft.Maui.Graphics.Color` made with `new`, its static `From…` methods, `Parse` and `TryParse`, the members of

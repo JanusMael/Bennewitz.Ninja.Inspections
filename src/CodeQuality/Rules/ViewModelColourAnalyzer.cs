@@ -20,6 +20,10 @@ namespace Bennewitz.Ninja.CodeQuality.Rules;
 /// A brush looked up from the theme's resources names none.
 /// </para>
 /// <para>
+/// ⭐ <b>By the developer's decision of 2026-12-11:</b> a hex string handed straight to a call or a construction this
+/// rule reports, as <c>Color.Parse("#F57C00")</c> hands it, is reported once, at the call.
+/// </para>
+/// <para>
 /// ⚠ <b>A view-model is told by its name, its file, or its bases</b>, by decision 3: a type whose name ends in
 /// <c>ViewModel</c>; one declared in a file named <c>*ViewModel.cs</c> or under a folder named <c>ViewModels</c>; one
 /// whose base chain reaches a class whose name ends in <c>ViewModel</c> or <c>ViewModelBase</c>, or one of the MVVM
@@ -49,7 +53,7 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
         Catalog.Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, and MAUI's named brushes.",
+        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, and MAUI's named brushes. A hex string handed straight to one of those calls is reported once, at the call.",
         helpLinkUri: Catalog.HelpLink(Id));
 
     /// <summary>The bases of the MVVM libraries a view-model derives from, by full name.</summary>
@@ -153,7 +157,7 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
             case IUtf8StringOperation utf8 when IsHex(utf8.Value):
                 return $"The string \"{utf8.Value}\"";
             case ILiteralOperation or IBinaryOperation or IInterpolatedStringOperation
-                when operation.ConstantValue is { HasValue: true, Value: string text } && IsHex(text) && !WithinTheSameConstant(operation, text):
+                when operation.ConstantValue is { HasValue: true, Value: string text } && IsHex(text) && !WithinTheSameConstant(operation, text) && !HandedToAMaker(operation, scope):
                 return $"The string \"{text}\"";
             case IObjectCreationOperation { Type: INamedTypeSymbol created } when Contains(scope.ColorTypes, created):
                 return $"new {created.ToDisplayString()}";
@@ -185,6 +189,14 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
 
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="operation"/> is handed straight to a call or a construction this rule reports, as
+    /// <c>Color.Parse("#F57C00")</c> hands it: the call is reported there once instead, and names what made the colour.
+    /// Every such method takes the string as a <c>string</c>, so no conversion stands between.
+    /// </summary>
+    private static bool HandedToAMaker(IOperation operation, Scope scope) =>
+        operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation } argument && Named(argument.Parent!, scope) is not null;
 
     /// <summary>A static method of a colour type that makes a colour: its <c>From…</c> methods, <c>Parse</c> and <c>TryParse</c>.</summary>
     private static bool MakesAColour(string name) =>

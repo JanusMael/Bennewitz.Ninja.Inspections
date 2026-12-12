@@ -7,7 +7,8 @@ namespace CodeQuality.Tests.Rules;
 
 /// <summary>
 /// BNCQ1014 fires on a view-model that names a colour, by a hex string in each spelling C# has or with Avalonia's, WPF's
-/// or MAUI's colour types, in each kind of view-model plans/00018 decision 3 names; and stays silent on a string that
+/// or MAUI's colour types, once where a hex string is handed to a call it reports, in each kind of view-model
+/// plans/00018 decision 3 names; and stays silent on a string that
 /// only holds a colour, on a theme lookup, outside a view-model, in a file a tool wrote, where nothing could be a
 /// view-model, and in a test project.
 /// </summary>
@@ -258,6 +259,30 @@ public sealed class ViewModelColourTests
                 ];
             }
             """,
+            Maui);
+
+    /// <summary>
+    /// A hex string handed straight to a call or a construction the rule reports is reported once, at the call, by the
+    /// developer's decision of 2026-12-11; one handed to anything else is still reported itself.
+    /// </summary>
+    [Fact]
+    public async Task A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call() =>
+        await Run("""
+            internal sealed class KindViewModel
+            {
+                public object[] All() =>
+                [
+                    {|BNCQ1014:Avalonia.Media.Color.Parse("#F57C00")|},
+                    {|BNCQ1014:Avalonia.Media.Color.TryParse("#F57C00", out _)|},
+                    {|BNCQ1014:Avalonia.Media.Color.Parse("#F5" + "7C00")|},
+                    {|BNCQ1014:Microsoft.Maui.Graphics.Color.FromArgb("#FFF57C00")|},
+                    Show({|BNCQ1014:"#F57C00"|}),
+                ];
+
+                private static string Show(string text) => text;
+            }
+            """,
+            Avalonia,
             Maui);
 
     /// <summary>A brush the view-model looks up from the theme's resources names no colour.</summary>
@@ -585,6 +610,7 @@ public sealed class ViewModelColourTests
                     {|BNCQ1014:Colors.Orange|},
                     {|BNCQ1014:Brushes.Orange|},
                     {|BNCQ1014:new Color(255, 245, 124, 0)|},
+                    {|BNCQ1014:Color.Parse("#F57C00")|},
                 ];
             }
             """);

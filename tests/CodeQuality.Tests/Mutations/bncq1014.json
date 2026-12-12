@@ -1,7 +1,8 @@
 {
   // BNCQ1014's own set, by plans/00018 decision 14: the gate shut, open, and each way it opens; test projects; each
   // spelling of a hex string and what is not one; each colour type and member; each test of a view-model; generated
-  // code; the message, the default severity, and a control.
+  // code; the message, the default severity, and a control. By the developer's decision of 2026-12-11: a hex string
+  // handed to a call it reports.
   // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1014.json --swap src/CodeQuality/CodeQuality.csproj
   "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
@@ -302,6 +303,20 @@
       "old": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), named, type.ToDisplayString()));",
       "new": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), DiagnosticSeverity.Info, null, null, named, type.ToDisplayString()));",
       "killer": "By_default_a_colour_is_a_warning"
+    },
+    {
+      "name": "a hex string handed to a call it reports is reported again",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "&& !HandedToAMaker(operation, scope):",
+      "new": ":",
+      "killer": "A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call"
+    },
+    {
+      "name": "a hex string handed to any call is passed over",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation } argument && Named(argument.Parent!, scope) is not null;",
+      "new": "operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation };",
+      "killer": "A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call"
     },
     {
       "name": "a remark reworded",
