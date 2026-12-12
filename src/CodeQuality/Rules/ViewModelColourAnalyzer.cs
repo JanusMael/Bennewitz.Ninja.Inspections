@@ -20,6 +20,12 @@ namespace Bennewitz.Ninja.CodeQuality.Rules;
 /// A brush looked up from the theme's resources names none.
 /// </para>
 /// <para>
+/// ⭐ <b>Beyond decision 5, by the developer's decision of 2026-12-11:</b> Avalonia's <c>SolidColorBrush</c> and
+/// <c>ImmutableSolidColorBrush</c> made from a colour packed in a <c>uint</c>, and a conversion a colour type declares
+/// into itself, which MAUI's <c>Color</c> declares from <c>Vector4</c>. A hex string handed straight to a call or a
+/// construction this rule reports, as <c>Color.Parse("#F57C00")</c> hands it, is reported once, at the call.
+/// </para>
+/// <para>
 /// ⚠ <b>A view-model is told by its name, its file, or its bases</b>, by decision 3: a type whose name ends in
 /// <c>ViewModel</c>; one declared in a file named <c>*ViewModel.cs</c> or under a folder named <c>ViewModels</c>; one
 /// whose base chain reaches a class whose name ends in <c>ViewModel</c> or <c>ViewModelBase</c>, or one of the MVVM
@@ -49,7 +55,7 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
         Catalog.Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, and MAUI's named brushes.",
+        description: "A colour a view-model names is beyond the theme's reach in both variants at once, and nobody re-measures its contrast. Reported in a view-model: a string constant whose whole value is a hex colour, '#' and 3, 4, 6 or 8 hex digits, and a colour built with Avalonia's, WPF's or MAUI's colour types: Color's constructors and its From…, Parse and TryParse methods, the members of Colors and Brushes, MAUI's named brushes, Avalonia's solid brushes made from a packed uint, and a colour type's own conversion into it, as MAUI's from Vector4. A hex string handed straight to one of those calls is reported once, at the call.",
         helpLinkUri: Catalog.HelpLink(Id));
 
     /// <summary>The bases of the MVVM libraries a view-model derives from, by full name.</summary>
@@ -103,6 +109,7 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
             Types(new[] { "Avalonia.Media.Color", "System.Windows.Media.Color", "Microsoft.Maui.Graphics.Color" }),
             Types(new[] { "Avalonia.Media.Colors", "System.Windows.Media.Colors", "Microsoft.Maui.Graphics.Colors", "Avalonia.Media.Brushes", "System.Windows.Media.Brushes" }),
             compilation.GetTypeByMetadataName("Microsoft.Maui.Controls.Brush"),
+            Types(new[] { "Avalonia.Media.SolidColorBrush", "Avalonia.Media.Immutable.ImmutableSolidColorBrush" }),
             Types(LibraryBases));
     }
 
@@ -142,7 +149,8 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
             OperationKind.ObjectCreation,
             OperationKind.Invocation,
             OperationKind.PropertyReference,
-            OperationKind.FieldReference);
+            OperationKind.FieldReference,
+            OperationKind.Conversion);
     }
 
     /// <summary>What <paramref name="operation"/> names a colour as, for the message, or null where it names none.</summary>
@@ -153,10 +161,15 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
             case IUtf8StringOperation utf8 when IsHex(utf8.Value):
                 return $"The string \"{utf8.Value}\"";
             case ILiteralOperation or IBinaryOperation or IInterpolatedStringOperation
-                when operation.ConstantValue is { HasValue: true, Value: string text } && IsHex(text) && !WithinTheSameConstant(operation, text):
+                when operation.ConstantValue is { HasValue: true, Value: string text } && IsHex(text) && !WithinTheSameConstant(operation, text) && !HandedToAMaker(operation, scope):
                 return $"The string \"{text}\"";
             case IObjectCreationOperation { Type: INamedTypeSymbol created } when Contains(scope.ColorTypes, created):
                 return $"new {created.ToDisplayString()}";
+            case IObjectCreationOperation { Type: INamedTypeSymbol brush, Constructor: { } constructor } when Contains(scope.PackedColourBrushes, brush) && TakesAPackedColour(constructor):
+                return $"new {brush.ToDisplayString()}(uint)";
+            case IConversionOperation { OperatorMethod: { } conversion }
+                when Contains(scope.ColorTypes, conversion.ContainingType) && SymbolEqualityComparer.Default.Equals(conversion.ReturnType.OriginalDefinition, conversion.ContainingType.OriginalDefinition):
+                return $"The conversion from {conversion.Parameters[0].Type.ToDisplayString()} to {conversion.ContainingType.ToDisplayString()}";
             case IInvocationOperation { TargetMethod: { IsStatic: true } method } when Contains(scope.ColorTypes, method.ContainingType) && MakesAColour(method.Name):
                 return $"{method.ContainingType.ToDisplayString()}.{method.Name}";
             case IPropertyReferenceOperation { Property: { IsStatic: true } property } when NamesByName(property.ContainingType, property.Type, scope):
@@ -185,6 +198,18 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
 
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="operation"/> is handed straight to a call or a construction this rule reports, as
+    /// <c>Color.Parse("#F57C00")</c> hands it: the call is reported there once instead, and names what made the colour.
+    /// Every such method takes the string as a <c>string</c>, so no conversion stands between.
+    /// </summary>
+    private static bool HandedToAMaker(IOperation operation, Scope scope) =>
+        operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation } argument && Named(argument.Parent!, scope) is not null;
+
+    /// <summary>A brush's constructor that takes a colour packed in one <c>uint</c>, as Avalonia's <c>SolidColorBrush(uint)</c> does.</summary>
+    private static bool TakesAPackedColour(IMethodSymbol constructor) =>
+        constructor.Parameters.Length == 1 && constructor.Parameters[0].Type.SpecialType == SpecialType.System_UInt32;
 
     /// <summary>A static method of a colour type that makes a colour: its <c>From…</c> methods, <c>Parse</c> and <c>TryParse</c>.</summary>
     private static bool MakesAColour(string name) =>
@@ -286,11 +311,12 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
     /// <summary>The symbols the rule compares against, resolved once per compilation.</summary>
     internal sealed class Scope
     {
-        public Scope(ImmutableArray<INamedTypeSymbol> colorTypes, ImmutableArray<INamedTypeSymbol> namedColourTypes, INamedTypeSymbol? mauiBrush, ImmutableArray<INamedTypeSymbol> libraryBases)
+        public Scope(ImmutableArray<INamedTypeSymbol> colorTypes, ImmutableArray<INamedTypeSymbol> namedColourTypes, INamedTypeSymbol? mauiBrush, ImmutableArray<INamedTypeSymbol> packedColourBrushes, ImmutableArray<INamedTypeSymbol> libraryBases)
         {
             ColorTypes = colorTypes;
             NamedColourTypes = namedColourTypes;
             MauiBrush = mauiBrush;
+            PackedColourBrushes = packedColourBrushes;
             LibraryBases = libraryBases;
         }
 
@@ -302,6 +328,9 @@ internal sealed class ViewModelColourAnalyzer : ScopedAnalyzer<ViewModelColourAn
 
         /// <summary>MAUI's <c>Microsoft.Maui.Controls.Brush</c>, whose static brushes are colours by name.</summary>
         public INamedTypeSymbol? MauiBrush { get; }
+
+        /// <summary>Avalonia's <c>SolidColorBrush</c> and <c>ImmutableSolidColorBrush</c>, each with a constructor that takes a colour packed in a <c>uint</c>.</summary>
+        public ImmutableArray<INamedTypeSymbol> PackedColourBrushes { get; }
 
         /// <summary>The MVVM libraries' view-model bases the compilation can name.</summary>
         public ImmutableArray<INamedTypeSymbol> LibraryBases { get; }

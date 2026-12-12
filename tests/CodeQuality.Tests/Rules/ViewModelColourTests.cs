@@ -7,15 +7,17 @@ namespace CodeQuality.Tests.Rules;
 
 /// <summary>
 /// BNCQ1014 fires on a view-model that names a colour, by a hex string in each spelling C# has or with Avalonia's, WPF's
-/// or MAUI's colour types, in each kind of view-model plans/00018 decision 3 names; and stays silent on a string that
+/// or MAUI's colour types, once where a hex string is handed to a call it reports, in each kind of view-model
+/// plans/00018 decision 3 names; and stays silent on a string that
 /// only holds a colour, on a theme lookup, outside a view-model, in a file a tool wrote, where nothing could be a
 /// view-model, and in a test project.
 /// </summary>
 /// <remarks>
 /// ⚠ <b>The colour types are stand-ins</b>, named as each framework's are and holding the members its reference
 /// assemblies list, read on 2026-12-08: Avalonia 12.1.3's <c>Avalonia.Base</c>, WPF's <c>PresentationCore</c> from the
-/// 10.0.15 reference pack, and MAUI 10's <c>Microsoft.Maui.Graphics</c> and <c>Microsoft.Maui.Controls</c>. The rule
-/// finds them by full name, as it finds the real ones.
+/// 10.0.15 reference pack, and MAUI 10's <c>Microsoft.Maui.Graphics</c> and <c>Microsoft.Maui.Controls</c>; and on
+/// 2026-12-11, Avalonia's two solid brushes' constructors and MAUI 10.0.20's <c>Color</c> conversion from <c>Vector4</c>,
+/// its only one. The rule finds them by full name, as it finds the real ones.
 /// </remarks>
 public sealed class ViewModelColourTests
 {
@@ -45,6 +47,22 @@ public sealed class ViewModelColourTests
             public static class Brushes
             {
                 public static IImmutableSolidColorBrush Orange => null!;
+            }
+
+            public sealed class SolidColorBrush
+            {
+                public SolidColorBrush() { }
+                public SolidColorBrush(Color color, double opacity = 1) { }
+                public SolidColorBrush(uint color) { }
+            }
+        }
+
+        namespace Avalonia.Media.Immutable
+        {
+            public sealed class ImmutableSolidColorBrush : Avalonia.Media.IImmutableSolidColorBrush
+            {
+                public ImmutableSolidColorBrush(Avalonia.Media.Color color, double opacity = 1, object? transform = null) { }
+                public ImmutableSolidColorBrush(uint color) { }
             }
         }
         """;
@@ -90,6 +108,8 @@ public sealed class ViewModelColourTests
                 public Color(float red, float green, float blue) { }
                 public Color(byte red, byte green, byte blue) { }
                 public Color(int red, int green, int blue, int alpha) { }
+                public Color(System.Numerics.Vector4 color) { }
+                public static implicit operator Color(System.Numerics.Vector4 color) => new(color);
                 public static Color FromArgb(string colorAsHex) => new();
                 public static Color FromHex(string colorAsArgbHex) => new();
                 public static Color FromHsla(double h, double s, double l, double a) => new();
@@ -256,6 +276,83 @@ public sealed class ViewModelColourTests
                     {|BNCQ1014:Brush.Orange|},
                     Brush.Default,
                 ];
+            }
+            """,
+            Maui);
+
+    /// <summary>
+    /// A hex string handed straight to a call or a construction the rule reports is reported once, at the call, by the
+    /// developer's decision of 2026-12-11; one handed to anything else is still reported itself.
+    /// </summary>
+    [Fact]
+    public async Task A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call() =>
+        await Run("""
+            internal sealed class KindViewModel
+            {
+                public object[] All() =>
+                [
+                    {|BNCQ1014:Avalonia.Media.Color.Parse("#F57C00")|},
+                    {|BNCQ1014:Avalonia.Media.Color.TryParse("#F57C00", out _)|},
+                    {|BNCQ1014:Avalonia.Media.Color.Parse("#F5" + "7C00")|},
+                    {|BNCQ1014:Microsoft.Maui.Graphics.Color.FromArgb("#FFF57C00")|},
+                    Show({|BNCQ1014:"#F57C00"|}),
+                ];
+
+                private static string Show(string text) => text;
+            }
+            """,
+            Avalonia,
+            Maui);
+
+    /// <summary>
+    /// Avalonia's solid brushes made from a colour packed in a <c>uint</c>, by the developer's decision of 2026-12-11;
+    /// one made from a colour, or with none, names none of its own.
+    /// </summary>
+    [Fact]
+    public async Task An_Avalonia_brush_made_from_a_packed_colour_fires() =>
+        await Run("""
+            using Avalonia.Media;
+            using Avalonia.Media.Immutable;
+
+            internal sealed class KindViewModel
+            {
+                public object[] All(Color existing, uint packed) =>
+                [
+                    {|BNCQ1014:new SolidColorBrush(0xFFF57C00)|},
+                    {|BNCQ1014:new SolidColorBrush(packed)|},
+                    {|BNCQ1014:new ImmutableSolidColorBrush(0xFFF57C00)|},
+                    new SolidColorBrush(existing),
+                    new SolidColorBrush(),
+                    new ImmutableSolidColorBrush(existing, 0.5),
+                ];
+            }
+            """,
+            Avalonia);
+
+    /// <summary>
+    /// A conversion a colour type declares into itself, as MAUI's <c>Color</c> declares from <c>Vector4</c>, implicit or
+    /// cast, by the developer's decision of 2026-12-11; a conversion another type declares, into a colour or into
+    /// itself, is not one.
+    /// </summary>
+    [Fact]
+    public async Task A_colour_types_own_conversion_fires() =>
+        await Run("""
+            using System.Numerics;
+            using Microsoft.Maui.Graphics;
+
+            internal readonly struct Shade
+            {
+                public static implicit operator Color(Shade shade) => Colors.Orange;
+                public static implicit operator Shade(int level) => default;
+            }
+
+            internal sealed class KindViewModel
+            {
+                public Color Implicit => {|BNCQ1014:new Vector4(1f, 0.5f, 0f, 1f)|};
+                public Color Cast => {|BNCQ1014:(Color)new Vector4(1f, 0.5f, 0f, 1f)|};
+                public Color FromShade(Shade shade) => shade;
+                public Shade FromLevel => 3;
+                public Vector4 Plain => new Vector4(1f, 0.5f, 0f, 1f);
             }
             """,
             Maui);
@@ -585,6 +682,9 @@ public sealed class ViewModelColourTests
                     {|BNCQ1014:Colors.Orange|},
                     {|BNCQ1014:Brushes.Orange|},
                     {|BNCQ1014:new Color(255, 245, 124, 0)|},
+                    {|BNCQ1014:Color.Parse("#F57C00")|},
+                    {|BNCQ1014:new SolidColorBrush(0xFFF57C00)|},
+                    {|BNCQ1014:new Avalonia.Media.Immutable.ImmutableSolidColorBrush(0xFFF57C00)|},
                 ];
             }
             """);

@@ -1,7 +1,8 @@
 {
   // BNCQ1014's own set, by plans/00018 decision 14: the gate shut, open, and each way it opens; test projects; each
   // spelling of a hex string and what is not one; each colour type and member; each test of a view-model; generated
-  // code; the message, the default severity, and a control.
+  // code; the message, the default severity, and a control. By the developer's decision of 2026-12-11: a hex string
+  // handed to a call it reports, Avalonia's brushes made from a packed colour, and a colour type's own conversion.
   // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1014.json --swap src/CodeQuality/CodeQuality.csproj
   "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
@@ -302,6 +303,77 @@
       "old": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), named, type.ToDisplayString()));",
       "new": "operation.ReportDiagnostic(Diagnostic.Create(Rule, operation.Operation.Syntax.GetLocation(), DiagnosticSeverity.Info, null, null, named, type.ToDisplayString()));",
       "killer": "By_default_a_colour_is_a_warning"
+    },
+    {
+      "name": "a hex string handed to a call it reports is reported again",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "&& !HandedToAMaker(operation, scope):",
+      "new": ":",
+      "killer": "A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call"
+    },
+    {
+      "name": "a hex string handed to any call is passed over",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation } argument && Named(argument.Parent!, scope) is not null;",
+      "new": "operation.Parent is IArgumentOperation { Parent: IInvocationOperation or IObjectCreationOperation };",
+      "killer": "A_hex_string_handed_to_a_colour_maker_is_reported_once_at_the_call"
+    },
+    {
+      "name": "a brush made from a packed colour is not reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "when Contains(scope.PackedColourBrushes, brush) && TakesAPackedColour(constructor):",
+      "new": "when brush.Name.Length < 0 && Contains(scope.PackedColourBrushes, brush) && TakesAPackedColour(constructor):",
+      "killer": "An_Avalonia_brush_made_from_a_packed_colour_fires"
+    },
+    {
+      "name": "every constructor of a solid brush is reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "constructor.Parameters.Length == 1 && constructor.Parameters[0].Type.SpecialType == SpecialType.System_UInt32;",
+      "new": "constructor.Parameters.Length >= 0;",
+      "killer": "An_Avalonia_brush_made_from_a_packed_colour_fires"
+    },
+    {
+      "name": "a packed colour is read as an int",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "SpecialType.System_UInt32;",
+      "new": "SpecialType.System_Int32;",
+      "killer": "An_Avalonia_brush_made_from_a_packed_colour_fires"
+    },
+    {
+      "name": "Avalonia's immutable solid brush is not among them",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "\"Avalonia.Media.SolidColorBrush\", \"Avalonia.Media.Immutable.ImmutableSolidColorBrush\"",
+      "new": "\"Avalonia.Media.SolidColorBrush\"",
+      "killer": "An_Avalonia_brush_made_from_a_packed_colour_fires"
+    },
+    {
+      "name": "a colour type's own conversion is not reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "when Contains(scope.ColorTypes, conversion.ContainingType) && SymbolEqualityComparer",
+      "new": "when conversion.ContainingType.Name.Length < 0 && SymbolEqualityComparer",
+      "killer": "A_colour_types_own_conversion_fires"
+    },
+    {
+      "name": "any type's conversion into itself is reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "when Contains(scope.ColorTypes, conversion.ContainingType) && SymbolEqualityComparer",
+      "new": "when SymbolEqualityComparer",
+      "killer": "A_colour_types_own_conversion_fires"
+    },
+    {
+      "name": "a colour type's conversion out of itself is reported",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "&& SymbolEqualityComparer.Default.Equals(conversion.ReturnType.OriginalDefinition, conversion.ContainingType.OriginalDefinition):",
+      "new": ":",
+      "expect": "green",
+      "because": "no framework's colour type declares a conversion out of itself, MAUI 10.0.20's one conversion being from Vector4, so no test can hold one; the check keeps a later version's from being read as naming a colour"
+    },
+    {
+      "name": "conversions are not read",
+      "file": "src/CodeQuality/Rules/ViewModelColourAnalyzer.cs",
+      "old": "OperationKind.Conversion);",
+      "new": "OperationKind.FieldReference);",
+      "killer": "A_colour_types_own_conversion_fires"
     },
     {
       "name": "a remark reworded",
