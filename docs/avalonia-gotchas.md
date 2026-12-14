@@ -92,13 +92,14 @@ This one is GOOD — it's how the nav-tree icon column hides on sub-items withou
 
 ### A hit-test answers from the last frame drawn, so right after a layout change it finds what was there before
 
-**Symptom:** A control is shown that pushes others aside, layout is run, and `InputHitTest` at the centre of the control's new bounds returns the control that used to be drawn there. The control's `Bounds` have moved already. Code that hit-tests to learn what a click would reach is told the old answer.
+**Symptom:** A control is shown that pushes others aside, layout is run, and `InputHitTest` at the centre of the control's new bounds returns the control that used to be drawn there. The control's `Bounds` have moved already. Code that hit-tests to learn what a click would reach is told the old answer. Before a window's first frame, a hit-test finds nothing at all.
 
-**Cause:** `InputHitTest` asks the renderer, through `GetVisualAt` and the presentation source's `HitTester`, and the renderer tests each composition visual against its readback: the transform and bounds it had in the frame last composed. `CompositionTarget.HitTestVisual` passes over a visual with no valid readback, or whose last bounds miss the point. Layout moves the controls at once; their composition visuals take the new layout only in the UI thread's render pass, which runs as a dispatcher job, and their readback moves only when the compositor renders the frame that pass committed. Read in the source at 12.1.3.
+**Cause:** `InputHitTest` asks the renderer, through `GetVisualAt` and the presentation source's `HitTester`, and the renderer tests each composition visual against its readback: the transform and bounds it had in the frame last composed. `CompositionTarget.HitTestVisual` passes over a visual with no valid readback, or whose last bounds miss the point. Layout moves the controls at once; their composition visuals take the new layout only in the UI thread's render pass, which runs as a dispatcher job, and their readback moves only when the compositor renders the frame that pass committed. Before its first frame a visual has no draw list, and `CompositionDrawListVisual.HitTest` never hits a visual without one. The headless platform renders only at the ticks of a `DispatcherTimer` a frame apart (`HeadlessRenderTimer`), so whether a frame has come by the time a test hit-tests depends on how long the test took to get there. Read in the source at 12.1.3.
 
 Measured on Avalonia 12.1.3 with the Fluent theme: a bar 60 tall was shown in an `Auto` row above a pane, `UpdateLayout()` was called, and the bar's centre was hit-tested.
 
 - Headless with Skia: the pane at once, in 30 rounds of 30; after `Dispatcher.UIThread.RunJobs()`, still the pane in 8 of 10; after `AvaloniaHeadlessPlatform.ForceRenderTimerTick()` with no `RunJobs()` before it, still the pane in 10 of 10, and after a second tick; after `RunJobs()` and then a forced tick, or after `CaptureRenderedFrame()` alone, the bar, in 10 of 10 each.
+- Headless, under Semi.Avalonia 12.1.0 and Avalonia.Themes.Fluent 12.1.3, not reproduced here: `InputHitTest` right after `Show()` and `RunJobs()` found nothing, in a test that passed in one checkout and failed, 16 ms long, in a copy at another path; with `ForceRenderTimerTick()` and then `RunJobs()` first, it found the control.
 - On a real window on Windows, in Windows Sandbox with the host's GPU shared, in one run: the pane at once and after a `RequestAnimationFrame` callback, in 10 of 10; the bar 50 ms after that callback, in 10 of 10.
 
 **Fix:** Hit-test only once the next frame has been composed. In a headless test, draw one first: `CaptureRenderedFrame()`, or `Dispatcher.UIThread.RunJobs()` and then `AvaloniaHeadlessPlatform.ForceRenderTimerTick()`. Neither alone is enough: the forced tick composes only what the UI thread's render pass has committed, and that pass runs as a dispatcher job. On a real window a `RequestAnimationFrame` callback is still too early, so poll the hit-test, with a deadline, until it answers what the layout says is there. Where the question is only where layout put a control, ask the layout, through `Bounds` or `TranslatePoint`, not a hit-test.
@@ -328,6 +329,36 @@ this section explains.
 
 ⚠ **A direct property can be styled the same way**, when it has a setter and the style has no activator such as `:pointerover`: one setter set it on both controls. With an activator the style builds, and applying it throws `InvalidOperationException`: "Cannot set direct property … because the style has an activator." Measured the same way.
 
+### A style that selects by a class alone does not compile once it has a setter
+
+**Symptom:** `<Style Selector=".accent">` with `<Setter Property="Foreground" …/>` fails to build with `AVLN2200: Can not find parent Style Selector or ControlTemplate TargetType. If setter is not part of the style, you can set x:SetterTargetType directive on its parent.` The setter is part of the style, so the message's own advice reads as if it does not apply.
+
+**Cause:** The XAML compiler types a setter by its style's selector, and a selector that names no type gives it none: the selector's first part has no target type, and a class, like any part that names no type, passes on the target type of the part before it (`AvaloniaXamlIlSelectorTransformer`, `XamlIlSelectorInitialNode.TargetType` and `XamlIlStringSelector.TargetType`). `AvaloniaXamlIlSetterTransformer` then finds the style with no target type and throws. Read in the source at 12.1.3.
+
+**Fix:** Put `x:SetterTargetType="StyledElement"`, or a narrower type every element the class marks derives from, on the `Style`: the directive gives the style the target type the selector does not, and leaves the selector as it is. An unqualified setter property is then looked up on that type; one that names its owner, `TextElement.Foreground`, is found through the owner whatever the target type. Where every element the class marks is one type, `TextBlock.accent` gives the selector a type instead.
+
+Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0 and Avalonia.Themes.Fluent 12.1.3, not reproduced here: 22 such styles failed the build, and each built with the directive.
+
+### A class in a selector takes letters, digits, `-` and `_`, and an unclosed `[` crashes the parser
+
+**Symptom:** A class name holding punctuation, written into a selector such as `Border.scope/a`, fails to parse with "Expected an identifier", or a character such as `.` or `:` silently splits it into two selector parts. An unclosed `[`, as in `Border.scope[b`, fails with `IndexOutOfRangeException`, "Index was outside the bounds of the array.", where the parser's own message would say "Expected '='". At build time the compiler reports any such failure as "Unable to parse selector: " followed by the exception's message.
+
+**Cause:** A class is an identifier: letters, digits, `-`, `_`, and the connectors, joiners and combining marks of other scripts. `#`, `,`, `.`, `:`, `>`, `^`, a space and a tab end it and start another part of the selector; most other punctuation is refused, `/` with "Expected 'template'". A `[` after a class opens a property selector, and at the end of the text `SelectorGrammar.ParseProperty` calls `CharacterReader.TakeIf('(')`, whose `Peek` reads the first character of an empty span. The compiler parses with the same grammar and wraps any exception from it (`AvaloniaXamlIlSelectorTransformer`). Read in the source at 12.1.3.
+
+**Fix:** Name classes with letters, digits, `-` and `_` only, including classes added in code that a selector must match. Read "Index was outside the bounds of the array" from a selector as an unclosed `[`.
+
+Measured on Avalonia 12.1.3, not reproduced here: of 108 characters tried in `Border.Scope-a<c>b` through `SelectorGrammar.Parse` at run time, 71 left the class whole, 8 split it, and 29 were refused, 27 with "Expected an identifier", `/` with "Expected 'template'" and `[` with the exception. The compiler's message for `[` is read from the source, not seen in a build.
+
+### A style added to the application while a text is shown takes its `Run`s' styles away for good
+
+**Symptom:** A `Run` coloured by a style, through its class, falls back to its text's colour once a style is added to `Application.Styles` while the text is shown. It stays that way, through a change of theme too, until the text is built again.
+
+**Cause:** Adding a style invalidates every element's styles, and `StyledElement.InvalidateStyles` removes the values its styles gave it. Only a layoutable element applies them again: `Layoutable` overrides `InvalidateStyles` to invalidate its measure, and its measure calls `ApplyStyling()`. A `Run` is a `TextElement`, a styled element and not a layoutable one, so nothing applies its styles again. Read in the source at 12.1.3.
+
+**Fix:** Add styles before the text is shown. Where that cannot be arranged, a `TextBlock` subclass that calls `ApplyStyling()` on each of its inlines in `MeasureOverride`, before measuring, keeps their styles.
+
+Measured on Avalonia 12.1.3, in an application, under Semi.Avalonia 12.1.0 and under Avalonia.Themes.Fluent 12.1.3, not reproduced here.
+
 ### A subclass that borrows its base's theme through `StyleKeyOverride` is not selected by a type selector naming its own type
 
 **Symptom:** A style that reaches into a custom control through the control's own type, such as `controls|MessageTextBox TextBlock.message`, never applies, and nothing is logged. The control derives from a framework control and returns the base's type from `StyleKeyOverride`, to borrow its theme. Written with the base's type, `TextBox TextBlock.message`, the same style applies. A style through `:is()` of the control's own type misses it the same way.
@@ -390,6 +421,16 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, the cause 
 4. **A screenshot pass can miss it entirely** — all nine elements were conditional on a keybind conflict, and the sandbox config used for a live UIA/screenshot pass had none, so not one was ever on screen.
 
 **Fix:** a static guard, not vigilance. `ThemeResourceIntegrityTests` asserts every `LE.*` key referenced in AXAML is declared, and every declared key is referenced from AXAML **or C#** — six of the eight are resolved from code (`BoolToStatusBrushConverter`, `LinkifiedTextBlock`), so an AXAML-only scan calls them all dead.
+
+### A `{DynamicResource}` on an object in a resource dictionary is looked up from the application, and follows its theme
+
+**Symptom:** A converter declared in a `Styles` file's resources, outside its theme dictionaries, with `Brush="{DynamicResource Key}"`, takes each theme variant's value as the application's variant changes. A `Key` a window declares in its own resources does not reach it, though the window uses the converter.
+
+**Cause:** A converter is no resource host. `DynamicResourceExtension` anchors a target that is not a `StyledElement` to the nearest parent that is one, or else to the nearest resource provider holding it, here the `Styles`, and `DynamicResourceExpression` then looks the key up from that provider's owner, here the application, which searches its own resources before its styles'. It follows the owner's actual theme variant unless the object sits in a theme dictionary, whose variant it keeps. Read in the source at 12.1.3.
+
+**Fix:** Rely on it: such an object follows the application's theme variant. Declare a key it reads where the application finds it, not on a window or a control.
+
+Measured on Avalonia 12.1.3 under Semi.Avalonia 12.1.0 and under Avalonia.Themes.Fluent 12.1.3, compiled and loaded at run time, not reproduced here.
 
 ### A dangling `StaticResource` alias compiles, and `TryGetResource` throws for its key
 
