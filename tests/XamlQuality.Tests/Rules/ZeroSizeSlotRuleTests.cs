@@ -199,17 +199,21 @@ public sealed class ZeroSizeSlotRuleTests : IDisposable
         Assert.Empty(result.Findings);
     }
 
-    /// <summary>Measured: a star of weight 0 is arranged 0 tall, alone or beside another star.</summary>
+    /// <summary>
+    /// ⛔ Measured: a star of weight 0 is arranged 0 tall in a grid whose height is limited, and at its
+    /// content's height in a <c>StackPanel</c>, where the control is on screen. Markup seldom says which.
+    /// </summary>
     [Theory]
     [InlineData("0*,*")]
     [InlineData("Auto,0*")]
-    public void AStarOfWeightZero_IsEmpty(string rows)
+    public void AStarOfWeightZero_IsSkipped(string rows)
     {
         Grid($"RowDefinitions=\"{rows}\"", "<Button Grid.Row=\"" + (rows.StartsWith("0*", StringComparison.Ordinal) ? "0" : "1") + "\" />");
 
         XamlRuleResult result = Run();
 
-        Assert.Single(result.Findings);
+        Assert.Empty(result.Findings);
+        Assert.Contains("only where the Grid's own height is limited", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
     }
 
     /// <summary>Measured: a span of a 0 row and a 10 row is arranged 10 tall.</summary>
@@ -415,5 +419,35 @@ public sealed class ZeroSizeSlotRuleTests : IDisposable
 
         Assert.Single(result.Findings);
         Assert.Equal(1, result.Inspected);
+    }
+
+    /// <summary>Measured: <c>Auto 0 *</c> is three rows, the second of no height.</summary>
+    [Fact]
+    public void TheShorthandSplitAtWhitespace_IsRead()
+    {
+        Grid("RowDefinitions=\"Auto 0 *\"", "<Button Grid.Row=\"1\" />");
+
+        Assert.Single(Run().Findings);
+    }
+
+    /// <summary>Measured: <c>&lt;Grid.Row&gt;1&lt;/Grid.Row&gt;</c> places a control as the attribute does.</summary>
+    [Fact]
+    public void AnIndexWrittenAsAPropertyElement_Counts()
+    {
+        Grid("RowDefinitions=\"*,0\"", "<Button><Grid.Row>1</Grid.Row></Button>");
+
+        Assert.Single(Run().Findings);
+    }
+
+    /// <summary>A control whose size is written as a property element asks for one, and is the overflow rule's.</summary>
+    [Fact]
+    public void ASizeWrittenAsAPropertyElement_IsLeftToTheOverflowRule()
+    {
+        Grid("RowDefinitions=\"Auto,0\"", "<Button Grid.Row=\"1\"><Button.MinHeight>30</Button.MinHeight></Button>");
+
+        XamlRuleResult result = Run();
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
     }
 }

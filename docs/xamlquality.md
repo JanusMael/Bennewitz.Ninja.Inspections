@@ -114,7 +114,10 @@ well.
 **`BNXQ1004` counts only what it measured.** A control in an `Auto` or `*` row or column, or one that
 declares no size, has nothing to measure, so it is neither inspected nor skipped. Markup whose grids
 are all `Auto` and `*` therefore reads zero inspected, and that is a true answer, not an inert rule:
-a floor on `Inspected` suits markup with fixed rows or columns, or a fixture that has them.
+a floor on `Inspected` suits markup with fixed rows or columns, or a fixture that has them. One with a
+`MaxHeight` or `MaxWidth` of its own is the exception: a control alone in it that asks for more than
+that is reported. Both sides are worked out as the framework does: a size, no more than its maximum,
+and no less than its minimum.
 
 **`BNXQ1005` needs the assemblies the markup belongs to.** A key binding fires only while focus is on
 its control or inside it, so the rule asks, of every key binding on an items control, whether
@@ -147,8 +150,9 @@ for it is `BNXQ1004`'s. One that asks for none, in slots that add up to no size,
 zero-height row or zero-width column hides it from people and not from the automation tree, where a
 test or an agent still finds it. Hide it with `IsVisible`, which a binding, a `False` or WPF's
 `Visibility` satisfies and an explicit `True` does not. A slot's size is read as the framework
-arranges it: its own `MinHeight` wins, a `MaxHeight` of 0 empties it, a star of weight 0 gets
-nothing, and a span has the spacing between its slots.
+arranges it: its own `MinHeight` wins, a `MaxHeight` of 0 empties it, and a span has the spacing
+between its slots. A star of weight 0 is named in `Skipped`: `0*` is empty only where the grid's own
+height is limited, and takes its content's height elsewhere, as in a `StackPanel`.
 
 **`BNXQ1009` asks what names the rows a list generates.** A `ListBoxItem`, `ComboBoxItem` or
 `TabItem` generated from `ItemsSource` takes the text of a `TextBlock` at the root of its item
@@ -256,8 +260,8 @@ code, a control that declares parts but has no theme in the scan, one the scanne
 but could not load, one whose code could be read only in part, a name more than one scanned type
 carries, where a theme targets it or parts were found in its types' code, and, when the scan was
 given no assemblies at all, every themed control. For `BNXQ1004` it is a control whose fit depends on a value
-markup cannot evaluate: a bound or resource-based definition, index, span, spacing or size, named
-in the reason. For `BNXQ1005` it is every key binding it could not decide: one where a style sets
+markup cannot evaluate: a bound or resource-based definition, index, span, spacing, size or bound, or
+a star of weight 0, named in the reason, where it could change the answer. For `BNXQ1005` it is every key binding it could not decide: one where a style sets
 focus, rows with no item template, rows that present items of their own as a tree's do, and content
 whose template the scan does not hold. For `BNXQ1006` it is a themed control that did not load or
 whose peer method could not be read, a name more than one scanned type carries, a type with no

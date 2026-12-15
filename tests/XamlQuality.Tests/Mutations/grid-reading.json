@@ -1,0 +1,136 @@
+{
+  // The set for BNXQ1004 reading a grid as the framework does: each reading put wrong, killed by the test that holds it,
+  // and a control. BNXQ1008 shares the readings through GridLayout. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/grid-reading.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.GridSlotOverflowRuleTests",
+  "mutations": [
+    {
+      "name": "the shorthand splits at commas alone",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "[',', ' ', '\\t', '\\r', '\\n'];",
+      "new": "[','];",
+      "killer": "TheShorthandSplitAtWhitespace_IsRead"
+    },
+    {
+      "name": "MAUI's shorthand splits at whitespace",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "IsMarkupOf(grid, Owner.MauiUri) ? [',']",
+      "new": "IsMarkupOf(grid, Owner.MauiUri) ? [',', ' ']",
+      "killer": "MauisShorthand_SplitsAtCommasAlone"
+    },
+    {
+      "name": "an index written as a property element is not read",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "element.Elements().Where(e => isProperty(e.Name.LocalName))",
+      "new": "element.Elements().Where(e => isProperty(e.Name.LocalName) && !e.Name.LocalName.StartsWith(\"Grid.\", StringComparison.Ordinal))",
+      "killer": "AnIndexWrittenAsAPropertyElement_Counts"
+    },
+    {
+      "name": "a size written as a property element is not read",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "element.Elements().Where(e => isProperty(e.Name.LocalName))",
+      "new": "element.Elements().Where(e => isProperty(e.Name.LocalName) && e.Name.LocalName.StartsWith(\"Grid.\", StringComparison.Ordinal))",
+      "killer": "ASizeWrittenAsAPropertyElement_Counts"
+    },
+    {
+      "name": "an empty property element is a value",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "if (!string.IsNullOrWhiteSpace(property.Value))",
+      "new": "if (property.Value is not null)",
+      "killer": "AnEmptyPropertyElement_SetsNothing"
+    },
+    {
+      "name": "a binding in a property element sets nothing",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "if (property.Elements().FirstOrDefault() is { } content)",
+      "new": "if (property.Elements().FirstOrDefault(e => e.Name.LocalName != \"Binding\") is { } content)",
+      "killer": "AnIndexBoundInAPropertyElement_IsNamedInSkipped"
+    },
+    {
+      "name": "a maximum wins over a minimum",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "double least = Math.Max(Least(minimum, unset: 0), Math.Min(Least(size, unset: 0), Least(maximum, unset: double.PositiveInfinity)));",
+      "new": "double least = Math.Min(Math.Max(Least(minimum, unset: 0), Least(size, unset: 0)), Least(maximum, unset: double.PositiveInfinity));",
+      "killer": "WhatAControlAsksFor_IsItsHeightWithinItsBounds"
+    },
+    {
+      "name": "a control's maximum is not read",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "Bound(child, names.MaxSize, string.Empty)",
+      "new": "Length.Flexible",
+      "killer": "ABoundOfTheControlsThatCouldDecideIt_IsNamedInSkipped"
+    },
+    {
+      "name": "a maximum alone asks for a size",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "if (size.Kind == Kind.Flexible && minimum.Kind == Kind.Flexible) { return null; }",
+      "new": "if (size.Kind == Kind.Flexible && minimum.Kind == Kind.Flexible && WrittenOn(child, names.MaxSize) is null) { return null; }",
+      "killer": "AMaxHeightAlone_AsksForNothing"
+    },
+    {
+      "name": "a row's own bounds are not read",
+      "file": "src/XamlQuality/Rules/GridSlotOverflowRule.cs",
+      "old": "SizeRange.Between(definitions.Bounds[i].Minimum, slots[i], definitions.Bounds[i].Maximum)",
+      "new": "SizeRange.Between(Length.Flexible, slots[i], Length.Flexible)",
+      "killer": "ARowsOwnBounds_DecideItsHeight"
+    },
+    {
+      "name": "any value markup cannot evaluate leaves the control undecided",
+      "file": "src/XamlQuality/Rules/GridSlotOverflowRule.cs",
+      "old": "bool overflows = placed && asked.Least > most;",
+      "new": "bool overflows = placed && unknown.Count == 0 && asked.Least > most;",
+      "killer": "ABoundOfTheRowsMarkupCannotEvaluate_IsNamedOnlyWhereItMatters"
+    },
+    {
+      "name": "a capped Auto or star row is never measured",
+      "file": "src/XamlQuality/Rules/GridSlotOverflowRule.cs",
+      "old": "bool overflows = placed && asked.Least > most;",
+      "new": "bool overflows = placed && !flexible && asked.Least > most;",
+      "killer": "ACappedAutoOrStarRow_IsMeasuredOnlyByItsCap"
+    },
+    {
+      "name": "a cap bounds a span",
+      "file": "src/XamlQuality/Rules/GridSlotOverflowRule.cs",
+      "old": "slots[i].Kind == Kind.Fixed || crossed == 1 ? room.Most",
+      "new": "slots[i].Kind == Kind.Fixed || crossed >= 1 ? room.Most",
+      "killer": "ASpanAcrossACappedAutoRow_IsNotMeasured"
+    },
+    {
+      "name": "a star of weight 0 is any star",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": ": IsZeroStar(text) ? new Length",
+      "new": ": IsZeroStar(text) && text.Length == 0 ? new Length",
+      "killer": "AStarOfWeightZero_IsNamedInSkipped"
+    },
+    {
+      "name": "a WPF unit is a pixel",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "factor = pixels;",
+      "new": "factor = pixels > 0 ? 1 : pixels;",
+      "killer": "WpfsUnits_AreRead"
+    },
+    {
+      "name": "a unit is read in any markup",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "if (IsMarkupOf(context, Owner.WpfUri))",
+      "new": "if (context is not null)",
+      "killer": "AUnitInAvaloniasMarkup_IsNamedInSkipped"
+    },
+    {
+      "name": "a size known only from below reads as exact",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "public bool IsExact => Least == Most;",
+      "new": "public bool IsExact => Least <= Most;",
+      "killer": "ASizeKnownOnlyFromBelow_IsReportedAsAtLeast"
+    },
+    {
+      "name": "a summary reworded",
+      "file": "src/XamlQuality/GridLayout.cs",
+      "old": "/// <summary>The units WPF's size converters take, in its pixels of a 96th of an inch.</summary>",
+      "new": "/// <summary>The units WPF's size converters take, in pixels of a 96th of an inch.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

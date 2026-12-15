@@ -469,8 +469,8 @@ public sealed class GridSlotOverflowRuleTests : IDisposable
     }
 
     /// <summary>
-    /// ⚠ What a control asks for is its MinWidth when that is a literal size, else its Width. A
-    /// MinWidth markup cannot evaluate leaves the literal Width to measure, and this one overflows.
+    /// ⚠ A bound MinWidth can only raise what a literal Width asks for, so a Width that overflows
+    /// already is reported whatever the binding gives.
     /// </summary>
     [Fact]
     public void ABoundMinWidthBesideALiteralWidth_IsMeasuredByTheWidth()
@@ -616,5 +616,255 @@ public sealed class GridSlotOverflowRuleTests : IDisposable
 
         Assert.Empty(result.Findings);
         Assert.Equal(0, result.Inspected);
+    }
+
+    /// <summary>Measured: <c>Auto 16 *</c> is three columns, and a control in the second is 16 wide.</summary>
+    [Theory]
+    [InlineData("Auto 16 *")]
+    [InlineData("Auto , 16 ,*")]
+    [InlineData("Auto  16\n *")]
+    public void TheShorthandSplitAtWhitespace_IsRead(string columns)
+    {
+        Write("Spaces.axaml", Grid($"ColumnDefinitions=\"{columns}\"",
+            "<Border Grid.Column=\"1\" MinWidth=\"40\" />"));
+
+        MeasuredAndReported(Run());
+    }
+
+    /// <summary>MAUI's shorthand splits at commas alone, so its <c>16 *</c> is no size, and not a 16 beside a star.</summary>
+    [Fact]
+    public void MauisShorthand_SplitsAtCommasAlone()
+    {
+        Write("Page.xaml",
+            "<ContentPage xmlns=\"http://schemas.microsoft.com/dotnet/2021/maui\">"
+            + "<Grid ColumnDefinitions=\"16 *,*\"><Border MinWidth=\"40\" /></Grid></ContentPage>");
+
+        Neither(Run());
+    }
+
+    /// <summary>Measured: <c>&lt;Grid.Row&gt;1&lt;/Grid.Row&gt;</c> places a control as the attribute does.</summary>
+    [Fact]
+    public void AnIndexWrittenAsAPropertyElement_Counts()
+    {
+        Write("Index.axaml", Grid("RowDefinitions=\"*,20\"",
+            "<Border MinHeight=\"50\"><Grid.Row>1</Grid.Row></Border>"));
+
+        MeasuredAndReported(Run());
+    }
+
+    [Fact]
+    public void ASpanWrittenAsAPropertyElement_Counts()
+    {
+        Write("Span.axaml", Grid("RowDefinitions=\"20,40\"",
+            "<Border MinHeight=\"50\"><Grid.RowSpan>2</Grid.RowSpan></Border>"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(1, result.Inspected);
+    }
+
+    /// <summary>Measured: an empty <c>&lt;Grid.Row/&gt;</c> leaves the control in row 0.</summary>
+    [Fact]
+    public void AnEmptyPropertyElement_SetsNothing()
+    {
+        Write("Empty.axaml", Grid("RowDefinitions=\"20,*\"",
+            "<Border MinHeight=\"50\"><Grid.Row></Grid.Row></Border>"));
+
+        MeasuredAndReported(Run());
+    }
+
+    [Fact]
+    public void AnIndexBoundInAPropertyElement_IsNamedInSkipped()
+    {
+        Write("BoundIndex.axaml", Grid("RowDefinitions=\"20,40\"",
+            "<Border MinHeight=\"50\"><Grid.Row><Binding Path=\"R\" /></Grid.Row></Border>"));
+
+        XamlSkip skip = OnlySkipped(Run());
+        Assert.Contains("Grid.Row holding <Binding>", skip.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Measured: a size written as a property element is asked for as an attribute's is.</summary>
+    [Fact]
+    public void ASizeWrittenAsAPropertyElement_Counts()
+    {
+        Write("SizeElement.axaml", Grid(string.Empty,
+            "<Grid.RowDefinitions><RowDefinition><RowDefinition.Height>20</RowDefinition.Height></RowDefinition></Grid.RowDefinitions>"
+            + "<Border><Border.MinHeight>50</Border.MinHeight></Border>"));
+
+        MeasuredAndReported(Run());
+    }
+
+    /// <summary>
+    /// Measured in a row 20 tall: what a control asks for is its Height, no more than its MaxHeight, and
+    /// no less than its MinHeight, which wins over both.
+    /// </summary>
+    [Theory]
+    [InlineData("MinHeight=\"10\" Height=\"100\"", 1)]
+    [InlineData("Height=\"100\" MaxHeight=\"15\"", 0)]
+    [InlineData("MinHeight=\"50\" MaxHeight=\"15\"", 1)]
+    [InlineData("MinHeight=\"50\" Height=\"10\"", 1)]
+    [InlineData("MinHeight=\"50\" Height=\"10\" MaxHeight=\"15\"", 1)]
+    [InlineData("Height=\"100\" MaxHeight=\"Infinity\"", 1)]
+    public void WhatAControlAsksFor_IsItsHeightWithinItsBounds(string size, int expected)
+    {
+        Write("Asks.axaml", Grid("RowDefinitions=\"20\"", $"<Border {size} />"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(expected, result.Findings.Count);
+        Assert.Equal(1, result.Inspected);
+        Assert.Empty(result.Skipped);
+    }
+
+    /// <summary>⚠ A bound that could change the answer leaves the control undecided, and is named.</summary>
+    [Theory]
+    [InlineData("MinHeight=\"{Binding M}\" Height=\"10\"", "MinHeight=\"{Binding M}\"")]
+    [InlineData("Height=\"100\" MaxHeight=\"{Binding M}\"", "MaxHeight=\"{Binding M}\"")]
+    public void ABoundOfTheControlsThatCouldDecideIt_IsNamedInSkipped(string size, string named)
+    {
+        Write("BoundBound.axaml", Grid("RowDefinitions=\"20\"", $"<Border {size} />"));
+
+        Assert.Contains(named, OnlySkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A MaxHeight alone asks for nothing, so a control with no other size is still not a subject.</summary>
+    [Fact]
+    public void AMaxHeightAlone_AsksForNothing()
+    {
+        Write("MaxAlone.axaml", Grid("RowDefinitions=\"20\"", "<Border MaxHeight=\"50\" />"));
+
+        Neither(Run());
+    }
+
+    /// <summary>
+    /// Measured: a row of <c>Height="40"</c> is arranged at 60 with a MinHeight of 60, at 20 with a
+    /// MaxHeight of 20, and at 35 with both, the MinHeight being 35.
+    /// </summary>
+    [Theory]
+    [InlineData("MinHeight=\"60\"", 50, 0)]
+    [InlineData("MaxHeight=\"20\"", 30, 1)]
+    [InlineData("MaxHeight=\"20\" MinHeight=\"35\"", 30, 0)]
+    [InlineData("MaxHeight=\"20\" MinHeight=\"35\"", 36, 1)]
+    public void ARowsOwnBounds_DecideItsHeight(string bounds, int asked, int expected)
+    {
+        Write("Bounds.axaml", Grid(string.Empty,
+            $"<Grid.RowDefinitions><RowDefinition Height=\"40\" {bounds} /></Grid.RowDefinitions><Border MinHeight=\"{asked}\" />"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(expected, result.Findings.Count);
+        Assert.Equal(1, result.Inspected);
+        Assert.Empty(result.Skipped);
+    }
+
+    /// <summary>⛔ A bound markup cannot evaluate is named only where it could change the answer.</summary>
+    [Theory]
+    [InlineData("MinHeight=\"{Binding M}\"", 50, 0, 0, 1)]
+    [InlineData("MinHeight=\"{Binding M}\"", 30, 0, 1, 0)]
+    [InlineData("MaxHeight=\"{Binding M}\"", 50, 1, 1, 0)]
+    [InlineData("MaxHeight=\"{Binding M}\"", 30, 0, 0, 1)]
+    public void ABoundOfTheRowsMarkupCannotEvaluate_IsNamedOnlyWhereItMatters(
+        string bound, int asked, int findings, int inspected, int skipped)
+    {
+        Write("UnknownBound.axaml", Grid(string.Empty,
+            $"<Grid.RowDefinitions><RowDefinition Height=\"40\" {bound} /></Grid.RowDefinitions><Border MinHeight=\"{asked}\" />"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(findings, result.Findings.Count);
+        Assert.Equal(inspected, result.Inspected);
+        Assert.Equal(skipped, result.Skipped.Count);
+    }
+
+    /// <summary>
+    /// Measured: an <c>Auto</c> or <c>*</c> row with a MaxHeight of 20 is arranged at most 20 tall, and a
+    /// control of 50 in it at 50. What asks for less than the cap is still not measured.
+    /// </summary>
+    [Theory]
+    [InlineData("Auto", 50, 1)]
+    [InlineData("*", 50, 1)]
+    [InlineData("Auto", 15, 0)]
+    [InlineData("*", 15, 0)]
+    public void ACappedAutoOrStarRow_IsMeasuredOnlyByItsCap(string height, int asked, int expected)
+    {
+        Write("Capped.axaml", Grid(string.Empty,
+            $"<Grid.RowDefinitions><RowDefinition Height=\"{height}\" MaxHeight=\"20\" /><RowDefinition /></Grid.RowDefinitions><Border MinHeight=\"{asked}\" />"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(expected, result.Findings.Count);
+        Assert.Equal(expected, result.Inspected);
+        Assert.Empty(result.Skipped);
+        if (expected == 1) { Assert.Contains("a row of at most 20", result.Findings[0].Message, StringComparison.Ordinal); }
+    }
+
+    /// <summary>
+    /// ⛔ Measured: a control 50 tall spanning a capped <c>Auto</c> row and a row of 10 grew the second to
+    /// 50, so a cap says nothing of a span.
+    /// </summary>
+    [Fact]
+    public void ASpanAcrossACappedAutoRow_IsNotMeasured()
+    {
+        Write("CappedSpan.axaml", Grid(string.Empty,
+            "<Grid.RowDefinitions><RowDefinition Height=\"Auto\" MaxHeight=\"20\" /><RowDefinition Height=\"10\" /></Grid.RowDefinitions>"
+            + "<Border MinHeight=\"50\" Grid.RowSpan=\"2\" />"));
+
+        Neither(Run());
+    }
+
+    /// <summary>
+    /// ⛔ Measured: <c>0*</c> is empty in a grid whose height is limited, and takes its content's height in
+    /// one whose height is not, so a control in it is named and not reported.
+    /// </summary>
+    [Fact]
+    public void AStarOfWeightZero_IsNamedInSkipped()
+    {
+        Write("ZeroStar.axaml", Grid("RowDefinitions=\"0*,*\"", "<Border MinHeight=\"50\" />"));
+
+        Assert.Contains("row 0's height \"0*\"", OnlySkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>WPF's converters take a unit: an inch is 96 pixels, 2.54 centimetres and 72 points.</summary>
+    [Theory]
+    [InlineData("20px", "21", 1)]
+    [InlineData("20px", "20", 0)]
+    [InlineData("1in", "97", 1)]
+    [InlineData("1in", "96", 0)]
+    [InlineData("2.54cm", "97", 1)]
+    [InlineData("2.54cm", "95", 0)]
+    [InlineData("72pt", "97", 1)]
+    [InlineData("72pt", "96", 0)]
+    [InlineData("97", "1 IN", 0)]
+    public void WpfsUnits_AreRead(string row, string asked, int expected)
+    {
+        Write("Window.xaml",
+            "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Grid><Grid.RowDefinitions>"
+            + $"<RowDefinition Height=\"{row}\" /></Grid.RowDefinitions><Button MinHeight=\"{asked}\" /></Grid></Window>");
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(expected, result.Findings.Count);
+        Assert.Equal(1, result.Inspected);
+        Assert.Empty(result.Skipped);
+    }
+
+    /// <summary>Measured: Avalonia refuses to load <c>10px</c>, so there it is text that is not a size.</summary>
+    [Fact]
+    public void AUnitInAvaloniasMarkup_IsNamedInSkipped()
+    {
+        Write("Unit.axaml", Grid("RowDefinitions=\"10px\"", "<Border MinHeight=\"50\" />"));
+
+        Assert.Contains("\"10px\"", OnlySkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A control that asks for more than it states is reported by the least it can ask for.</summary>
+    [Fact]
+    public void ASizeKnownOnlyFromBelow_IsReportedAsAtLeast()
+    {
+        Write("AtLeast.axaml", Grid("RowDefinitions=\"20\"", "<Border MinHeight=\"50\" Height=\"{Binding H}\" />"));
+
+        XamlFinding finding = Assert.Single(Run().Findings);
+        Assert.Contains("asks to be at least 50 tall in a row fixed at 20", finding.Message, StringComparison.Ordinal);
     }
 }

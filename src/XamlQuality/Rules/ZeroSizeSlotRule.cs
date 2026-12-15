@@ -19,10 +19,14 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>A slot's size is what the framework arranges, bounds included.</b> In the same measurement a
 /// row's <c>MinHeight</c> wins over its <c>Height</c> and <c>MaxHeight</c>, a <c>MaxHeight</c> of 0
-/// empties any row, <c>Auto</c> and <c>*</c> included, a star of weight 0 gets nothing, and a span has
-/// the spacing between the slots it crosses. A control is placed where the framework places it, an
-/// index past the last definition in the last one, through <see cref="GridLayout"/>, which
-/// <see cref="GridSlotOverflowRule"/> shares.
+/// empties any row, <c>Auto</c> and <c>*</c> included, and a span has the spacing between the slots it
+/// crosses. A control is placed where the framework places it, an index past the last definition in
+/// the last one, through <see cref="GridLayout"/>, which <see cref="GridSlotOverflowRule"/> shares.
+/// </para>
+/// <para>
+/// ⚠ <b>A star of weight 0 is named in <see cref="XamlRuleResult.Skipped"/>, not reported.</b> It is
+/// empty only where the grid's own height is limited. In a <c>StackPanel</c>, or any other parent that
+/// limits none, it takes its content's height, and the control is on screen.
 /// </para>
 /// <para>
 /// ⚠ <b>A control that asks for a size is <see cref="GridSlotOverflowRule"/>'s.</b> One with its own
@@ -110,8 +114,7 @@ public sealed class ZeroSizeSlotRule : IXamlRule
         Dimension names = axis.Names;
         if (axis.Definitions is not { } definitions) { return Extent.NotASubject; }   // One implicit * slot.
 
-        (Length declared, _) = DeclaredSize(child, names);
-        if (declared.Kind != Kind.Flexible) { return Extent.NotASubject; }             // GridSlotOverflowRule's.
+        if (AskedBy(child, names) is not null) { return Extent.NotASubject; }          // GridSlotOverflowRule's.
 
         List<string> unknown = [];
         if (definitions.Unevaluated is { } whole) { unknown.Add(whole.Shown); }
@@ -194,14 +197,14 @@ public sealed class ZeroSizeSlotRule : IXamlRule
 
     /// <summary>
     /// A slot's size as the framework arranges it: its <c>MinHeight</c> first, then a <c>MaxHeight</c>
-    /// of 0, then its size, a star of weight 0 counting as none.
+    /// of 0, then its size.
     /// </summary>
     private static SlotSize SizeOfSlot(Length size, SlotBounds bounds)
     {
         if (bounds.Minimum is { Kind: Kind.Fixed, Value: > 0 }) { return new SlotSize(Room.Some, string.Empty); }
 
         SlotSize result =
-            bounds.Maximum is { Kind: Kind.Fixed, Value: 0 } || bounds.ZeroStar ? new SlotSize(Room.None, string.Empty)
+            bounds.Maximum is { Kind: Kind.Fixed, Value: 0 } ? new SlotSize(Room.None, string.Empty)
             : size.Kind == Kind.Fixed ? new SlotSize(size.Value > 0 ? Room.Some : Room.None, string.Empty)
             : size.Kind == Kind.Unknown ? new SlotSize(Room.Unknown, size.Shown)
             : new SlotSize(Room.Flexible, string.Empty);

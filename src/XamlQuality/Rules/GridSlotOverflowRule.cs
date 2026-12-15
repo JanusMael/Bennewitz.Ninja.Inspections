@@ -19,7 +19,15 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// ⛔ <b>Only FIXED slot sizes are decidable.</b> A <c>*</c> row resolves against its siblings and
 /// the available space, and <c>Auto</c> against content — neither is knowable from markup, so a rule
 /// that guessed there would fire on correct layouts. A rule with false positives on correct markup
-/// is worse than no rule, because people stop reading its output.
+/// is worse than no rule, because people stop reading its output. One thing about such a row is
+/// stated: its <c>MaxHeight</c>. A control that asks for more than that, in that row alone, is
+/// reported; one that asks for less is still not measured.
+/// </para>
+/// <para>
+/// ⚠ <b>Both sides are worked out as the framework does.</b> A slot is its <c>Height</c>, no more than
+/// its <c>MaxHeight</c> and no less than its <c>MinHeight</c>, and so is what a control asks for.
+/// Where one of those is a value markup cannot evaluate, the control is still reported, or counted as
+/// fitting, when the answer is the same whatever that value turns out to be.
 /// </para>
 /// <para>
 /// ⭐ <b>Inspected counts what was measured, and Skipped names what could not be.</b> A control
@@ -37,7 +45,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// is every slot it crosses plus the spacing between them. So an out-of-range <c>Grid.Column</c> is
 /// measured against the last column rather than skipped, and a control that fits the columns it spans
 /// is not measured against the first of them alone. A span that crosses an <c>Auto</c> or <c>*</c>
-/// slot is not measured, like an <c>Auto</c> slot itself.
+/// slot is not measured, capped or not: measured on Avalonia 12.1.3, a control spanning a capped
+/// <c>Auto</c> row and a fixed one grew the fixed one.
 /// </para>
 /// <para>
 /// ⚠ <b>Two spellings, and checking one is how a rule quietly passes.</b> Definitions are written
@@ -125,8 +134,7 @@ public sealed class GridSlotOverflowRule : IXamlRule
         Dimension names = axis.Names;
         if (axis.Definitions is not { } definitions) { return Verdict.NotASubject; }   // One implicit * slot.
 
-        (Length declared, string[] unevaluated) = DeclaredSize(child, names);
-        if (declared.Kind == Kind.Flexible) { return Verdict.NotASubject; }             // Asks for no size.
+        if (AskedBy(child, names) is not { } asked) { return Verdict.NotASubject; }    // Asks for no size.
 
         List<string> unknown = [];
         if (definitions.Unevaluated is { } whole) { unknown.Add(whole.Shown); }
@@ -136,7 +144,10 @@ public sealed class GridSlotOverflowRule : IXamlRule
         if (index.Value is null) { unknown.Add(index.Shown); }
         if (span.Value is null) { unknown.Add(span.Shown); }
 
-        double available = 0;
+        bool placed = unknown.Count == 0;
+        bool flexible = false;
+        double least = 0;
+        double most = 0;
         int crossed = 1;
 
         if (definitions.Unevaluated is null)
@@ -148,22 +159,34 @@ public sealed class GridSlotOverflowRule : IXamlRule
                 // Where the framework places it: past the last definition means IN the last one, and
                 // a span running off the edge covers only the definitions that remain.
                 int first = Math.Min(at, slots.Count - 1);
-                if (slots[first].Kind == Kind.Flexible) { return Verdict.NotASubject; }   // Every span crosses it.
 
                 if (span.Value is int across)
                 {
                     crossed = Math.Min(across, slots.Count - first);
-                    Length[] spanned = [.. slots.Skip(first).Take(crossed)];
-                    if (spanned.Any(slot => slot.Kind == Kind.Flexible)) { return Verdict.NotASubject; }
 
-                    unknown.AddRange(spanned.Where(slot => slot.Kind == Kind.Unknown).Select(slot => slot.Shown));
-                    available = spanned.Sum(slot => slot.Value);
+                    for (int i = first; i < first + crossed; i++)
+                    {
+                        SizeRange room = SizeRange.Between(definitions.Bounds[i].Minimum, slots[i], definitions.Bounds[i].Maximum);
+
+                        flexible |= slots[i].Kind == Kind.Flexible;
+                        least += room.Least;
+                        // A control that spans a slot of no fixed size can grow the others it crosses, so a
+                        // cap on one bounds only a control in that slot alone.
+                        most += slots[i].Kind == Kind.Fixed || crossed == 1 ? room.Most : double.PositiveInfinity;
+                        unknown.AddRange(room.Unevaluated);
+                    }
 
                     if (crossed > 1)
                     {
-                        if (axis.Spacing.Kind == Kind.Unknown) { unknown.Add(axis.Spacing.Shown); }
-                        available += axis.Spacing.Value * (crossed - 1);
+                        bool known = axis.Spacing.Kind == Kind.Fixed;
+                        if (!known) { unknown.Add(axis.Spacing.Shown); }
+                        least += known ? axis.Spacing.Value * (crossed - 1) : double.NegativeInfinity;
+                        most += known ? axis.Spacing.Value * (crossed - 1) : double.PositiveInfinity;
                     }
+                }
+                else if (slots[first].Kind == Kind.Flexible)
+                {
+                    return Verdict.NotASubject;   // Every span crosses it.
                 }
             }
             else if (slots.All(slot => slot.Kind == Kind.Flexible))
@@ -172,26 +195,26 @@ public sealed class GridSlotOverflowRule : IXamlRule
             }
         }
 
-        if (declared.Kind == Kind.Unknown) { unknown.AddRange(unevaluated); }
+        bool overflows = placed && asked.Least > most;
+        if (!overflows && flexible) { return Verdict.NotASubject; }
+        if (!overflows && placed && asked.Most <= least) { return Verdict.Fits; }
 
-        if (unknown.Count > 0)
+        if (!overflows)
         {
+            unknown.AddRange(asked.Unevaluated);
             return new Verdict(
                 Outcome.Undecided,
                 $"Whether its {names.SizeWord} fits the Grid {names.SlotWord}s it is placed in was not checked, "
                 + $"because markup cannot evaluate {Join(unknown)}.");
         }
 
-        if (declared.Value <= available) { return Verdict.Fits; }
-
-        string room = crossed == 1
-            ? $"a {names.SlotWord} fixed at {Format(available)}"
-            : $"{crossed} {names.SlotWord}s fixed at {Format(available)} together";
+        string size = !flexible && least == most ? $"fixed at {Format(most)}" : $"of at most {Format(most)}";
+        string where = crossed == 1 ? $"a {names.SlotWord} {size}" : $"{crossed} {names.SlotWord}s {size} together";
 
         return new Verdict(
             Outcome.Overflows,
-            $"This {child.Name.LocalName} asks to be {Format(declared.Value)} {names.DimensionWord} in "
-            + $"{room}. It is arranged at the size it asked for and "
+            $"This {child.Name.LocalName} asks to be {(asked.IsExact ? string.Empty : "at least ")}{Format(asked.Least)} {names.DimensionWord} in "
+            + $"{where}. It is arranged at the size it asked for and "
             + "keeps that size in the automation tree, so a screen reader and a UI test see it even "
             + "when nothing is drawn. Bind IsVisible alongside whatever sizes the "
             + $"{names.SlotWord} — that removes it from layout and from the tree together, which "
