@@ -167,6 +167,7 @@ three.
 `XamlScanContext.Load(root)` reads every `.axaml` and `.xaml` file under a root once, skips `bin`
 and `obj`, and sorts the files so findings are stable from run to run. Each `XamlFile` offers its raw
 `Text` and its parsed `Document`, because some rules ask about structure and others about spelling.
+The document leaves out what only a designer reads, through `DesignTimeMarkup`.
 A file that does not parse carries a `ParseError` instead of disappearing. `WithAssemblies` returns
 a new context that also carries compiled assemblies, for the rules that need them.
 
@@ -373,6 +374,7 @@ counts.
 | An attached property is read in both spellings, attribute and property element | Whatever is written in the unread spelling passes | `AutomationName.IsDeclaredOn`; `AutomationIdentifier.Of`; `GridLayout` (its private `DefinitionsOf` and `WrittenAs`); tests `InteractiveAutomationNameRuleTests.ThePropertyElementSpelling_Counts`, `InteractiveAutomationIdRuleTests.ThePropertyElementSpelling_Counts`, `GridSlotOverflowRuleTests.ThePropertyElementSpellingOfRowDefinitions_Counts`, `ZeroSizeSlotRuleTests.ThePropertyElementSpelling_Counts` |
 | An empty automation name is not a name, in either spelling | `Name=""` or an empty `<AutomationProperties.Name/>` passes, and a screen reader announces nothing | `AutomationName.IsDeclaredOn` and its private `HasContent`; tests `InteractiveAutomationNameRuleTests.AnEmptyAutomationName_IsNotAName`, `InteractiveAutomationNameRuleTests.AnEmptyPropertyElement_IsNotAName`, `ExpanderAutomationNameRuleTests.AnExpanderNamedByAnEmptyPropertyElement_IsReported` |
 | A scan never reads `bin` or `obj` | Every violation is reported twice, and one keeps being reported after the source is fixed | `XamlScanContext.Load` (`excludedDirectories`); test `ExpanderAutomationNameRuleTests.MarkupUnderObj_IsNotScanned` |
+| A file's parsed document holds what a running application loads: not what is in a namespace an `mc:Ignorable` names where it holds, nor in the designer's own, nor Avalonia's `Design.*` properties, each with what it holds. WPF keeps an ignorable namespace it knows, its own or a `clr-namespace:`. The text is the file's, and every line a finding gives | Every rule reads markup by local name, so a `d:Height` is measured as the control's `Height`, a `d:DataContext` leaves a list in `Skipped`, or a button in a preview is asked for a name | `DesignTimeMarkup` remarks, `XamlFile` remarks; tests `DesignTimeMarkupTests` |
 | Unparseable markup is surfaced, never skipped | A broken file full of violations reports zero | `XamlFile.ParseError`, `XamlScanContext.ParsedFiles` |
 | A scan context is immutable; `WithAssemblies` returns a new one | A context handed to two rules changes under the second | `XamlScanContext.WithAssemblies` |
 | `BNXQ1002` leaves `Expander` to `BNXQ1001` | One unnamed Expander is reported twice | `InteractiveAutomationNameRule.FrameworkInteractiveElements`; test `InteractiveAutomationNameRuleTests.Expander_IsLeftToItsOwnRule` |

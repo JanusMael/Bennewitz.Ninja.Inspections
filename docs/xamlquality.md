@@ -254,6 +254,11 @@ than by a `typeof` is not read. Where an owner or its fields cannot be read, a v
 owner may or may not be a binding, or an owner or a theme is not decided, the rule says so in
 `Skipped`.
 
+**Markup only a designer reads is left out, for every rule.** That is anything in a namespace that
+`mc:Ignorable` names, or in the designer's own, `d:` by custom, so a `d:Height` is never read as a
+`Height`; and Avalonia's `Design.*` properties, so a control in a `Design.PreviewWith` is asked for
+nothing. `XamlFile.Document` is the markup without them, and `XamlFile.Text` the file as written.
+
 **Read `Skipped` as well as `Inspected`.** Every result also names what the rule saw but could not
 check. For `BNXQ1003` that is a control with a `ControlTheme` in the scan and no part found in its
 code, a control that declares parts but has no theme in the scan, one the scanned assemblies define

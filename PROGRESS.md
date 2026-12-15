@@ -364,6 +364,25 @@ rounding gave a row up to a pixel more where the rows did not fill it.
 The last refutes what PR #35 recorded, measured in a window alone: a star of weight 0 is empty only where the grid's
 own height is limited. So both rules name a control in one in `Skipped`.
 
+#### Design-time and ignorable markup, measured (PR #202)
+
+As a running application loads it, 2026-12-15: Avalonia 12.1.3 through its run-time loader, and WPF on .NET 10 through
+`XamlReader`.
+
+| Markup | Avalonia | WPF |
+|---|---|---|
+| `d:Background` beside `Background`, `d` ignorable | Does not load | Sets the element's own alone |
+| The same, `d` not ignorable | Does not load | Does not load |
+| `d:DataContext`, `d:DesignWidth`, ignorable or not | Sets nothing | `d:DesignWidth` not ignorable does not load |
+| An attribute, an element with a child, or a property element in another ignorable namespace | Nothing of it loads | The element does not load; the others not measured |
+| A control in an ignorable namespace the framework can resolve | **Dropped** | **Kept** |
+| `mc:Ignorable` on a child | Holds there, not beside it | The same |
+| `Design.Width`, `Design.DataContext`, `Design.PreviewWith`, as either spelling | Sets nothing | No such class |
+
+So the follow-up this closes was wrong that Avalonia ignores a `d:Background`: its reader takes the designer's namespace
+as one it knows, and its compiler takes out `d:DataContext`, `d:DesignWidth`, `d:DesignHeight` and `d:PreviewWith` alone,
+by `AvaloniaXamlIlDesignPropertiesTransformer`. The `Design.*` properties go the same way.
+
 #### On `main`, not yet released
 
 Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
@@ -375,6 +394,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 |---|---|---|
 | PR #200 | The theme audit's digest roots each file at its own source, a theme's own files, each link, each merged file and each of a consumer's directories, where it rooted every file at the one directory the whole row shares, so a row of two sources no longer moves with where one of them is checked out. Asked for by DiffView (the requests row of 2026-12-15). Measured 2026-12-15 over the files DiffView's audit reads, laid out with its checkouts under `reference/src/` and under `reference/`: every row has one digest in both layouts, and the rest of the report is unchanged. `tests/XamlQuality.Tests/Mutations/digest-sources.json`, 8 mutations, all as declared | The digest of a theme with `links` or `merge`, and of a consumer with more than one entry in `paths`, moves once, so a committed report with such a row is regenerated on the upgrade. A row with one source keeps its digest. In DiffView's report, `Simple`, `Semi + compat` and `ClaudeForge` move and the other seven rows do not |
 | PR #201 | `BNXQ1004` and `BNXQ1008` read a grid as the framework does, the five readings the follow-ups listed: a shorthand split at whitespace as well as at commas; `Grid.Row`, `Grid.Column`, the spans and every size written as a property element; a control's `Width` within its `MinWidth` and `MaxWidth`; WPF's units, in WPF's markup; and, in `BNXQ1004`, a definition's own bounds. Measured headless on Avalonia 12.1.3 in a window and in a `StackPanel`, below | **Stricter** in `BNXQ1004`: a control that overflows a slot of `"Auto 16 *"`, one placed or sized by a property element, one whose larger `Width` its smaller `MinWidth` hid, one in a slot its own `MaxHeight` or `MaxWidth` cuts, an `Auto` or `*` slot included, and one in a slot or of a size in WPF's units are now reported. In `BNXQ1008`, one in an empty slot of such a shorthand, or placed there by a property element. **Laxer**: a control whose `MaxWidth` cuts it to fit, or in a slot its own `MinHeight` gives room, is no longer reported. **Moved to `Skipped`**: one in a slot of `0*`, which `BNXQ1008` reported, and one whose bound `MinWidth` or `MaxWidth` could change the answer. No line moves on the pinned real code |
+| PR #202 | Every rule reads a file without its design-time and ignorable markup, which `XamlFile.Document` now leaves out: what is in a namespace `mc:Ignorable` names, or in the designer's own, and Avalonia's `Design.*` properties, each with what it holds. Measured above | **Either way**, in any rule: a WPF control's `d:` value no longer stands for its own, so one it hid is now checked. **Laxer**: a control in a `Design.PreviewWith`, or in an ignorable namespace, is neither reported nor counted in `Inspected`, so a floor on it may need lowering. `BNXQ1009` no longer skips a list for a `d:DataContext`. A consumer's own rule that reads such markup from `XamlFile.Document` must read `XamlFile.Text`. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -827,12 +847,6 @@ None open.
   takes the nearest ancestor whatever the level and drops a search of the logical tree, by
   `AvaloniaXamlIlBindingPathParser` at 12.1.3; and rows no markup in the scan disables or selects
   start enabled and unselected. Each could be read or measured in a change of its own.
-- **`BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a design-time attribute as the element's own.** A
-  `d:Background` in a view whose root sets `mc:Ignorable="d"` is read as `Background`, although the
-  XAML compiler ignores it, so beside the element's own `Background` the rules may take the
-  design-time value. Found while checking the spellings, where the markup did not load in the
-  run-time loader; reading `mc:Ignorable` and skipping what it names is a change of its own, since it
-  can add findings.
 - **A theme `BasedOn` one the framework does not apply to the control is read with that base.**
   `ThemeReader.Applied` checks the theme it finds, where the framework checks each link of a `BasedOn`
   chain on its own, by `StyledElement.ApplyControlTheme` and `ControlTheme.TryAttach` at 12.1.3:

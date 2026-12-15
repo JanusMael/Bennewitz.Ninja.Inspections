@@ -17,6 +17,11 @@ namespace Bennewitz.Ninja.XamlQuality;
 /// the file themselves, which is where the duplication started last time.
 /// </para>
 /// <para>
+/// ⚠ <b>The document is what a running application loads, so it leaves out what only a designer reads:</b> anything in
+/// a namespace <c>mc:Ignorable</c> names or in the designer's own, <c>d:</c> by custom, and Avalonia's <c>Design.*</c>
+/// properties. A rule that asks about those reads <see cref="Text"/>.
+/// </para>
+/// <para>
 /// ⛔ <b>An unparseable file is surfaced, never silently skipped.</b> A rule that quietly ignores
 /// documents it cannot parse reports zero for a file that may be full of violations — and broken
 /// markup is exactly when review lapses. <see cref="ParseError"/> is non-null in that case and
@@ -35,6 +40,7 @@ public sealed class XamlFile
         {
             // SetLineInfo so findings can point at a line rather than at a whole file.
             Document = XDocument.Parse(text, LoadOptions.SetLineInfo);
+            DesignTimeMarkup.RemoveFrom(Document);
         }
         catch (System.Xml.XmlException ex)
         {
@@ -52,7 +58,9 @@ public sealed class XamlFile
     /// <summary>The file's raw text, exactly as on disk.</summary>
     public string Text { get; }
 
-    /// <summary>The parsed document, or <c>null</c> when the file could not be parsed.</summary>
+    /// <summary>
+    /// The parsed document, without its design-time and ignorable markup, or <c>null</c> when the file could not be parsed.
+    /// </summary>
     public XDocument? Document { get; }
 
     /// <summary>Why parsing failed, or <c>null</c> when it did not.</summary>
