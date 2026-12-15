@@ -90,7 +90,9 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <c>x:DataType</c>, a data template's <c>DataType</c>, or, for an item template that declares neither, the
 /// items of the control it templates. A cast in the path, as in <c>((vm:Model)DataContext).Items</c>, starts it
 /// again at the cast's type. Each step is the public instance property of that name, and the items are the
-/// <c>T</c> of the <c>IEnumerable&lt;T&gt;</c> the last one's type is, or a subclass of it. A plain
+/// <c>T</c> of the <c>IEnumerable&lt;T&gt;</c> the last one's type is, or a subclass of it. A <c>DataContext</c> set on
+/// the way to the list, as an attribute, starts the path at the type its own binding reads, measured through two of them
+/// and through a cast. A plain
 /// <c>{Binding}</c> is read as compiled, as <c>AvaloniaUseCompiledBindingsByDefault</c> makes it at 12.1.3
 /// where a project leaves the property unset; a project that sets it to false, which markup does not show, is read
 /// as one that leaves it unset. Measured: an item template that declares no data type, whose root is a
@@ -105,7 +107,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// the rule does not follow; with no item template, a data template that may match only some of the items, and one with no
 /// data type, which stops the markup loading; an items' type that neither an
 /// item template's <c>x:DataType</c> nor the <c>ItemsSource</c> binding reads, because the binding is a
-/// reflection one, takes a converter or a source of its own, follows a <c>DataContext</c> set on its way,
+/// reflection one, takes a converter or a source of its own, follows a <c>DataContext</c> whose own binding is not read,
 /// or steps through an indexer, an attached property or an element; an item type that is abstract, an
 /// interface, a control, or has a subclass that writes its own <c>ToString()</c>; and a container whose
 /// peer writes its own name are all named in <see cref="XamlRuleResult.Skipped"/>. So is every
@@ -439,7 +441,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             {
                 return Verdict.Undecided(
                     $"A Style at {Where(doubt.File, doubt.Setter)} sets {ResourceScope.SetterProperty(doubt.Setter)} on every one "
-                    + $"of {rows}, and its owner is in an XML namespace that only an assembly's XmlnsDefinition maps to a type, "
+                    + $"of {rows}, and its owner is in an XML namespace no assembly read maps to such a type, "
                     + "so whether it is Avalonia's AutomationProperties is not decided from markup.");
             }
 
@@ -485,7 +487,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                     {
                         return Verdict.Undecided(
                             $"A Setter at {Where(set.Setting!.File, set.Setting!.At)} sets {ResourceScope.SetterProperty(set.Setting!.At)}, "
-                            + "whose owner is in an XML namespace that only an assembly's XmlnsDefinition maps to a type, so whether "
+                            + "whose owner is in an XML namespace no assembly read maps to such a type, so whether "
                             + "it is Avalonia's AutomationProperties is not decided from markup.");
                     }
 
@@ -909,110 +911,13 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return Items.Unread($"the {host.Name.LocalName} at {Where(file, host)} sets no ItemsSource");
             }
 
-            string shown = setting.Shown.Trim();
-            string? kind;
-            List<(string Name, string Value)> named;
-            List<string> positional = [];
-            if (setting.Element is { } element)
+            BindingType read = TypeRead(setting, host, file, host, "its ItemsSource");
+            if (read.Type is not { } current)
             {
-                kind = BindingKind(element.Name.LocalName);
-                named =
-                [
-                    .. element.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration)
-                        .Select(attribute => (attribute.Name.LocalName, attribute.Value)),
-                    .. element.Elements().Select(child => (ResourceScope.PropertyName(child.Name.LocalName), child.Value)),
-                ];
-            }
-            else if (MarkupExtension.Parse(setting.Text!) is { } extension)
-            {
-                kind = BindingKind(extension.Name);
-                named = [.. extension.Named()];
-                for (int index = 0; index < extension.Arguments.Count; index++)
-                {
-                    if (extension.Positional(index) is { } argument)
-                    {
-                        positional.Add(argument);
-                    }
-                }
-            }
-            else
-            {
-                return Items.Unread($"its ItemsSource is {shown}, not a binding");
+                return Items.Unread(read.Unknown!);
             }
 
-            if (kind is null)
-            {
-                return Items.Unread($"its ItemsSource is {shown}, which is not a binding this rule reads");
-            }
-
-            if (kind == "ReflectionBinding")
-            {
-                return Items.Unread(
-                    $"its ItemsSource is {shown}, a ReflectionBinding, which reads whatever its data context is at run time, "
-                    + "not the type an x:DataType declares");
-            }
-
-            if (kind == "Binding" && CompileBindingsOff(host) is { } off)
-            {
-                return Items.Unread(
-                    $"x:CompileBindings is False at {Where(file, off)}, so its ItemsSource binding {shown} reads whatever its "
-                    + "data context is at run time, not the type an x:DataType declares");
-            }
-
-            string? path = null;
-            foreach ((string name, string value) in named)
-            {
-                if (name == "Path")
-                {
-                    path = value;
-                }
-                else if (name != "Mode")
-                {
-                    return Items.Unread($"its ItemsSource binding {shown} sets {name}, which this rule does not evaluate");
-                }
-            }
-
-            if (positional.Count > 1 || (positional.Count == 1 && path is not null))
-            {
-                return Items.Unread($"its ItemsSource binding {shown} gives its path more than once");
-            }
-
-            string written = Unquoted(positional.Count == 1 ? positional[0] : path ?? string.Empty);
-            (Type? cast, string[] steps, string? pathUnknown) = PathOf(written, host);
-            if (pathUnknown is not null)
-            {
-                return Items.Unread(pathUnknown);
-            }
-
-            Type current;
-            string from;
-            if (cast is not null)
-            {
-                (current, from) = (cast, $"the cast to {cast.Name} in its path");
-            }
-            else
-            {
-                (Type? scoped, string? where, string? scopeUnknown) = DataTypeAt(host, file);
-                if (scoped is null)
-                {
-                    return Items.Unread(scopeUnknown!);
-                }
-
-                (current, from) = (scoped, where!);
-            }
-
-            foreach (string step in steps)
-            {
-                if (PropertyOf(current, step) is not { } property)
-                {
-                    return Items.Unread(
-                        $"its ItemsSource binding {shown} reads {step} on {current.Name}, by {from}, which has no public "
-                        + "property of that name");
-                }
-
-                current = property.PropertyType;
-            }
-
+            (string shown, string from) = (read.Shown, read.From);
             Type[] enumerables =
             [
                 .. (current.IsInterface ? [current, .. current.GetInterfaces()] : current.GetInterfaces())
@@ -1032,17 +937,143 @@ public sealed class ItemContainerNameRule : IXamlRule
             };
         }
 
+        /// <summary>The type a compiled binding reads, as it is written and what typed its start; or why it is not read.</summary>
+        private sealed record BindingType(Type? Type, string Shown, string From, string? Unknown)
+        {
+            public static BindingType Unread(string why) => new(null, string.Empty, string.Empty, why);
+        }
+
+        /// <summary>The type the binding a setting gives <paramref name="element"/> reads, as the XAML compiler types it.</summary>
+        /// <param name="setting">The setting.</param>
+        /// <param name="element">The element it is on.</param>
+        /// <param name="file">The file that element is in.</param>
+        /// <param name="scope">
+        /// Where the data type its path starts at is looked for: the element itself, but for a <c>DataContext</c>, which reads
+        /// the data context around the element.
+        /// </param>
+        /// <param name="what">What is set, as a reason names it.</param>
+        private BindingType TypeRead(Setting setting, XElement element, XamlFile file, XElement? scope, string what)
+        {
+            string shown = setting.Shown.Trim();
+            string? kind;
+            List<(string Name, string Value)> named;
+            List<string> positional = [];
+            if (setting.Element is { } binding)
+            {
+                kind = BindingKind(binding.Name.LocalName);
+                named =
+                [
+                    .. binding.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration)
+                        .Select(attribute => (attribute.Name.LocalName, attribute.Value)),
+                    .. binding.Elements().Select(child => (ResourceScope.PropertyName(child.Name.LocalName), child.Value)),
+                ];
+            }
+            else if (MarkupExtension.Parse(setting.Text!) is { } extension)
+            {
+                kind = BindingKind(extension.Name);
+                named = [.. extension.Named()];
+                for (int index = 0; index < extension.Arguments.Count; index++)
+                {
+                    if (extension.Positional(index) is { } argument)
+                    {
+                        positional.Add(argument);
+                    }
+                }
+            }
+            else
+            {
+                return BindingType.Unread($"{what} is {shown}, not a binding");
+            }
+
+            if (kind is null)
+            {
+                return BindingType.Unread($"{what} is {shown}, which is not a binding this rule reads");
+            }
+
+            if (kind == "ReflectionBinding")
+            {
+                return BindingType.Unread(
+                    $"{what} is {shown}, a ReflectionBinding, which reads whatever its data context is at run time, "
+                    + "not the type an x:DataType declares");
+            }
+
+            if (kind == "Binding" && CompileBindingsOff(element) is { } off)
+            {
+                return BindingType.Unread(
+                    $"x:CompileBindings is False at {Where(file, off)}, so {what} binding {shown} reads whatever its "
+                    + "data context is at run time, not the type an x:DataType declares");
+            }
+
+            string? path = null;
+            foreach ((string name, string value) in named)
+            {
+                if (name == "Path")
+                {
+                    path = value;
+                }
+                else if (name != "Mode")
+                {
+                    return BindingType.Unread($"{what} binding {shown} sets {name}, which this rule does not evaluate");
+                }
+            }
+
+            if (positional.Count > 1 || (positional.Count == 1 && path is not null))
+            {
+                return BindingType.Unread($"{what} binding {shown} gives its path more than once");
+            }
+
+            string written = Unquoted(positional.Count == 1 ? positional[0] : path ?? string.Empty);
+            (Type? cast, string[] steps, string? pathUnknown) = PathOf(written, element, what);
+            if (pathUnknown is not null)
+            {
+                return BindingType.Unread(pathUnknown);
+            }
+
+            Type current;
+            string from;
+            if (cast is not null)
+            {
+                (current, from) = (cast, $"the cast to {cast.Name} in its path");
+            }
+            else
+            {
+                (Type? scoped, string? where, string? scopeUnknown) = DataTypeAt(scope, file);
+                if (scoped is null)
+                {
+                    return BindingType.Unread(scopeUnknown!);
+                }
+
+                (current, from) = (scoped, where!);
+            }
+
+            foreach (string step in steps)
+            {
+                if (PropertyOf(current, step) is not { } property)
+                {
+                    return BindingType.Unread(
+                        $"{what} binding {shown} reads {step} on {current.Name}, by {from}, which has no public "
+                        + "property of that name");
+                }
+
+                current = property.PropertyType;
+            }
+
+            return new BindingType(current, shown, from, null);
+        }
+
         /// <summary>
         /// The data type a compiled binding on <paramref name="start"/> reads against, as the XAML compiler infers it at
         /// 12.1.3: the nearest <c>x:DataType</c>, a data template's <c>DataType</c>, or, for an item template that
         /// declares neither, the items of the control it templates; and what gave it.
         /// </summary>
         /// <remarks>
-        /// ⚠ <b>A <c>DataContext</c> set on the way changes what the binding reads</b>, to what that value is, which the
-        /// compiler infers from a compiled binding and the rule does not follow; and a template, a style or a resource
-        /// is placed where it is applied or used, which markup around it does not show. Each stops the reading.
+        /// ⚠ <b>A <c>DataContext</c> set on the way changes what the binding reads</b>, to what its own binding reads against
+        /// the data type around that element, but where an <c>x:DataType</c> beside it says what it is. Only an attribute
+        /// gives the compiler that type: measured, under a <c>DataContext</c> written as an element, or given a
+        /// <c>ReflectionBinding</c>, a compiled binding does not load. Any other value stops the reading, and so does a
+        /// template, a style or a resource, which is placed where it is applied or used and not where it is written.
         /// </remarks>
-        private (Type? Type, string? From, string? Unknown) DataTypeAt(XElement start, XamlFile file)
+        private (Type? Type, string? From, string? Unknown) DataTypeAt(XElement? start, XamlFile file)
         {
             for (XElement? element = start; element is not null; element = element.Parent)
             {
@@ -1078,7 +1109,20 @@ public sealed class ItemContainerNameRule : IXamlRule
 
                 if (ThemeReader.MaySet(element, "DataContext"))
                 {
-                    return (null, null, $"the {element.Name.LocalName} at {Where(file, element)} sets its DataContext, which is not followed");
+                    string sets = $"the {element.Name.LocalName} at {Where(file, element)} sets its DataContext";
+                    Found context = _themes.Local(element, file, "DataContext");
+                    if (context.IsUnknown || (context.Setting is { } written && (written.Element is not null || written.At != element)))
+                    {
+                        return (null, null, $"{sets}, in a way that says nothing of its type");
+                    }
+
+                    if (context.Setting is { } setting)
+                    {
+                        BindingType read = TypeRead(setting, element, file, element.Parent, "that");
+                        return read.Type is { } type
+                            ? (type, $"the DataContext {read.Shown} of the {element.Name.LocalName} at {Where(file, element)}", null)
+                            : (null, null, $"{sets}, and {read.Unknown}");
+                    }
                 }
 
                 string name = element.Name.LocalName;
@@ -1320,13 +1364,12 @@ public sealed class ItemContainerNameRule : IXamlRule
             element.Name.LocalName.EndsWith(".DataTemplates", StringComparison.Ordinal);
 
         /// <summary>
-        /// Why a type a prefix names was not found, which may be a type the scan holds: <see cref="TypeOf"/> reads a prefix
-        /// only through a <c>using:</c> or <c>clr-namespace:</c> namespace, or the XAML language's own, and not through
-        /// the URIs an assembly's <c>XmlnsDefinition</c> maps.
+        /// Why a type a prefix names was not found: <see cref="TypeOf"/> reads it among the scanned assemblies and those they
+        /// reference, where the XAML compiler reads every assembly the markup is compiled against.
         /// </summary>
         private const string Unresolved =
-            "does not resolve to one type: the rule reads a type only through a using: or clr-namespace: prefix, or the "
-            + "XAML language's own, among the scanned assemblies and the assemblies they reference";
+            "does not resolve to one type among the scanned assemblies and the assemblies they reference, whose "
+            + "XmlnsDefinition attributes say what a URI names";
 
         /// <summary>
         /// The binding an extension or an element is, by its name without a prefix or an <c>Extension</c> suffix:
@@ -1356,9 +1399,9 @@ public sealed class ItemContainerNameRule : IXamlRule
         /// A compiled path's steps: dotted property names, after a cast group <c>((vm:T)Property)</c> where the path has
         /// one, whose type the steps after it start from; or why the path is not one the rule reads.
         /// </summary>
-        private (Type? Cast, string[] Steps, string? Unknown) PathOf(string path, XElement context)
+        private (Type? Cast, string[] Steps, string? Unknown) PathOf(string path, XElement context, string what)
         {
-            string unread = $"its ItemsSource binding's path, {path}, is not one this rule reads";
+            string unread = $"{what} binding's path, {path}, is not one this rule reads";
             string rest = path;
             Type? cast = null;
             int group = path.LastIndexOf("((", StringComparison.Ordinal);
@@ -1374,7 +1417,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                 string typeName = path[(group + 2)..close].Trim();
                 if (TypeOf(typeName, context) is not { } type)
                 {
-                    return (null, [], $"the cast in its ItemsSource binding's path, to {typeName}, {Unresolved}");
+                    return (null, [], $"the cast in {what} binding's path, to {typeName}, {Unresolved}");
                 }
 
                 cast = type;
@@ -1451,8 +1494,8 @@ public sealed class ItemContainerNameRule : IXamlRule
 
         /// <summary>
         /// The type an <c>x:DataType</c>, a <c>DataType</c> or a cast names, through the <c>xmlns</c> its prefix is
-        /// declared with where <paramref name="context"/> is: <c>using:</c>, <c>clr-namespace:</c>, or the XAML
-        /// language's own types.
+        /// declared with where <paramref name="context"/> is: <c>using:</c>, <c>clr-namespace:</c>, a URI an assembly
+        /// maps, or the XAML language's own types.
         /// </summary>
         private Type? TypeOf(string written, XElement context)
         {
@@ -1493,12 +1536,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return _types.TypeNamed("System", local);
             }
 
-            string uri = xmlns.NamespaceName;
-            string? clr = uri.StartsWith("using:", StringComparison.Ordinal) ? uri["using:".Length..]
-                : uri.StartsWith("clr-namespace:", StringComparison.Ordinal) ? uri["clr-namespace:".Length..].Split(';')[0]
-                : null;
-
-            return clr is null ? null : _types.TypeNamed(clr.Trim(), local);
+            return _types.TypeIn(xmlns, local);
         }
 
         /// <summary>Who wrote the public <c>ToString()</c> <paramref name="type"/> resolves to.</summary>
@@ -1537,10 +1575,10 @@ public sealed class ItemContainerNameRule : IXamlRule
         }
 
         /// <summary>A setter directly in <paramref name="style"/> that names what it applies to, or may, or <c>null</c>.</summary>
-        private static XElement? NamingSetter(XElement style, XamlFile file) => NamingSetters(style, file).FirstOrDefault();
+        private XElement? NamingSetter(XElement style, XamlFile file) => NamingSetters(style, file).FirstOrDefault();
 
         /// <summary>The setters directly in <paramref name="style"/> that name what it applies to, or may.</summary>
-        private static IEnumerable<XElement> NamingSetters(XElement style, XamlFile file) =>
+        private IEnumerable<XElement> NamingSetters(XElement style, XamlFile file) =>
             style.Elements().Where(setter =>
                 setter.Name.LocalName == "Setter"
                 && AutomationOwner(setter) != Automation.Other
@@ -1554,11 +1592,12 @@ public sealed class ItemContainerNameRule : IXamlRule
         /// <remarks>
         /// ⚠ <b>An owner is the type its prefix names</b>, as <see cref="Owner"/> reads it: <c>AutomationProperties</c> in
         /// a framework's namespace, or through <c>using:Avalonia.Automation</c>, is Avalonia's; one in another
-        /// <c>using:</c> or <c>clr-namespace:</c> namespace is another type's; and one in any other URI is not decided.
+        /// <c>using:</c> or <c>clr-namespace:</c> namespace, or a URI an assembly maps to one, is another type's; and one in
+        /// any other URI is not decided.
         /// Measured: rows whose theme set <c>AutomationProperties.Name</c> and then a consumer's
         /// <c>AutomationProperties.Name</c> of its own, through a <c>clr-namespace:</c> prefix, were named by their labels.
         /// </remarks>
-        private static Automation AutomationOwner(XElement setter)
+        private Automation AutomationOwner(XElement setter)
         {
             if (ResourceScope.SetterProperty(setter) is not { } written
                 || ResourceScope.PropertyName(written) is not ("Name" or "LabeledBy")
@@ -1572,7 +1611,10 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return clr == "Avalonia.Automation" ? Automation.Avalonia : Automation.Other;
             }
 
-            return owner.IsFramework ? Automation.Avalonia : Automation.Undecided;
+            return owner.IsFramework ? Automation.Avalonia
+                : _types.TypeIn(owner.Namespace, owner.Local) is not { } holder ? Automation.Undecided
+                : holder.Namespace == "Avalonia.Automation" ? Automation.Avalonia
+                : Automation.Other;
         }
 
         /// <summary>Whose <c>AutomationProperties</c> a setter sets.</summary>
@@ -1584,7 +1626,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             /// <summary>Another type's, or the setter sets something else.</summary>
             Other,
 
-            /// <summary>One in a URI that only an assembly's <c>XmlnsDefinition</c> maps, so not decided.</summary>
+            /// <summary>One in a URI no assembly read maps to one type, so not decided.</summary>
             Undecided,
         }
 

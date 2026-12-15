@@ -66,9 +66,10 @@ internal enum Ownership
 /// ⚠ <b>Three kinds of XML namespace.</b> A <c>using:</c> or <c>clr-namespace:</c> one names its type exactly; none, or
 /// the framework's, finds it by its name, as an element is found; and any other URI names whatever the
 /// <c>XmlnsDefinition</c> attributes of the assemblies the markup is compiled against map it to, as
-/// <c>TypeReferenceResolver</c> resolves it at 12.1.3, which the rules do not read, so an owner there is not decided:
-/// measured, a setter after <c>u:TemplatedControl</c>, where <c>u</c> is a consumer's URI mapped to a namespace with a
-/// <c>TemplatedControl</c> of its own, set another property than the row's <c>Background</c>. WPF's and MAUI's
+/// <c>TypeReferenceResolver</c> resolves it at 12.1.3, which <see cref="ElementTypes.TypeIn"/> reads from the scanned
+/// assemblies and those they reference; an owner none of them maps to one type is not decided. Measured, a setter after
+/// <c>u:TemplatedControl</c>, where <c>u</c> is a consumer's URI mapped to a namespace with a <c>TemplatedControl</c> of
+/// its own, set another property than the row's <c>Background</c>. WPF's and MAUI's
 /// presentation URIs are the framework's only in markup whose root is in them: at 12.1.3 neither Avalonia nor XamlX maps
 /// either, so in Avalonia's markup a type there is one a consumer's <c>XmlnsDefinition</c> maps, like any other URI's.
 /// </remarks>
@@ -368,8 +369,7 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
     /// </summary>
     private Type? TargetTypeOf(Definition theme, string target) =>
         (ControlThemes.TargetTypePrefixOf(theme.Element) is { } prefix
-         && Owner.ClrOf(theme.Element.GetNamespaceOfPrefix(prefix)) is { } clr
-            ? _types.TypeNamed(clr, target)
+            ? _types.TypeIn(theme.Element.GetNamespaceOfPrefix(prefix), target)
             : null)
         ?? _types.Resolve(target).Type;
 
@@ -775,8 +775,8 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
     /// row's, and its setter for a consumer's attached property named <c>Background</c> did not, nor did a
     /// <c>TemplateBinding</c> or a path that named that one take the row's. An owner with no prefix, or in a
     /// framework's namespace, is found by its name, as an element is, one in a <c>using:</c> or <c>clr-namespace:</c>
-    /// namespace as exactly that type, and one in any other is not decided (<see cref="Owner"/>). On an element, an
-    /// owner that is the control's type or a base names its own. In a setter, a <c>TemplateBinding</c> or a path, it
+    /// namespace, or a URI an assembly maps, as exactly that type, and one in any other is not decided
+    /// (<see cref="Owner"/>). On an element, an owner that is the control's type or a base names its own. In a setter, a <c>TemplateBinding</c> or a path, it
     /// names what its most-derived public field holds, which a subclass may hide with another property: measured, a
     /// list whose theme set <c>Focusable</c> to <c>True</c> and then <c>ShadowList.Focusable</c> to <c>False</c>, where
     /// <c>ShadowList</c> derives from <c>ListBox</c> and declares a public field of another property, took focus. Where
@@ -801,21 +801,16 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
 
         Type? holder;
         bool inChain;
-        if (owner.Clr is { } clr)
-        {
-            holder = _types.TypeNamed(clr, owner.Local);
-            inChain = (owner.Local == name && owner.Namespace == nameNamespace)
-                      || (holder is not null && type is not null && ElementTypes.IsAssignable(holder, type));
-        }
-        else if (owner.IsFramework)
+        if (owner.IsFramework)
         {
             inChain = owner.Local == name || (type is not null && ElementTypes.NamesOf(type).Contains(owner.Local, StringComparer.Ordinal));
             holder = inChain && type is not null ? ElementTypes.InChain(type, owner.Local) : _types.Resolve(owner.Local).Type;
         }
         else
         {
-            // A URI that only an assembly's XmlnsDefinition maps to a type, which is not read.
-            return Ownership.Unknown;
+            holder = _types.TypeIn(owner.Namespace, owner.Local);
+            inChain = (owner.Local == name && owner.Namespace == nameNamespace)
+                      || (holder is not null && type is not null && ElementTypes.IsAssignable(holder, type));
         }
 
         if (inChain && (local || type is null || holder is null))
@@ -834,7 +829,7 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
         {
             // An owner found by its name is the framework's type of that name, unless an assembly maps a consumer's type of
             // that name to its namespace too, which is not read: every type in the chain that carries it must agree.
-            IReadOnlyList<Type> named = inChain && owner.Clr is null ? ElementTypes.AllInChain(type, owner.Local) : [];
+            IReadOnlyList<Type> named = inChain && owner.IsFramework ? ElementTypes.AllInChain(type, owner.Local) : [];
             IReadOnlyList<Type> candidates = named.Count == 0 ? [holder] : named;
             object? common = null;
             for (int i = 0; i < candidates.Count; i++)
@@ -945,7 +940,7 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
         bool resolved = type is not null;
         foreach ((Owner owner, Setting value, string spelling) in owned)
         {
-            if (!resolved && !(owner.Local == name && (owner.Clr is null || owner.Namespace == element.Name.Namespace)))
+            if (!resolved && !(owner.Local == name && (owner.IsFramework || owner.Namespace == element.Name.Namespace)))
             {
                 type = _types.Resolve(name).Type;
                 resolved = true;

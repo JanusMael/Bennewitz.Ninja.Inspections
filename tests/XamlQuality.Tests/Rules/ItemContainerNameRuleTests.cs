@@ -849,8 +849,8 @@ public sealed class ItemContainerNameRuleTests : IDisposable
             + $"<ListBox.ItemContainerTheme><ControlTheme TargetType=\"ListBoxItem\">{Tagging}</ControlTheme></ListBox.ItemContainerTheme>")));
         AssertUnnamed(Run());
 
-        // An owner is the type its prefix names: AutomationProperties in another namespace is another type's, one in a
-        // URI only an assembly's XmlnsDefinition maps is not decided, and Avalonia's through using: is Avalonia's.
+        // An owner is the type its prefix names: AutomationProperties in another namespace is another type's, through
+        // using: or a URI an assembly maps, one in a URI none maps is not decided, and Avalonia's through either is Avalonia's.
         static string RowTheme(string setters) =>
             $"<ListBox.ItemContainerTheme><ControlTheme TargetType=\"ListBoxItem\">{setters}</ControlTheme></ListBox.ItemContainerTheme>";
         const string Theirs = "xmlns:alt=\"using:XamlQuality.Tests.Rules.ItemFakes.Alt\" Property=\"alt:AutomationProperties.Name\"";
@@ -864,6 +864,12 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         Write("View.axaml", View(Items(Template(PanelRoot)
             + RowTheme("<Setter xmlns:a=\"using:Avalonia.Automation\" Property=\"a:AutomationProperties.Name\" Value=\"{Binding Label}\" />"))));
         AssertNamed(Run());
+        Write("View.axaml", View(Items(Template(PanelRoot)
+            + RowTheme("<Setter xmlns:a=\"https://example.test/automation\" Property=\"a:AutomationProperties.Name\" Value=\"{Binding Label}\" />"))));
+        AssertNamed(Run());
+        Write("View.axaml", View(Items(Template(PanelRoot)
+            + RowTheme("<Setter xmlns:a=\"https://example.test/mapped\" Property=\"a:AutomationProperties.Name\" Value=\"{Binding Label}\" />"))));
+        AssertUnnamed(Run());
 
         // So it is in a style for the row type: measured, a Style for ListBoxItem in the list's Styles that set a consumer's
         // AutomationProperties.Name, in a URI its XmlnsDefinition maps, left every row named by its item's ToString().
@@ -1156,10 +1162,60 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         }
     }
 
-    /// <summary>A DataContext set on the way changes what the binding reads, and a template or a data template with no type hides it.</summary>
+    /// <summary>
+    /// A DataContext set on the way starts the binding at the type its own binding reads, against the data type around the
+    /// element that sets it: measured on the list, around it, one inside another, and through a cast, with rows named by
+    /// what that type's property holds.
+    /// </summary>
     [Theory]
-    [InlineData("<ListBox DataContext=\"{Binding Inner}\" ItemsSource=\"{Binding Plain}\" />", "the ListBox at View.axaml:1 sets its DataContext")]
-    [InlineData("<Border DataContext=\"{Binding Inner}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", "the Border at View.axaml:1 sets its DataContext")]
+    [InlineData("<ListBox DataContext=\"{Binding Inner}\" ItemsSource=\"{Binding Plain}\" />", false)]
+    [InlineData("<Border DataContext=\"{Binding Inner}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", false)]
+    [InlineData("<Border DataContext=\"{CompiledBinding Inner.Deeper}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", true)]
+    [InlineData("<Border DataContext=\"{Binding Inner}\"><ListBox DataContext=\"{Binding Deeper}\" ItemsSource=\"{Binding Plain}\" /></Border>", true)]
+    [InlineData("<Border DataContext=\"{Binding $parent[UserControl].((m:ListsModel)DataContext).Inner}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", false)]
+    [InlineData("<Border DataContext=\"{Binding}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", false)]
+    [InlineData("<Border x:DataType=\"m:DeeperModel\" DataContext=\"{ReflectionBinding Inner.Deeper}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>", true)]
+    public void ADataContextOnTheWay_StartsTheBindingAtItsType(string body, bool named)
+    {
+        Write("View.axaml", TypedView(body));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            AssertUnnamed(Run());
+        }
+    }
+
+    /// <summary>The message names the DataContext whose binding typed the items.</summary>
+    [Fact]
+    public void ItemsTypedThroughADataContext_SaySo()
+    {
+        Write("View.axaml", TypedView("<Border DataContext=\"{Binding Inner}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>"));
+
+        Assert.Contains("the DataContext {Binding Inner} of the Border at View.axaml:1", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A DataContext whose type its binding does not show hides what the list's binding reads, and so does a template or a
+    /// data template with no type. Measured: under one written as an element, or given a ReflectionBinding, a compiled
+    /// binding does not load.
+    /// </summary>
+    [Theory]
+    [InlineData("<Border DataContext=\"{ReflectionBinding Inner}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, and that is {ReflectionBinding Inner}, a ReflectionBinding")]
+    [InlineData("<Border DataContext=\"{Binding Inner, FallbackValue={x:Null}}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, and that binding")]
+    [InlineData("<Border DataContext=\"{StaticResource Model}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, and that is {StaticResource Model}")]
+    [InlineData("<Border DataContext=\"{Binding Nowhere}\"><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, and that binding {Binding Nowhere} reads Nowhere")]
+    [InlineData("<Border><Border.DataContext><CompiledBinding Path=\"Inner\" /></Border.DataContext><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, in a way that says nothing of its type")]
+    [InlineData("<Border><Border.DataContext><m:InnerModel /></Border.DataContext><ListBox ItemsSource=\"{Binding Plain}\" /></Border>",
+        "the Border at View.axaml:1 sets its DataContext, in a way that says nothing of its type")]
     [InlineData(
         "<ContentControl><ContentControl.Template><ControlTemplate><ListBox ItemsSource=\"{Binding Plain}\" /></ControlTemplate>"
         + "</ContentControl.Template></ContentControl>",
@@ -1270,8 +1326,37 @@ public sealed class ItemContainerNameRuleTests : IDisposable
     }
 
     /// <summary>
-    /// A type the rule does not resolve may still be the items' own, written through a URI an assembly's XmlnsDefinition
-    /// maps, or none, where a consumer maps its namespace into the framework's. Measured: such a template presented them.
+    /// A type written through a URI one of the scanned assemblies maps is the type that namespace holds: an item template's
+    /// data type, a data template's, and a row theme's target. Measured for each, with rows named by what they show.
+    /// </summary>
+    [Fact]
+    public void ATypeThroughAMappedUri_IsTheOneItsNamespaceHolds()
+    {
+        const string Uri = "xmlns:u=\"https://example.test/items\" ";
+        static string Mapped(string body) => $"<UserControl {Header} {Uri}x:DataType=\"u:ListsModel\">{body}</UserControl>";
+
+        Write("View.axaml", Mapped(List(PanelRoot, "u:PlainItem")));
+        AssertUnnamed(Run());
+        Write("View.axaml", Mapped(List(PanelRoot, "u:NamedItem")));
+        AssertNamed(Run());
+
+        Write("View.axaml", Mapped(Bound("{Binding Plain}")));
+        AssertUnnamed(Run());
+        Write("View.axaml", Mapped(Bound("{Binding Plain}",
+            $"<ListBox.DataTemplates>{DataTemplate("DataType=\"u:PlainItem\"")}</ListBox.DataTemplates>")));
+        AssertNamed(Run());
+        Write("View.axaml", Mapped(Bound("{Binding Plain}",
+            $"<ListBox.DataTemplates>{DataTemplate("DataType=\"u:NamedItem\"")}</ListBox.DataTemplates>")));
+        AssertUnnamed(Run());
+
+        // A name the URI's namespace does not hold is no type.
+        Write("View.axaml", Mapped(List(PanelRoot, "u:Nowhere")));
+        Assert.Contains("u:Nowhere, is not a type in the scanned assemblies", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A type the rule does not resolve may still be the items' own, written through a URI no assembly read maps, or none,
+    /// where a consumer maps its namespace into the framework's. Measured: such a template presented them.
     /// </summary>
     [Theory]
     [InlineData("DataType=\"u:PlainItem\"", "is for u:PlainItem, which does not resolve to one type")]

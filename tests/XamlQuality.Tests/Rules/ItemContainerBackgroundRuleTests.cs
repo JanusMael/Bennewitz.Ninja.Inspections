@@ -1338,6 +1338,12 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
             AssertNullWhereDrawn(Test(Targeting(target, Theme(Background("{x:Null}")).Replace("\"RowTheme\"", "\"{x:Type ListBoxItem}\"", StringComparison.Ordinal))));
         }
 
+        // So does a prefix whose URI an assembly maps, but where the URI names two types of that name.
+        AssertClean(Test(Targeting("m:AmbiguousRow").Replace("using:XamlQuality.Tests.Rules.ItemFakes", "https://example.test/items", StringComparison.Ordinal)));
+        Assert.Contains("does not resolve to one type",
+            AssertSkipped(Test(Targeting("m:AmbiguousRow").Replace("using:XamlQuality.Tests.Rules.ItemFakes", "https://example.test/both", StringComparison.Ordinal))).Reason,
+            StringComparison.Ordinal);
+
         Assert.Contains("does not resolve to one type", AssertSkipped(Test(Targeting("AmbiguousRow"))).Reason, StringComparison.Ordinal);
         AssertNullWhereDrawn(Test(Targeting("ListBoxItem")));
     }
@@ -1608,11 +1614,22 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
             + "<Setter " + AltClr + " Property=\"alt:TemplatedControl.Background\" Value=\"{x:Null}\" />"))));
         AssertNoBackground(Test(Rows("<Panel " + Alt + "><alt:Panel.Background>Red</alt:Panel.Background>" + Presenter + "</Panel>")));
 
-        // An owner in a URI that only an assembly's XmlnsDefinition maps to a type is not decided.
+        // A URI one of the scanned assemblies maps names its type as a using: one does.
+        const string MappedUri = "xmlns:alt=\"https://example.test/mapped\"";
+        AssertClean(Test(View(List(Themed), Theme(Background("Transparent")
+            + "<Setter " + MappedUri + " Property=\"alt:TemplatedControl.Background\" Value=\"{x:Null}\" />"))));
+        AssertNoBackground(Test(Rows("<Panel " + MappedUri + " alt:Panel.Background=\"Red\">" + Presenter + "</Panel>")));
+        AssertSkipped(Test(View(List(Themed), Theme(Background("Transparent")
+            + "<Setter " + MappedUri + " Property=\"alt:Nowhere.Background\" Value=\"{x:Null}\" />"))));
+
+        // An owner in a URI no assembly read maps to a type is not decided.
         const string Uri = "xmlns:u=\"https://example.test/alt\"";
         AssertSkipped(Test(View(List(Themed), Theme(Background("Transparent")
             + "<Setter " + Uri + " Property=\"u:TemplatedControl.Background\" Value=\"{x:Null}\" />"))));
         AssertSkipped(Test(Rows("<Panel " + Uri + " u:Panel.Background=\"Red\">" + Presenter + "</Panel>")));
+
+        // But an element named through that URI, with itself as the owner, is given its own.
+        AssertClean(Test(Rows("<u:Panel " + Uri + " u:Panel.Background=\"Red\">" + Presenter + "</u:Panel>")));
 
         // So is one in WPF's or MAUI's URI in Avalonia's markup, which neither Avalonia nor XamlX maps at 12.1.3: measured,
         // a row theme's setter for w:TemplatedControl.Background, with w mapped by a consumer's XmlnsDefinition to a type

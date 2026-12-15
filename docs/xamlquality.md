@@ -248,10 +248,10 @@ A setter names it alone, after an owner or in parentheses, in its `Property` att
 `Setter.Property` element, and an element sets its own as an attribute or a property element. An
 element that gives one property two ways decides nothing, because the framework applies each in turn
 and a binding's value arrives once its data does. An owner is the type its prefix names: exactly that
-type in a `using:` or `clr-namespace:` namespace, and found by its name in the framework's, Avalonia's,
-or WPF's or MAUI's in markup written for that framework; one in any other namespace, which only an
-assembly's `XmlnsDefinition` maps to a type, is not decided. On an
-element, the control's own type or a base names its own property, and another owner names the one
+type in a `using:` or `clr-namespace:` namespace, or in a URI that an `XmlnsDefinition` of the scanned
+assemblies, or of those they reference, maps to one, and found by its name in the framework's,
+Avalonia's, or WPF's or MAUI's in markup written for that framework; one in any other namespace is not
+decided. A theme's target and an `x:DataType` are read the same way. On an element, the control's own type or a base names its own property, and another owner names the one
 held by the field the compiler takes for it, which is the control's only where it holds the same
 property, as `Border`'s `Background` is a `Panel`'s and a templated control's. After an owner with an
 instance property of that name, the compiler takes nothing but a binding, so
@@ -292,7 +292,8 @@ For `BNXQ1008` it is a control that nothing hides, in slots whose size depends o
 cannot evaluate, such as the bound width of a collapsing pane. For `BNXQ1009` it is a list whose
 rows markup does not name: one whose items' type neither its item template's `x:DataType` nor its
 `ItemsSource` binding reads, because the binding is a reflection one, takes a converter or a source
-of its own, or follows a `DataContext` set on its way, or no data type is in scope, or the one that
+of its own, or follows a `DataContext` set on its way by anything but a compiled binding written as an
+attribute, or no data type is in scope, or the one that
 is names a type the scan does not hold; one with no
 item template that a data template may present only some rows of, from this view or another; an
 item type that is abstract, an interface or a

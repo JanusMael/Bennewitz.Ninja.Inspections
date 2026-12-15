@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 
 namespace Bennewitz.Ninja.XamlQuality;
 
@@ -89,6 +90,8 @@ internal sealed class ElementTypes
     private readonly Dictionary<Type, bool> _codeSetsPaint = [];
     private readonly Dictionary<Type, bool> _drawsItself = [];
     private readonly Dictionary<Type, bool> _compiledMarkup = [];
+    private readonly List<Assembly> _assemblies = [];
+    private Dictionary<string, HashSet<(Assembly Assembly, string Namespace)>>? _mapped;
 
     internal ElementTypes(IReadOnlyList<Assembly> assemblies)
     {
@@ -98,6 +101,7 @@ internal sealed class ElementTypes
         {
             if (indexed.Add(assembly.GetName().Name ?? string.Empty))
             {
+                _assemblies.Add(assembly);
                 LoadedTypes types = LoadedTypes.Of(assembly);
                 Index(types.Loaded, _supplied);
                 foreach ((string name, string cause) in types.NotLoaded)
@@ -118,6 +122,7 @@ internal sealed class ElementTypes
 
                 if (Load(reference) is { } loaded)
                 {
+                    _assemblies.Add(loaded);
                     Index(LoadedTypes.Of(loaded).Loaded, _referenced);
                 }
                 else
@@ -200,6 +205,79 @@ internal sealed class ElementTypes
         }
 
         return Safely(() => typeof(object).Assembly.GetType(clrNamespace + "." + name), (Type?)null);
+    }
+
+    /// <summary>
+    /// The type called <paramref name="name"/> that an XML namespace names: a <c>using:</c> or <c>clr-namespace:</c> one's,
+    /// as <see cref="TypeNamed"/> finds it, else the one type among the namespaces an <c>XmlnsDefinition</c> of the
+    /// assemblies read maps the URI to; <c>null</c> where there is none, or more than one.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Only the scanned assemblies and those they reference are read</b>, as everywhere here, where the XAML compiler
+    /// asks every assembly the markup is compiled against, by <c>XamlXmlnsMappings.Resolve</c> and
+    /// <c>TypeReferenceResolver</c> at 12.1.3, and takes the first that has the type. So where two have one, which the
+    /// compiler takes is not decided here, and a type only a further assembly maps is not found.
+    /// </remarks>
+    internal Type? TypeIn(XNamespace? xmlNamespace, string name)
+    {
+        if (xmlNamespace is null)
+        {
+            return null;
+        }
+
+        if (Owner.ClrOf(xmlNamespace) is { } clr)
+        {
+            return TypeNamed(clr, name);
+        }
+
+        _mapped ??= ReadMappings();
+        if (!_mapped.TryGetValue(xmlNamespace.NamespaceName, out HashSet<(Assembly Assembly, string Namespace)>? namespaces))
+        {
+            return null;
+        }
+
+        Type[] matching =
+        [
+            .. new[] { _supplied, _referenced }
+                .SelectMany(index => index.TryGetValue(name, out List<Type>? types) ? types : [])
+                .Distinct()
+                .Where(type => Safely(() => type.Namespace is { } ns && namespaces.Contains((type.Assembly, ns)), false)),
+        ];
+        return matching is [var only] ? only : null;
+    }
+
+    /// <summary>The CLR namespaces each URI is mapped to, by every assembly read that carries an <c>XmlnsDefinition</c>.</summary>
+    /// <remarks>
+    /// The attribute is found by its name, as Avalonia, WPF and MAUI each declare their own, and read from metadata, so that no
+    /// attribute's code runs. An assembly whose attributes cannot be read maps nothing.
+    /// </remarks>
+    private Dictionary<string, HashSet<(Assembly Assembly, string Namespace)>> ReadMappings()
+    {
+        Dictionary<string, HashSet<(Assembly Assembly, string Namespace)>> mapped = new(StringComparer.Ordinal);
+        foreach (Assembly assembly in _assemblies)
+        {
+            IReadOnlyList<(string Uri, string Namespace)> definitions = Safely<IReadOnlyList<(string Uri, string Namespace)>>(
+                () =>
+                [
+                    .. assembly.GetCustomAttributesData()
+                        .Where(attribute => attribute.AttributeType.Name == "XmlnsDefinitionAttribute")
+                        .Select(attribute => attribute.ConstructorArguments)
+                        .Where(arguments => arguments.Count == 2 && arguments[0].Value is string && arguments[1].Value is string)
+                        .Select(arguments => ((string)arguments[0].Value!, (string)arguments[1].Value!)),
+                ],
+                []);
+            foreach ((string uri, string ns) in definitions)
+            {
+                if (!mapped.TryGetValue(uri, out HashSet<(Assembly Assembly, string Namespace)>? namespaces))
+                {
+                    mapped[uri] = namespaces = [];
+                }
+
+                namespaces.Add((assembly, ns));
+            }
+        }
+
+        return mapped;
     }
 
     /// <summary>

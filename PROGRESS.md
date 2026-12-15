@@ -432,6 +432,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #202 | Every rule reads a file without its design-time and ignorable markup, which `XamlFile.Document` now leaves out: what is in a namespace `mc:Ignorable` names, or in the designer's own, and Avalonia's `Design.*` properties, each with what it holds. Measured above | **Either way**, in any rule: a WPF control's `d:` value no longer stands for its own, so one it hid is now checked. **Laxer**: a control in a `Design.PreviewWith`, or in an ignorable namespace, is neither reported nor counted in `Inspected`, so a floor on it may need lowering. `BNXQ1009` no longer skips a list for a `d:DataContext`. A consumer's own rule that reads such markup from `XamlFile.Document` must read `XamlFile.Text`. No line moves on the pinned real code |
 | PR #203 | `BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a theme where the framework applies it: each theme in a `BasedOn` chain by its own `TargetType`, nested styles and all; the implicit theme for rows that an `ItemContainerTheme` does not apply to; and, where a `StyleKeyOverride` returns its key other than by a `typeof`, every theme and style that may be that control's named in `Skipped`. Measured above. `tests/XamlQuality.Tests/Mutations/theme-applies.json`, 15 mutations, all as declared | **Either way**: a property that only a theme for another type sets no longer counts, so a key binding nothing can take, or a row nothing names, is now reported, and a null `Background` the rows never take no longer is. **Out of `Skipped`**: a list whose rows or whose own theme is for another type is now decided by what applies instead, unless nothing gives the list a template. **Into `Skipped`**: a control whose style key is not read, where an implicit theme or a style for one of its bases sets what the rule reads. No line moves on the pinned real code |
 | PR #204 | `BNXQ1009` reads what names a list or tab row through the one presenter its automation peer reads, the `ContentPresenter` named `PART_ContentPresenter` in the template the row has, where it read the item template whatever the row showed; and a generated tab by the theme the application loads, since Semi's tab template names that presenter otherwise, as the developer decided on 2026-12-15. New API, permanent: the enum `AvaloniaTheme` and `ItemContainerNameRule.Theme`, which states the theme where the scan does not show it. Measured above. `tests/XamlQuality.Tests/Mutations/row-presenters.json`, 21 mutations, all as declared | **Stricter**: rows whose own template shows their peer no item template, rows whose item template is for another type, and, in an application seen to load Semi, tabs whose items write no `ToString()`, are now reported; write a `ToString()`, or set `AutomationProperties.Name` in the `ItemContainerTheme`. **Laxer**: rows that their own template names by a text or a template of its own are no longer reported. **Into `Skipped`**: a tab that the themes would name differently, where the scan shows no theme, until the test sets `Theme`; rows that a style or their theme gives a content, a header or a template for either beside an item template; rows that a style may give another template, in some state or for some rows; and rows whose template shows their peer no item template, where markup does not give the items' type. No line moves on the pinned real code |
+| PR #205 | Two readings the rules left undecided. A type written through a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they reference, maps: an owner, a theme's target and a data type, in `BNXQ1005`, `BNXQ1009` and `BNXQ1010`. And, in `BNXQ1009`, a `DataContext` set on the way to a list: the list's binding starts at the type the `DataContext`'s own compiled binding reads. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `MT01`, `MT02` and `DC01` to `DC12`; `tests/XamlQuality.Tests/Mutations/mapped-types.json` is the set. | **Stricter**: lists, rows and properties that were in `Skipped` for either reason are now decided, so a finding may appear where a skip was, and a consumer that counts its skips sees fewer. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -772,7 +773,7 @@ None open.
   two packages would reference each other, so a consumer of those rules adds the package. With or
   without it, an explicit check that a scan is Avalonia's would let those rules say so in `Skipped`
   rather than match nothing. Revisit when a second framework's nuances arrive.
-- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 678
+- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 694
   they are `BNXQ1010`'s `K11c`, whose rows' code sets their `Background` through `SetValue`, which
   `ElementTypes.CodeSetsPaint` does not see; its `S11b`, whose style asks for a property the rows'
   theme binds to each item and so is taken to paint only some rows; and `BNXQ1009`'s `R04`, whose item
@@ -809,18 +810,9 @@ None open.
   12.1.3 falls to `ToString()`, the control's type name (`ContentControlAutomationPeer`, read in the
   source on 2026-12-15). A row whose content is data is named as before. The rules' claims, and the pins,
   are 12.1.3's; a move to it re-measures `BNXQ1009`'s.
-- **`BNXQ1009` reads a type only through a `using:` or `clr-namespace:` prefix, or the XAML
-  language's own.** A type written through a URI an assembly's `XmlnsDefinition` maps, or through the
-  default namespace a consumer maps its own into, is a type the scan may hold. Since PR #81 the new
-  readings say so, and a data template for such a type is taken to match where it may be the items'
-  own (`ZJ01`, `ZJ01x`, `ZJ02`, now skipped); the item template's `x:DataType` keeps the older
-  reason, "is not a type in the scanned assemblies". Reading `XmlnsDefinition` would decide them, a
-  change of its own.
-- **`BNXQ1009` does not follow a `DataContext` set on the way to an `ItemsSource` binding.** The XAML
-  compiler types a compiled `DataContext` binding by what its path reads, by
-  `AvaloniaXamlIlDataContextTypeTransformer` at 12.1.3, and the bindings beneath it read against that
-  type; the rule names such a list in `Skipped`. Following it would decide more lists, and can add
-  findings, so it is a change of its own.
+- **A type a consumer maps into the framework's own namespace is not read.** The rules find a name with no
+  prefix, or in the framework's URI, by its name, among the scanned assemblies first; a data template for
+  such a type is taken to match where it may be the items' own.
 - **The probe's bound pass realises no combo row.** It does not open a `ComboBox`'s drop-down, so
   under every theme a combo case's rows are not realised, and `BNXQ1009`'s verdict on one agrees for
   want of a measurement: measured over `CB01` to `CB05`. Opening the drop-down, as the facts pass

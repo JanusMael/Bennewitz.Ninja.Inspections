@@ -57,6 +57,25 @@ public sealed class Model13
 
     /// <summary>The ItemsSource reading's cases: records, whose ToString() the compiler writes.</summary>
     public Rec13[] Records { get; } = [new("Alpha"), new("Beta"), new("Gamma")];
+
+    /// <summary>The DataContext cases: a model a DataContext is bound to.</summary>
+    public Nested13 Nested { get; } = new();
+}
+
+/// <summary>The DataContext cases: the model a DataContext is bound to, with a property of its own that Model13 has not.</summary>
+public sealed class Nested13
+{
+    public Row[] Inside { get; } = [new("Alpha"), new("Beta"), new("Gamma")];
+
+    public Labeled13[] Named { get; } = [new("Alpha"), new("Beta"), new("Gamma")];
+
+    public Deeper13 Deeper { get; } = new();
+}
+
+/// <summary>The DataContext cases: a model below Nested13, whose Inside writes a ToString(), where Nested13's does not.</summary>
+public sealed class Deeper13
+{
+    public Labeled13[] Inside { get; } = [new("Alpha"), new("Beta"), new("Gamma")];
 }
 
 /// <summary>The ItemsSource reading's cases: an enum whose members are what its rows show.</summary>

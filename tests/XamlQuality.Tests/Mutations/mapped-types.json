@@ -1,0 +1,75 @@
+{
+  // The set for the types an XmlnsDefinition maps, and a DataContext set on the way to a list: each reading put wrong, killed
+  // by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/mapped-types.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.ItemContainerNameRuleTests",
+  "mutations": [
+    {
+      "name": "no URI is mapped",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "attribute.AttributeType.Name == \"XmlnsDefinitionAttribute\"",
+      "new": "attribute.AttributeType.Name == \"XmlnsDefinition\"",
+      "killer": "ATypeThroughAMappedUri_IsTheOneItsNamespaceHolds"
+    },
+    {
+      "name": "a mapped URI names a type of any namespace",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "type.Namespace is { } ns && namespaces.Contains((type.Assembly, ns))",
+      "new": "type.Namespace is not null",
+      "killer": "AnotherOwnersNameAfterTheAutomationName_DoesNotHideIt"
+    },
+    {
+      "name": "the first of two types a URI names is taken",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "return matching is [var only] ? only : null;",
+      "new": "return matching.FirstOrDefault();",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ATargetTypeIsTheTypeItsPrefixNames"
+    },
+    {
+      "name": "an owner in a mapped URI is found by its name",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "holder = _types.TypeIn(owner.Namespace, owner.Local);",
+      "new": "holder = _types.Resolve(owner.Local).Type;",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "AnOwnerIsTheTypeItsPrefixNames"
+    },
+    {
+      "name": "an AutomationProperties in a mapped URI is never Avalonia's",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": ": holder.Namespace == \"Avalonia.Automation\" ? Automation.Avalonia",
+      "new": ": holder.Namespace == \"Avalonia\" ? Automation.Avalonia",
+      "killer": "AnotherOwnersNameAfterTheAutomationName_DoesNotHideIt"
+    },
+    {
+      "name": "a DataContext's binding is read against the element's own data type",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "TypeRead(setting, element, file, element.Parent, \"that\")",
+      "new": "TypeRead(setting, element, file, element.Parent?.Parent, \"that\")",
+      "killer": "ADataContextOnTheWay_StartsTheBindingAtItsType"
+    },
+    {
+      "name": "a DataContext set on the way is passed over",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "if (ThemeReader.MaySet(element, \"DataContext\"))",
+      "new": "if (ThemeReader.MaySet(element, \"DataContexts\"))",
+      "killer": "ADataContextOnTheWay_StartsTheBindingAtItsType"
+    },
+    {
+      "name": "a DataContext written as an element is read as one written as an attribute",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "(written.Element is not null || written.At != element)",
+      "new": "(written.Element is not null && written.At == element)",
+      "killer": "WhereTheDataTypeIsNotRead_TheRowsAreSkipped"
+    },
+    {
+      "name": "control: a reason's words do not decide",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "does not resolve to one type among the scanned assemblies and the assemblies they reference, whose \"",
+      "new": "does not resolve to one type among the scanned assemblies and those that they reference, whose \"",
+      "expect": "green",
+      "because": "the reworded clause of the reason is one no test quotes, so every test must stay green"
+    }
+  ]
+}

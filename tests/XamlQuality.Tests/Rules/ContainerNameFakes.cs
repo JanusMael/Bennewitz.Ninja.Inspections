@@ -198,6 +198,16 @@ namespace XamlQuality.Tests.Rules.ItemFakes
     {
         /// <summary>Items whose type writes no <c>ToString()</c>.</summary>
         public PlainItem[] Plain { get; } = [];
+
+        /// <summary>A model below this one, which no other model has.</summary>
+        public DeeperModel Deeper { get; } = new();
+    }
+
+    /// <summary>A model below <see cref="InnerModel"/>, whose <c>Plain</c> is another type's.</summary>
+    public sealed class DeeperModel
+    {
+        /// <summary>Items whose type writes its own <c>ToString()</c>, where the model above has ones whose type does not.</summary>
+        public NamedItem[] Plain { get; } = [];
     }
 
     /// <summary>A model whose list holds models, for a list in the item template of another.</summary>
@@ -737,6 +747,9 @@ namespace XamlQuality.Tests.Rules.ItemFakes.Alt
         /// <returns>Nothing; only the accessor's existence matters.</returns>
         public static object? GetBackground(Control control) => null;
     }
+
+    /// <summary>Named as Avalonia's is; another type, which names no row.</summary>
+    public static class AutomationProperties;
 
     /// <summary>Named as the framework's panel is; another type, with an attached <c>Background</c> of its own.</summary>
     public static class Panel
