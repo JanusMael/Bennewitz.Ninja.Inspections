@@ -268,6 +268,9 @@ internal sealed partial class ResourceScope
                ?? setter.Elements().FirstOrDefault(child => child.Name.LocalName.EndsWith(".Property", StringComparison.Ordinal))?.Value)
               ?.Trim().Trim('(', ')').Trim();
 
+    /// <summary>Every element the scan stores under <paramref name="key"/>, a normalised one, wherever it is.</summary>
+    internal IReadOnlyList<Definition> DefinitionsOf(string key) => _definitions.TryGetValue(key, out List<Definition>? definitions) ? definitions : [];
+
     /// <summary>The file an element is in, or <c>null</c> when it is not in the scan.</summary>
     internal XamlFile? FileOf(XElement element) =>
         element.Document is { } document && _fileOf.TryGetValue(document, out XamlFile? file) ? file : null;
@@ -605,7 +608,7 @@ internal sealed partial class ResourceScope
     /// the boundaries of, so it is matched by the path it ends with. When that matches more than one
     /// file, the one under a folder named for the assembly wins, and otherwise nothing does.
     /// </remarks>
-    private XamlFile? ResolveSource(string source, XamlFile including)
+    internal XamlFile? ResolveSource(string source, XamlFile including)
     {
         string text = source.Trim();
         string? assembly = null;

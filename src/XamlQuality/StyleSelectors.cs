@@ -33,6 +33,14 @@ internal enum RowsPick
     Unknown,
 }
 
+/// <summary>The part of a control's template an alternative of a style's selector picks, where it asks for nothing beyond types and a name.</summary>
+/// <param name="Host">The control whose template it reaches into, by its type's name; <c>null</c> for the one its <c>ControlTheme</c> targets.</param>
+/// <param name="HostIsIs">Whether the host is picked by a base, with <c>:is()</c>.</param>
+/// <param name="Part">The part's type, or <c>null</c> when the selector names none.</param>
+/// <param name="PartIsIs">Whether the part is picked by a base, with <c>:is()</c>.</param>
+/// <param name="Name">The part's name, or <c>null</c> when the selector asks for none.</param>
+internal sealed record TemplateAim(string? Host, bool HostIsIs, string? Part, bool PartIsIs, string? Name);
+
 /// <summary>What a style's selector picks, read the way Avalonia matches one, as far as markup shows it.</summary>
 /// <remarks>
 /// ⭐ <b>Shared because two rules reading one selector is how their answers drift.</b> <c>BNXQ1009</c>
@@ -326,6 +334,74 @@ internal static class StyleSelectors
         }
 
         return subjects;
+    }
+
+    /// <summary>
+    /// What a style aims into a template with no condition: each alternative of its selector that reaches through one
+    /// <c>/template/</c> and asks for no class, pseudo-class or property, on the part, its host or a context, in a style
+    /// nested in none that does; or <c>null</c> for one that is written in a way this does not read.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Alternative by alternative.</b> Avalonia's <c>OrSelector</c> at 12.1.3 gives a style no activator for a control
+    /// one alternative matches outright, whatever the others ask for. What stands between <c>/template/</c> and the part only
+    /// narrows which parts it picks, and is passed over.
+    /// </remarks>
+    internal static IEnumerable<(string Written, TemplateAim? Aim)> AimsOf(XElement style)
+    {
+        if (style.Attribute("Selector")?.Value is not { } selector || (style.Parent is { Name.LocalName: "Style" } outer && IsConditional(outer)))
+        {
+            yield break;
+        }
+
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            List<string> compounds = [.. Compounds(alternative)];
+            int template = compounds.IndexOf(Template);
+            if (template < 0 || compounds.Any(HasCondition))
+            {
+                continue;
+            }
+
+            string written = alternative.Trim();
+            (string? part, bool partIsIs, string qualifiers) = Split(compounds[^1]);
+            if (template == 0 || template == compounds.Count - 1 || compounds.LastIndexOf(Template) != template
+                || (qualifiers.Length > 0 && !(qualifiers[0] == '#' && IsClassName(qualifiers[1..]))))
+            {
+                yield return (written, null);
+                continue;
+            }
+
+            string? name = qualifiers.Length > 0 ? qualifiers[1..] : null;
+            foreach ((string? Host, bool IsIs)? host in HostsOf(style, compounds[template - 1]))
+            {
+                yield return (written, host is var (type, isIs) ? new TemplateAim(type, isIs, part, partIsIs, name) : null);
+            }
+        }
+    }
+
+    /// <summary>The controls a compound before <c>/template/</c> picks, each <c>null</c> in its type for the one a <c>ControlTheme</c> targets, or <c>null</c> where it is not read.</summary>
+    private static IEnumerable<(string? Type, bool IsIs)?> HostsOf(XElement style, string compound)
+    {
+        if (!compound.StartsWith('^'))
+        {
+            (string? type, bool isIs, _) = Split(compound);
+            return [type is null ? null : (type, isIs)];
+        }
+
+        XElement? holder = style.Parent;
+        while (holder is { Name.LocalName: "Style" } && holder.Attribute("Selector")?.Value.Trim() == "^")
+        {
+            holder = holder.Parent;
+        }
+
+        return holder switch
+        {
+            { Name.LocalName: "ControlTheme" } => [(null, false)],
+            { Name.LocalName: "Style" } outer when outer.Ancestors().All(ancestor => ancestor.Name.LocalName != "ControlTheme")
+                                                   && SubjectsOf(outer) is { Count: > 0 } subjects =>
+                subjects.Select(subject => ((string? Type, bool IsIs)?)(subject.StartsWith(":is(", StringComparison.Ordinal) ? (subject[4..^1], true) : (subject, false))),
+            _ => [null],
+        };
     }
 
     /// <summary>Whether a style's selector, or one it is nested in, reaches into a control's template.</summary>

@@ -59,6 +59,11 @@ Avalonia either.
 | `BNXQ1014` | Every class markup sets is one a selector can name. |
 | `BNXQ1015` | No style changes a FocusAdorner by a state that can change while the control has focus. |
 | `BNXQ1016` | No adorner's root has a negative left or top margin, which cuts its right and bottom short. |
+| `BNXQ1017` | Every data type markup names reports its errors through INotifyDataErrorInfo, not through IDataErrorInfo alone. |
+| `BNXQ1018` | Every style aimed into a template, with no condition, sets what the template leaves unset. |
+| `BNXQ1019` | Every binding that writes back does so through a converter that can convert back. |
+| `BNXQ1020` | Every compiled path steps through a nullable property with ?., onto a target that can take the null. |
+| `BNXQ1021` | Every lookup by name of a resource that varies by theme passes the theme variant. |
 <!-- END GENERATED RULES -->
 
 The table above is rendered from the rule types — `Id` and `Summary` on each `IXamlRule` — and a
@@ -272,6 +277,36 @@ markup alone, and each claim about Avalonia was measured on 12.1.3, headless.
   near an ancestor that clips. Put the margin on a child of a `Panel` root. A margin that is a
   resource or a binding is named in `Skipped`.
 
+**`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
+than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles; the other four read
+compiled types, so pass the application's assembly to `WithAssemblies`. Each claim about Avalonia was
+measured on 12.1.3, headless. All but `BNXQ1021`, which reads code, leave WPF's and MAUI's markup out.
+
+- **`BNXQ1017`, a data type that reports its errors through `IDataErrorInfo` alone.** Avalonia asks only
+  `INotifyDataErrorInfo`, so a control bound to the type shows no error, and nothing says so. It reads the
+  types an `x:DataType` or a data template's `DataType` names, and reports each once. A model shared with
+  a WPF front end is reported too, since the Avalonia view still shows nothing.
+- **`BNXQ1018`, a style a template outranks.** A style that reaches a part through `/template/` with no
+  condition, and sets a property the template gives that part itself, changes nothing: a template's value
+  ranks above a plain style's and below a conditional one's. Nesting the style in the control's own theme
+  makes no difference. Set the property on the control, where the template takes it from there, or give the
+  selector a condition, such as a class or a pseudo-class. It reports only where every template the
+  scanned themes may give the control sets the property on every part the selector picks.
+- **`BNXQ1019`, a converter that cannot convert back on a binding that writes back.** Where the mode, or the
+  target property's own default, writes to the source and the converter's `ConvertBack` does nothing but
+  throw, every edit is lost with only a warning in Avalonia's log, and a reflection binding also writes
+  the source type's default over the value. Say `Mode=OneWay`. A `ConvertBack` that throws for some
+  values and returns for others is not reported.
+- **`BNXQ1020`, a path that steps through a null.** A compiled binding such as `{Binding Line.Name}`, where
+  `Line` is declared nullable, logs a warning each time it meets a null, whatever its `FallbackValue`.
+  Write `Line?.Name`. A path that does, onto a property that takes no null, such as a `bool`, with neither
+  a converter nor a `TargetNullValue`, is reported as well, since the warning only moves there. It reads
+  each step's nullable annotations, and decides nothing about code compiled without them.
+- **`BNXQ1021`, a resource looked up with no theme variant.** `FindResource(key)` and
+  `TryFindResource(key, out …)` pass no variant, whatever variant the control draws in, so a key the markup
+  defines only in a `Light` or `Dark` theme dictionary is never found. Pass `ActualThemeVariant`. It reads
+  the lookups from compiled code, where the key is a literal, and reports each at the key's definition.
+
 **`BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a property in every spelling the XAML compiler takes.**
 A setter names it alone, after an owner or in parentheses, in its `Property` attribute or a
 `Setter.Property` element, and an element sets its own as an attribute or a property element. An
@@ -347,7 +382,15 @@ state, or picks some of them by a class, a name, a place, a property, the absenc
 `:disabled` or `:selected` where markup may disable or select them; a style that paints,
 clears or binds a part of their template, and one in another view, where it could change the answer;
 and, when the scan was given no assemblies, every
-`ItemsSource`.
+`ItemsSource`. For `BNXQ1017` it is a data type that does not resolve to one scanned type. For `BNXQ1018`
+it is a style aimed into the template of a control whose theme the scan does not hold, as a framework
+control's usually is, one picked by a base type with `:is()`, one that markup gives another template, a part
+nowhere in the templates read, and a direct property. For `BNXQ1019` it is a converter whose type markup does
+not say, a `FuncValueConverter` among them, or a target whose own mode is not read, where the other half
+says the edit may be lost. For `BNXQ1020` it is a path with an indexer, an attached property or a start the
+rule cannot type, a step compiled without nullable annotations, and, with no assemblies, every path of two
+steps or more. For `BNXQ1021` it is a key defined both in a variant's theme dictionary and outside one, where
+the lookup finds only the second, and a type whose code could not be read.
 None is a violation, and some are correct; all are places where a clean result is not what it seems.
 
 ## The theme audit

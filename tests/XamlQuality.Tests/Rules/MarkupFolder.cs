@@ -1,8 +1,12 @@
+using System.Reflection;
 using Bennewitz.Ninja.XamlQuality;
 
 namespace XamlQuality.Tests.Rules;
 
-/// <summary>A fresh folder of markup for one test, scanned by one rule: what the rules that read markup alone are run over.</summary>
+/// <summary>
+/// A fresh folder of markup for one test, scanned by one rule: what <c>BNXQ1012</c> to <c>BNXQ1021</c> are run over, the last five
+/// with this assembly, whose fakes stand for a consumer's compiled code.
+/// </summary>
 internal sealed class MarkupFolder : IDisposable
 {
     /// <summary>Avalonia's namespaces, as a root element declares them.</summary>
@@ -28,9 +32,24 @@ internal sealed class MarkupFolder : IDisposable
         return folder.Run(rule);
     }
 
+    /// <summary>
+    /// The same, scanned with this assembly, whose <c>CompiledFakes</c> the view names by the prefix <c>m</c>.
+    /// </summary>
+    public static XamlRuleResult AnalyzeCompiled(IXamlRule rule, string content, params string[] others)
+    {
+        using MarkupFolder folder = new();
+        folder.Write("View.axaml", $"<UserControl {Avalonia} xmlns:m=\"using:XamlQuality.Tests.Rules.CompiledFakes\">\n{content}\n</UserControl>");
+        for (int index = 0; index < others.Length; index++)
+        {
+            folder.Write($"Other{index}.axaml", others[index]);
+        }
+
+        return folder.Run(rule, typeof(MarkupFolder).Assembly);
+    }
+
     public void Write(string name, string markup) => File.WriteAllText(Path.Combine(_root, name), markup);
 
-    public XamlRuleResult Run(IXamlRule rule) => rule.Analyze(XamlScanContext.Load(_root));
+    public XamlRuleResult Run(IXamlRule rule, params Assembly[] assemblies) => rule.Analyze(XamlScanContext.Load(_root).WithAssemblies(assemblies));
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

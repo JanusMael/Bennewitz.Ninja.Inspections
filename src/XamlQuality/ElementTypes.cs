@@ -467,6 +467,83 @@ internal sealed class ElementTypes
         DefaultOf(type, field) is (true, { } value) ? Safely(() => value.ToString(), (string?)null) : null;
 
     /// <summary>
+    /// How a binding that states no mode binds the property <paramref name="name"/> of <paramref name="holder"/> on an
+    /// element of <paramref name="target"/>, as its metadata there gives it, <c>TwoWay</c> for one; <c>null</c> when it
+    /// cannot be read.
+    /// </summary>
+    internal string? DefaultModeOf(Type holder, Type target, string name) =>
+        OwnerPropertyOn(holder, target, name).Property is not { } property
+            ? null
+            : Safely(() =>
+            {
+                object? metadata = property.GetType().GetMethod("GetMetadata", [typeof(Type)])?.Invoke(property, [target]);
+                return metadata?.GetType().GetProperty("DefaultBindingMode")?.GetValue(metadata)?.ToString();
+            }, (string?)null);
+
+    /// <summary>
+    /// The type of the value <paramref name="holder"/>'s property <paramref name="name"/> takes: its own CLR property's, or
+    /// what the static accessor of one it attaches returns; <c>null</c> when it has neither or that cannot be read.
+    /// </summary>
+    internal static Type? ValueTypeOf(Type holder, string name) =>
+        Safely(() => CompiledPaths.PropertyOf(holder, name)?.PropertyType
+                     ?? holder.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+                         .FirstOrDefault(method => method.Name == "Get" + name && method.GetParameters().Length == 1)?.ReturnType, (Type?)null);
+
+    /// <summary>The full name of the interface a binding converts through.</summary>
+    internal const string ValueConverter = "Avalonia.Data.Converters.IValueConverter";
+
+    /// <summary>Whether <paramref name="type"/> is, or implements, the interface of that full name; <c>null</c> when it cannot be read.</summary>
+    internal static bool? Implements(Type type, string fullName) =>
+        Safely<bool?>(() => type.FullName == fullName || type.GetInterfaces().Any(candidate => candidate.FullName == fullName), null);
+
+    /// <summary>The method that runs when <paramref name="method"/> of the interface of that full name is called on <paramref name="type"/>, or <c>null</c>.</summary>
+    internal static MethodInfo? ImplementationOf(Type type, string fullName, string method) =>
+        Safely(() =>
+        {
+            if (type.GetInterfaces().FirstOrDefault(candidate => candidate.FullName == fullName) is not { } contract)
+            {
+                return null;
+            }
+
+            InterfaceMapping map = type.GetInterfaceMap(contract);
+            int index = Array.FindIndex(map.InterfaceMethods, candidate => candidate.Name == method);
+            return index < 0 ? null : map.TargetMethods[index];
+        }, (MethodInfo?)null);
+
+    /// <summary>The type the public static field or property <paramref name="member"/> of <paramref name="holder"/> is declared as, or <c>null</c>.</summary>
+    internal static Type? StaticTypeOf(Type holder, string member)
+    {
+        const BindingFlags Statics = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        return Safely(() => holder.GetField(member, Statics)?.FieldType ?? holder.GetProperty(member, Statics)?.PropertyType, (Type?)null);
+    }
+
+    /// <summary>The property a path's step names on <paramref name="type"/>, as <see cref="CompiledPaths.PropertyOf"/> finds it; <c>null</c> when it cannot be read.</summary>
+    internal static PropertyInfo? PropertyOn(Type type, string name) => Safely(() => CompiledPaths.PropertyOf(type, name), (PropertyInfo?)null);
+
+    /// <summary>
+    /// Whether a property is declared nullable: a nullable value type, or a reference type annotated <c>?</c>; <c>null</c>
+    /// where it is declared without nullable annotations, or they cannot be read.
+    /// </summary>
+    internal static bool? IsNullable(PropertyInfo property) =>
+        Safely<bool?>(() =>
+        {
+            if (property.PropertyType.IsValueType)
+            {
+                return Nullable.GetUnderlyingType(property.PropertyType) is not null;
+            }
+
+            return new NullabilityInfoContext().Create(property).ReadState switch
+            {
+                NullabilityState.Nullable => true,
+                NullabilityState.NotNull => false,
+                _ => null,
+            };
+        }, null);
+
+    /// <summary>Whether <paramref name="type"/> is one an assembly the scan was given defines, rather than one it references.</summary>
+    internal bool IsSupplied(Type type) => _supplied.TryGetValue(type.Name, out List<Type>? types) && types.Contains(type);
+
+    /// <summary>
     /// The property an element of <paramref name="type"/> sets when it writes <paramref name="name"/> alone, as
     /// <see cref="OwnerPropertyOn"/> reads it with the type as its own owner: <c>(true, null)</c> where it sets none a
     /// field holds, and <c>(false, null)</c> where that cannot be read.

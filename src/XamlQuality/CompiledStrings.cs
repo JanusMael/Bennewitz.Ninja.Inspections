@@ -186,6 +186,65 @@ internal static class CompiledStrings
         return called;
     }
 
+    /// <summary>
+    /// Every call <paramref name="method"/> makes to one <paramref name="wanted"/> accepts, each with the string literals
+    /// loaded since the call before it and whether a <c>null</c> was. Empty when the method has no IL body.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>What was loaded since the call before is what this call is given, for a call whose arguments are literals, locals
+    /// and fields.</b> An argument that a call of its own works out, as a property is read, starts that afresh, so a literal
+    /// before it is not seen.
+    /// </remarks>
+    internal static IReadOnlyList<(MethodBase Called, IReadOnlyList<string> Literals, bool Null)> LookupsBy(MethodBase method, Func<string, bool> wanted)
+    {
+        if (BodyOf(method) is not { } il)
+        {
+            return [];
+        }
+
+        List<(MethodBase Called, IReadOnlyList<string> Literals, bool Null)> lookups = [];
+        List<string> literals = [];
+        bool withNull = false;
+        foreach ((OpCode code, int operand) in Instructions(il))
+        {
+            if (code.OperandType == OperandType.InlineString && operand + 4 <= il.Length)
+            {
+                if (Resolve(() => method.Module.ResolveString(BitConverter.ToInt32(il, operand))) is { } value)
+                {
+                    literals.Add(value);
+                }
+            }
+            else if (code == OpCodes.Ldnull)
+            {
+                withNull = true;
+            }
+            else if (code.FlowControl == FlowControl.Call && operand + 4 <= il.Length)
+            {
+                // Resolving is the costly half, so only a call a literal went to is.
+                if (literals.Count > 0
+                    && Resolve(() => method.Module.ResolveMethod(BitConverter.ToInt32(il, operand))) is { } called
+                    && wanted(called.Name))
+                {
+                    lookups.Add((called, [.. literals], withNull));
+                }
+
+                literals.Clear();
+                withNull = false;
+            }
+        }
+
+        return lookups;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="method"/> can do nothing but throw: its code throws and never returns. <c>null</c> when it has
+    /// no IL body or it cannot be read.
+    /// </summary>
+    internal static bool? OnlyThrows(MethodBase method) =>
+        BodyOf(method) is not { } il
+            ? null
+            : Instructions(il).Select(instruction => instruction.Code).ToList() is var codes && codes.Contains(OpCodes.Throw) && !codes.Contains(OpCodes.Ret);
+
     /// <summary>A method's IL, or <c>null</c> when it has none or it cannot be read.</summary>
     private static byte[]? BodyOf(MethodBase method)
     {

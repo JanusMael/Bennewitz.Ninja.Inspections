@@ -1,0 +1,306 @@
+{
+  // The set for the rules that read a consumer's compiled code or its themes, BNXQ1017 to BNXQ1021, and what they read through
+  // StyleSelectors, CompiledStrings and ElementTypes: each decision put wrong, killed by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/compiled-rules.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.*",
+  "mutations": [
+    {
+      "name": "the control: a comment in a rule changes nothing",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "    private static IEnumerable<(XElement Element, string Written)> Named(XElement element)",
+      "new": "    // The control.\n    private static IEnumerable<(XElement Element, string Written)> Named(XElement element)",
+      "expect": "green",
+      "because": "a comment changes no behaviour, so every test passes as it does on the clean tree"
+    },
+    {
+      "name": "a type that answers both ways is reported",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "INotifyDataErrorInfo\") is not false",
+      "new": "INotifyDataErrorInfo\") is null",
+      "killer": "ATypeThatAnswersWhatIsAsked_OrReportsNothing_IsClean"
+    },
+    {
+      "name": "a type named twice is reported twice",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "if (!read.Add(type) || ",
+      "new": "if ((read.Add(type) && type.IsArray) || ",
+      "killer": "ATypeNamedTwice_IsReportedOnce_WhereItIsFirstNamed"
+    },
+    {
+      "name": "a type named twice and not resolved is skipped twice",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "if (unread.Add((file.Path, written)))",
+      "new": "if (unread.Add((file.Path, written)) || written.Length > 0)",
+      "killer": "ATypeTheScanDoesNotResolve_IsNamedOnceInSkipped"
+    },
+    {
+      "name": "WPF's markup is read",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "context.ParsedFiles.Where(Owner.IsAvaloniaMarkup))",
+      "new": "context.ParsedFiles)",
+      "killer": "WpfMarkup_IsLeftOut_SinceWpfAsks"
+    },
+    {
+      "name": "a condition is passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "if (template < 0 || compounds.Any(HasCondition))",
+      "new": "if (template < 0)",
+      "killer": "AConditionOutranksTheTemplate_AndAStyleThatReachesNoTemplateIsNotAsked"
+    },
+    {
+      "name": "the conditions of the style around one are passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "outer && IsConditional(outer)))",
+      "new": "outer && outer.IsEmpty))",
+      "killer": "AStyleNestedInAnother_TakesItsConditions"
+    },
+    {
+      "name": "one of a control's themes speaks for all",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "ControlThemes.TargetTypeOf(theme.Element) == host)];",
+      "new": "ControlThemes.TargetTypeOf(theme.Element) == host).Take(1)];",
+      "killer": "AnotherThemeForTheControlThatLeavesItUnset_MakesTheStyleUseful"
+    },
+    {
+      "name": "a theme based on the style's is not asked",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "return ([new Definition(file, home), .. based], host, null);",
+      "new": "return ([new Definition(file, home), .. based.Take(0)], host, null);",
+      "killer": "AThemeBasedOnOneThatHoldsTheStyle_IsAskedToo"
+    },
+    {
+      "name": "a theme under a key of its own is taken for the default",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "return its && themes.Length > 0",
+      "new": "return (its || !isIs) && themes.Length > 0",
+      "killer": "AThemeUnderAKeyOfItsOwn_IsNotTheDefault"
+    },
+    {
+      "name": "a template an element is given of its own is passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "if (_templated.Contains(host) || ",
+      "new": "if (",
+      "killer": "AControlGivenATemplateOfItsOwn_IsNamedInSkipped"
+    },
+    {
+      "name": "what a nested template holds is taken for the template's own",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "name.EndsWith(\"Template\", StringComparison.Ordinal) ? [] : ElementsOf(child).Prepend(child)",
+      "new": "name.EndsWith(\"Never\", StringComparison.Ordinal) ? [] : ElementsOf(child).Prepend(child)",
+      "killer": "APartNowhereInTheTemplateItself_IsNamedInSkipped"
+    },
+    {
+      "name": "what an element's resources hold is taken for the template's own",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "name.EndsWith(\".Resources\", StringComparison.Ordinal) ||",
+      "new": "name.EndsWith(\".Never\", StringComparison.Ordinal) ||",
+      "killer": "APartNowhereInTheTemplateItself_IsNamedInSkipped"
+    },
+    {
+      "name": "another owner's property of the name is taken for the same",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "return !spellings.Any(spelling => Beyond(OwnerIn(spelling.Local)) == owner) || IsDirect()",
+      "new": "return spellings.All(spelling => Beyond(OwnerIn(spelling.Local)) == \"None\") || IsDirect()",
+      "killer": "APropertyOfThatNameAfterAnotherOwner_IsNamedInSkipped"
+    },
+    {
+      "name": "a direct property is ranked by priority",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "== owner) || IsDirect() ? null",
+      "new": "== owner) || (IsDirect() && part.IsEmpty && part.Parent is null) ? null",
+      "killer": "ADirectProperty_WhichHoldsWhateverIsSetLast_IsNamedInSkipped"
+    },
+    {
+      "name": "a nested style that gives another template is passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "ThemeReader.SetsProperty(element, \"Template\")) is { } other",
+      "new": "ThemeReader.SetsProperty(element, \"Never\")) is { } other",
+      "killer": "AThemeWhoseStyleGivesAnotherTemplate_IsNamedInSkipped"
+    },
+    {
+      "name": "OneWayToSource is not taken to write back",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "\"TwoWay\" or \"OneWayToSource\" => true",
+      "new": "\"TwoWay\" => true",
+      "killer": "AModeThatWritesBack_IsReportedHoweverItIsWritten"
+    },
+    {
+      "name": "the property's own default is not asked",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "mode == \"Default\")",
+      "new": "mode == \"Never\")",
+      "killer": "ATargetThatBindsTwoWayUnlessTold_IsReported"
+    },
+    {
+      "name": "a ConvertBack that returns for some values is taken to only throw",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "codes.Contains(OpCodes.Throw) && !codes.Contains(OpCodes.Ret)",
+      "new": "codes.Contains(OpCodes.Throw)",
+      "killer": "AConvertBackThatReturnsForSomeValues_IsInspectedAndClean"
+    },
+    {
+      "name": "a FuncValueConverter is read by its code",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "StartsWith(\"FuncValueConverter`\"",
+      "new": "StartsWith(\"Never`\"",
+      "killer": "AFuncValueConverter_WhoseTypeDoesNotSayWhetherItConvertsBack_IsNamedInSkipped"
+    },
+    {
+      "name": "a binding of which nothing is known is named in Skipped",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "throws is false || (throws is null && writes is null)",
+      "new": "throws is false",
+      "killer": "ABindingThatWritesNothingBackThroughAConverter_IsNotInspected"
+    },
+    {
+      "name": "a compiled binding is said to overwrite its source",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "+ (use.IsCompiled ? ",
+      "new": "+ (!use.IsCompiled ? ",
+      "killer": "ATargetThatBindsTwoWayUnlessTold_IsReported"
+    },
+    {
+      "name": "the converter's own ConvertBack is read, not the interface's",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "return index < 0 ? null : map.TargetMethods[index];",
+      "new": "return index < 0 ? null : type.GetMethod(method) ?? map.TargetMethods[index];",
+      "killer": "AConvertBackThatThrowsByInheritanceOrThroughTheInterface_IsReported"
+    },
+    {
+      "name": "a step written ?. is reported",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "if (nullable is true && !conditional[index])",
+      "new": "if (nullable is true)",
+      "killer": "APathThatMeetsNoNull_OrATargetThatTakesIt_IsClean"
+    },
+    {
+      "name": "a path's ! is read as its first step's",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "use.Path.TrimStart('!', ' ')",
+      "new": "use.Path.TrimStart(' ')",
+      "killer": "ANullableStep_IsReportedWhateverThePathIs_WithTheFix"
+    },
+    {
+      "name": "a TargetNullValue is taken for nothing",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": " || use.Argument(\"TargetNullValue\") is not null)",
+      "new": ")",
+      "killer": "APathThatMeetsNoNull_OrATargetThatTakesIt_IsClean"
+    },
+    {
+      "name": "a target that takes a null is taken for one that does not",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "!target.IsValueType || Nullable.GetUnderlyingType(target) is not null ?",
+      "new": "!target.IsValueType ?",
+      "killer": "APathThatMeetsNoNull_OrATargetThatTakesIt_IsClean"
+    },
+    {
+      "name": "a path's start counts as a step",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "int next = element is null ? 0 : 1;",
+      "new": "int next = 0;",
+      "killer": "APathWithNoStepToTake_OrThatIsNotCompiled_IsNotInspected"
+    },
+    {
+      "name": "a step with no annotations is taken to hold no null",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "if (unannotated is not null)",
+      "new": "if (unannotated is { Length: 0 })",
+      "killer": "APathTheRuleCannotRead_IsNamedInSkipped"
+    },
+    {
+      "name": "a setter's path is typed from the setter",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "use.InASetter || use.Property == \"DataContext\" ?",
+      "new": "use.Property == \"DataContext\" ?",
+      "killer": "ASettersBinding_IsReadAndItsTargetIsNot"
+    },
+    {
+      "name": "a DataContext's path is typed from its own element",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "use.InASetter || use.Property == \"DataContext\" ?",
+      "new": "use.InASetter ?",
+      "killer": "ADataContextsBinding_IsReadAgainstTheDataTypeAroundIt"
+    },
+    {
+      "name": "a null passed as the variant is taken for one",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "takesVariant && !withNull",
+      "new": "takesVariant",
+      "killer": "EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote"
+    },
+    {
+      "name": "any lookup of the name is taken for the framework's",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "home.StartsWith(\"Avalonia.\", StringComparison.Ordinal)",
+      "new": "home.Length > 0",
+      "killer": "AKeyNoLiteralLookupNames_IsNotInspected"
+    },
+    {
+      "name": "a literal before another call is taken for the key",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "                literals.Clear();\n                withNull = false;",
+      "new": "                withNull = false;",
+      "killer": "AKeyNoLiteralLookupNames_IsNotInspected"
+    },
+    {
+      "name": "Default's dictionary is taken for a variant's",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "is not (null or \"Default\")",
+      "new": "is not null",
+      "killer": "AKeyDefinedForNoVariant_IsClean"
+    },
+    {
+      "name": "a dictionary held by its class is not placed",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "classes.GetValueOrDefault(clr + \".\" + element.Name.LocalName)",
+      "new": "classes.GetValueOrDefault(clr + \"/\" + element.Name.LocalName)",
+      "killer": "AFileAThemeDictionaryHolds_IsThatVariants"
+    },
+    {
+      "name": "a lambda is named as the compiler names it",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "name = name[1..close];",
+      "new": "name = name[..close];",
+      "killer": "EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote"
+    }
+  ]
+}

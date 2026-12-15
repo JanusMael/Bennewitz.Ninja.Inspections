@@ -11,7 +11,8 @@ namespace XamlQuality.Tests.Rules;
 /// threw <c>FileNotFoundException</c> from the first method body that named a type it could not load,
 /// and <see cref="KeyBindingFocusRule"/> told the consumer to pass the assembly they had passed.
 /// <see cref="CustomControlPeerRule"/>, <see cref="ItemContainerNameRule"/> and
-/// <see cref="ItemContainerBackgroundRule"/> read compiled code too, and are held to the same. The fixture is <see cref="UnloadableAssembly"/>.
+/// <see cref="ItemContainerBackgroundRule"/> read compiled code too, and are held to the same, as are the five from
+/// <see cref="DataErrorInfoRule"/> to <see cref="VariantlessLookupRule"/>. The fixture is <see cref="UnloadableAssembly"/>.
 /// </remarks>
 public sealed class UnloadableBuildOutputTests : IDisposable
 {
@@ -183,5 +184,67 @@ public sealed class UnloadableBuildOutputTests : IDisposable
         Assert.Equal("Thing", skip.Subject);
         Assert.Contains("Thing, defined in Consumer, could not be loaded: Dep could not be found", skip.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("Pass the assembly that defines it", skip.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A view whose root declares what the five rules below read about the type that does not load.</summary>
+    private XamlScanContext ScanOf(string content) => Scan(
+        "<UserControl xmlns=\"https://github.com/avaloniaui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" "
+        + $"xmlns:f=\"using:Fixtures\">{content}</UserControl>");
+
+    /// <summary>⛔ BNXQ1017 names a data type that does not load, rather than throwing or calling it clean.</summary>
+    [Fact]
+    public void BNXQ1017_ADataTypeThatDoesNotLoad_IsNamed()
+    {
+        XamlRuleResult result = new DataErrorInfoRule().Analyze(ScanOf("<StackPanel x:DataType=\"f:Thing\" />"));
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Equal("f:Thing", Assert.Single(result.Skipped).Subject);
+    }
+
+    /// <summary>⛔ BNXQ1018 reads markup whose control and part do not load, by their names.</summary>
+    [Fact]
+    public void BNXQ1018_AControlThatDoesNotLoad_DoesNotThrow()
+    {
+        XamlRuleResult result = new OutrankedTemplateStyleRule().Analyze(ScanOf(
+            "<UserControl.Resources><ControlTheme x:Key=\"{x:Type f:Thing}\" TargetType=\"f:Thing\"><Setter Property=\"Template\"><ControlTemplate>"
+            + "<f:Thing Name=\"Part\" Tag=\"1\" /></ControlTemplate></Setter><Style Selector=\"^ /template/ f|Thing#Part\">"
+            + "<Setter Property=\"Tag\" Value=\"2\" /></Style></ControlTheme></UserControl.Resources>"));
+
+        Assert.Single(result.Findings);
+    }
+
+    /// <summary>⛔ BNXQ1019 names a converter that does not load.</summary>
+    [Fact]
+    public void BNXQ1019_AConverterThatDoesNotLoad_IsNamed()
+    {
+        XamlRuleResult result = new ThrowingConvertBackRule().Analyze(ScanOf(
+            "<UserControl.Resources><f:Thing x:Key=\"C\" /></UserControl.Resources><f:Plain Tag=\"{Binding A, Mode=TwoWay, Converter={StaticResource C}}\" />"));
+
+        Assert.Empty(result.Findings);
+        Assert.Contains("is of a type this rule does not read", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>⛔ BNXQ1020 names a path whose data type does not load.</summary>
+    [Fact]
+    public void BNXQ1020_ADataTypeThatDoesNotLoad_IsNamed()
+    {
+        XamlRuleResult result = new NullablePathStepRule().Analyze(ScanOf("<f:Plain x:DataType=\"f:Thing\" Tag=\"{Binding A.B}\" />"));
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Single(result.Skipped);
+    }
+
+    /// <summary>⛔ BNXQ1021 names each type whose code it could not read, with what stopped it.</summary>
+    [Fact]
+    public void BNXQ1021_ATypeThatDoesNotLoad_IsNamedWithWhatStoppedIt()
+    {
+        XamlRuleResult result = new VariantlessLookupRule().Analyze(ScanOf(""));
+
+        Assert.Empty(result.Findings);
+        XamlSkip skip = Assert.Single(result.Skipped, entry => entry.Subject == "Thing");
+        Assert.Contains("it could not be loaded: Dep could not be found", skip.Reason, StringComparison.Ordinal);
+        Assert.Contains("So the resources its code looks up are not read", skip.Reason, StringComparison.Ordinal);
     }
 }

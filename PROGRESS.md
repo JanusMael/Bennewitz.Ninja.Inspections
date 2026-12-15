@@ -437,6 +437,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #203 | `BNXQ1003` and `BNXQ1006` take a theme's target as the scanned type its namespace names, by a `using:` or `clr-namespace:` prefix or a mapped URI, where they read its name alone, kept for later by the developer on 2026-10-14. Two scanned types of one name are two controls, each by its full name in findings, skips and the parts reading, where neither was checked; a theme that does not say which is still named in `Skipped`; and a theme for another namespace's type is no longer checked against a scanned one of its name. Where a scanned type of that namespace did not load and one of its name in another did, in the same assembly, such a theme is passed over without a skip, since what did not load is known by name alone. `tests/XamlQuality.Tests/Mutations/theme-targets.json` is the set. | **Either way**: themes of a name two scanned types carry may be reported, where they were skipped; a finding for another namespace's type goes. A committed parts report gains an entry for each type of a shared name, by its full name, and loses the skip. No line moves on the pinned real code |
 | PR #203 | The theme audit puts what a `MergeResourceInclude`'s file holds where the XAML compiler puts it, in the including dictionary itself, where it searched the file as a merged dictionary. Of two theme dictionaries for one variant the first is kept: a later inline one's entries are added to it, and a later include is dropped with its keys. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, held to the pixels by three facts of `DrawnColourTests`, and compared with Avalonia's own answers over random dictionaries: of about 71,000 lookups one differed, an alias cycle, where `main`'s library answered 598 of 12,090 wrong. `tests/XamlQuality.Tests/Mutations/merged-includes.json` is the set. | **Either way**, only for a theme, a merged file or a tokens file that uses `MergeResourceInclude`: a key may take another colour, or be undefined where the compiler drops its dictionary, and a digest moves where the files are read in another order. DiffView's report, over Fluent, Simple and Semi, is the same byte for byte; the first two use it |
 | PR #204 | Five rules that read markup alone, each from the backlog: `BNXQ1012`, no binding the XAML compiler does not check; `BNXQ1013`, no `ToggleSwitch` with a `Command`, every one, by the developer's decision of 2026-12-15; `BNXQ1014`, no class a selector cannot name; `BNXQ1015`, no `FocusAdorner` varied by a state that can change under focus; and `BNXQ1016`, no adorner whose root has a negative left or top margin. `MarkupRuleFactsTests` measures what each says Avalonia 12.1.3 does, 31 of 31, and `Mutations/markup-rules.json` holds them, 20 of 20 as declared. Over ClaudeForge, DiffView and ScopedEditors they report nothing, having inspected 1,219 bindings and 19 classes and no switch, ring or adorner; over the pinned sources of Fluent, Simple and Semi, `BNXQ1015` reports Semi's `ToggleButton`, whose stale ring the gotchas measured, and its `SplitButton`, of the same shape, and nothing else is reported | A rule is opt-in: none changes a consumer's result until it constructs the rule |
+| PR #204 | Five more rules from the backlog, which read compiled code or a control's themes: `BNXQ1017`, no data type that reports its errors through `IDataErrorInfo` alone; `BNXQ1018`, no unconditional style that a template's own value outranks; `BNXQ1019`, no binding that writes back through a converter whose `ConvertBack` only throws; `BNXQ1020`, no compiled path that steps through a null without `?.`, or yields one onto a property that takes none; and `BNXQ1021`, no resource looked up with no theme variant where only a variant defines it. `CompiledRuleFactsTests` measures what each says Avalonia 12.1.3 does, and corrects the gotchas' entry on such a converter: only a reflection binding writes the type's default over the source. `Mutations/compiled-rules.json` holds them, 37 of 37 as declared. Over the pinned real code `BNXQ1020` reports two paths of ClaudeForge's `BackupRestoreView`, through `MsixStatus`, which its view model declares nullable, and nothing else is reported; over the pinned sources of Fluent, Simple and Semi, `BNXQ1018` reports 2, 3 and 6 setters, each read and true, most giving the value the template gives and Semi's `NavigationPage` another brush that never shows | A rule is opt-in: none changes a consumer's result until it constructs the rule. Four of the five need `WithAssemblies` |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -581,50 +582,8 @@ The rules were written in the order decided on 2026-09-23, and all of them are n
 and `BNXQ1009`, the `ToString()` containers. One candidate came in since, the row that takes no
 click where it draws nothing, from the gotchas entry on a row whose `Background` is null, and it is
 written as `BNXQ1010`, by the developer's decision of 2026-09-28. The five that read markup alone are `BNXQ1012` to `BNXQ1016`,
-written on 2026-12-15. Six candidates are open:
+and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all written on 2026-12-15. One candidate is open:
 
-- **A compiled binding through a nullable step, written without `?.`:** a path that steps through a
-  property its type declares nullable, and a value-type target that takes no null, with no converter
-  and no `TargetNullValue`, after such a step. Put on the backlog by the developer on 2026-10-14, from
-  the last logging entry of `docs/avalonia-gotchas.md`: each logs a warning on every container where
-  the step is null, 351 in one run of the port's application. A rule would read the path against the
-  template's `x:DataType`, as `BNXQ1009` reads an item type, and each property's nullability from the
-  scanned assemblies; where a project has no nullable annotations it can decide nothing. Not yet
-  measured on real code. No id until it is written.
-- **A style aimed into a template that a `TemplateBinding` outranks:** a style whose selector reaches a
-  template part through `/template/` with no activator, in it or in a style it is nested in, as
-  `StyleSelectors.IsConditional` reads one, setting a property the template gives that part by
-  `TemplateBinding`. Put on the backlog by the developer on 2026-10-19, from the `TemplateBinding` entry
-  of `docs/avalonia-gotchas.md`: such a style sets at `Style` priority, below the binding's `Template`,
-  so its value never shows while the binding holds the part's. A rule would read the selector through
-  `StyleSelectors` and the part in the control's theme through `ThemeReader`; where the template is not
-  in the scan, as the framework's are not, it can decide nothing. On the real code the comparison pins,
-  every style aimed into a template has a class or a pseudo-class but six of ScopedEditors', which set
-  only `AutomationProperties.Name` on parts of the framework's templates, so the rule would report
-  nothing there today. No id until it is written.
-- **A view model that implements `IDataErrorInfo`:** a type the scanned assemblies define that
-  implements `IDataErrorInfo`, which Avalonia never asks, where markup names it as an `x:DataType`. Put
-  on the backlog by the developer on 2026-10-19, from the entry on `IDataErrorInfo` in
-  `docs/avalonia-gotchas.md`. A model shared with a front end that does ask, as WPF does, would be
-  reported too. On the real code the comparison pins, no type implements `IDataErrorInfo` or
-  `INotifyDataErrorInfo`, so the rule would report nothing there today. No id until it is written.
-- **A resource looked up by name with no variant:** a call in a consumer's compiled code to
-  `FindResource(IResourceHost, object)` or `TryFindResource(IResourceHost, object, out object)`, the
-  overloads that pass a null variant, with a literal key, read from IL as `CompiledStrings` reads a
-  lookup's, whose key the scanned markup defines only inside a theme dictionary. Put on the backlog by
-  the developer on 2026-10-26, from issue #93 and the entry on a themed resource looked up with a null
-  variant in `docs/avalonia-gotchas.md`: such a call finds nothing, or another variant's value, where
-  the control draws its own. A key a theme outside the scan defines, as Semi's `FlyoutBackground`, it
-  cannot see. On the real code the comparison pins, DiffView's source makes one such call, for a control
-  theme defined outside any theme dictionary, so the rule would report nothing there today. No id until
-  it is written.
-- **A converter whose `ConvertBack` only throws, on a target two-way by default:** a binding that names
-  a converter on a target property registered two-way by default, `TextBox.Text` among them, with no
-  `Mode`, where the converter's `ConvertBack` does nothing but throw, read from its IL. Put on the
-  backlog by the developer on 2026-10-31, from the entry on such a binding in
-  `docs/avalonia-gotchas.md`: it writes the source type's default over the source at binding time and
-  after every change, with only a Warning in Avalonia's log. A converter that converts some values back
-  and throws on others it cannot see. Not yet measured on real code. No id until it is written.
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
   `RoutingStrategies.Tunnel` on its `ScrollViewer`. Agreed with one of our WPF-to-Avalonia ports on 2026-12-11, by the
