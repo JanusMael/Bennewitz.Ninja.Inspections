@@ -200,8 +200,8 @@ Pull request and issue numbers in this section are this repository's own, from b
 | | |
 |---|---|
 | Published | `2026.4.1204`, released 2026-12-04 on the maintainer's word: tag `xamlquality/v2026.4.1204` on `0e91486`, release run `47449159954`, which pushed `Bennewitz.Ninja.XamlQuality`, `.ThemeAudit` and `.ThemeRuntime` alone. It carries PR #178, `BNXQ1009` and `BNXQ1010` reading `:is()` against the style key's chain, stricter, as the note under *On `main`, not yet released* says. Verified from the feed: the flat container lists all three, each served nuspec names Inspections at `0e91486`, the GitHub release's assets are the three packages, and a project restoring from nuget.org alone loads the library at `2026.4.1204` and runs `InputTooltipRule`, which reports a button with no tooltip and not one with a tooltip. Before it, `2026.4.1111`, released 2026-11-11: tag `xamlquality/v2026.4.1111` on `03d4767`, carrying PR #130, PR #131 and PR #134 |
-| `main` | Nothing a consumer can see since `2026.4.1204` |
-| Next release | On the developer's word, from an `xamlquality/vYYYY.Q.MMDD` tag; its notes start at the family's previous tag. One release per calendar day |
+| `main` | What *On `main`, not yet released* lists below |
+| Next release | On the developer's word, each release taking as much of the backlog as it can, by the developer's decision of 2026-12-15, from an `xamlquality/vYYYY.Q.MMDD` tag; its notes start at the family's previous tag. One release per calendar day |
 | Order of work | The developer's order of 2026-10-15 is done: the brand catalogue's generator, as a `theme-audit` output, by [plan 00004](plans/00004-brand-catalogue.md), in PR #84 and PR #85, released in `2026.4.1026`. Replies and entries for other repositories go out as small pull requests from `main`. The shared mutation runner is taken on by the developer's decision of 2026-11-06, as a plan of its own, after plans 00006 and 00007: plan 00006, the audit's aliases resolved where Avalonia resolves them, is PR #130, and plan 00007, the redefinitions a theme's own reads never see reported, is PR #131, both released in `2026.4.1111`; its request is below, and it is plan 00008, under *Testing* at the end |
 | What a release publishes | The family's ids, the three packages above, as `families` in `.github/repository.json` names them: `scripts/release-target.cs` resolves them from the tag, and `scripts/assert-packages.cs --family xamlquality` checks the pack against them. `packages.push` lists every family's ids, and `packages.local` is empty. XamlQuality gained `packages.push` in PR #94, step 2 of Templates' `plans/00009`; step 5 brought AssemblyQuality and CodeQuality here, under *Merged into Inspections* above |
 | Agent skill | `drivable-ui`, served from `main` as a Claude Code plugin since PR #47, by the developer's decision of 2026-09-29: `claude plugin marketplace add JanusMael/Bennewitz.Ninja.Inspections`, then `claude plugin install drivable-ui@xamlquality`. It is in neither package, so it ships on merge, not on a tag |
@@ -344,6 +344,26 @@ Pull request and issue numbers in this section are this repository's own, from b
   it a finding, since nothing sees the redefinition. Semi's `SolidButton` drew `#54A9FF` under the palette key's
   redefinition and the consumer's colour under the token's.
 
+#### The grid reading, measured (PR #201)
+
+Headless on Avalonia 12.1.3 under Fluent, 2026-12-15, each grid once in a 300 by 200 window and once in a `StackPanel`,
+which limits no height. The sizes are the `StackPanel`'s but where the table says otherwise: in the window, layout
+rounding gave a row up to a pixel more where the rows did not fill it.
+
+| Markup | Arranged |
+|---|---|
+| `ColumnDefinitions="Auto 16 *"`, `"2 *"`, `"10px"` | Three columns; two; does not load |
+| `<Grid.Row>1</Grid.Row>`, `<Grid.RowSpan>2</Grid.RowSpan>`, `<Grid.Row></Grid.Row>` | Row 1; both rows; row 0 |
+| In a row of 20: `MinHeight="10" Height="100"`, `Height="100" MaxHeight="15"`, `MinHeight="50" MaxHeight="15"` | 100, 15 and 50 tall |
+| A row of 40 with `MinHeight="60"`, with `MaxHeight="20"`, and with that and `MinHeight="35"` | 60, 20 and 35 tall |
+| An `Auto` or `*` row with `MaxHeight="20"`, its control asking for 50 | The row 20, the control 50 |
+| A control of 50 spanning such an `Auto` row and one of 10 | The second row grew to 50, so a cap says nothing of a span |
+| A control of 50 spanning two rows of 10 | The rows stay 10, so a span of fixed rows alone is measured as before |
+| A `0*` row, its control asking for 50 | **0 tall in the window, 50 in the `StackPanel`** |
+
+The last refutes what PR #35 recorded, measured in a window alone: a star of weight 0 is empty only where the grid's
+own height is limited. So both rules name a control in one in `Skipped`.
+
 #### On `main`, not yet released
 
 Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
@@ -354,6 +374,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | Commit or PR | Change | Effect on a consumer |
 |---|---|---|
 | PR #200 | The theme audit's digest roots each file at its own source, a theme's own files, each link, each merged file and each of a consumer's directories, where it rooted every file at the one directory the whole row shares, so a row of two sources no longer moves with where one of them is checked out. Asked for by DiffView (the requests row of 2026-12-15). Measured 2026-12-15 over the files DiffView's audit reads, laid out with its checkouts under `reference/src/` and under `reference/`: every row has one digest in both layouts, and the rest of the report is unchanged. `tests/XamlQuality.Tests/Mutations/digest-sources.json`, 8 mutations, all as declared | The digest of a theme with `links` or `merge`, and of a consumer with more than one entry in `paths`, moves once, so a committed report with such a row is regenerated on the upgrade. A row with one source keeps its digest. In DiffView's report, `Simple`, `Semi + compat` and `ClaudeForge` move and the other seven rows do not |
+| PR #201 | `BNXQ1004` and `BNXQ1008` read a grid as the framework does, the five readings the follow-ups listed: a shorthand split at whitespace as well as at commas; `Grid.Row`, `Grid.Column`, the spans and every size written as a property element; a control's `Width` within its `MinWidth` and `MaxWidth`; WPF's units, in WPF's markup; and, in `BNXQ1004`, a definition's own bounds. Measured headless on Avalonia 12.1.3 in a window and in a `StackPanel`, below | **Stricter** in `BNXQ1004`: a control that overflows a slot of `"Auto 16 *"`, one placed or sized by a property element, one whose larger `Width` its smaller `MinWidth` hid, one in a slot its own `MaxHeight` or `MaxWidth` cuts, an `Auto` or `*` slot included, and one in a slot or of a size in WPF's units are now reported. In `BNXQ1008`, one in an empty slot of such a shorthand, or placed there by a property element. **Laxer**: a control whose `MaxWidth` cuts it to fit, or in a slot its own `MinHeight` gives room, is no longer reported. **Moved to `Skipped`**: one in a slot of `0*`, which `BNXQ1008` reported, and one whose bound `MinWidth` or `MaxWidth` could change the answer. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -571,9 +592,10 @@ written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candida
   scan gives one, that sets `Command`. Put on the backlog by the developer on 2026-12-04, from the entry on
   dragging a `ToggleSwitch`'s knob in `docs/avalonia-gotchas.md`: a drag sets `IsChecked` through
   `SetCurrentValue`, with no click, so the `Command` never runs and the switch can show a state its
-  command never applied, and a UI Automation `Toggle`, which clicks, cannot show it. Open: whether a
-  switch whose `IsChecked` is bound two-way to what the command sets should pass. Not yet measured on
-  real code. No id until it is written.
+  command never applied, and a UI Automation `Toggle`, which clicks, cannot show it. Every one is reported,
+  by the developer's decision of 2026-12-15, one whose `IsChecked` is bound two-way included: either its
+  command does what a drag skips, or it does nothing the bound setter doesn't and can go. ClaudeForge's,
+  DiffView's and ScopedEditors' markup holds no `ToggleSwitch` with a `Command`. No id until it is written.
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
   `RoutingStrategies.Tunnel` on its `ScrollViewer`. Agreed with one of our WPF-to-Avalonia ports on 2026-12-11, by the
@@ -581,7 +603,9 @@ written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candida
   such a panel: bubbling, the turn never reaches the panel over the scroll bars, so it takes a notch there for a drag.
   The port's own panel had exactly that shape, which headless probes found weeks after the override was written, so the
   rule would have come first. Flagging the override is right even where it marks the turn handled, since it still
-  misses the bars. Exempt: a scrollable not inside a `ScrollViewer`; open, how a source rule tells the two apart. A
+  misses the bars. No exemption is needed for one outside a `ScrollViewer`, read in the source at 12.1.3 on 2026-12-15:
+  only `ScrollContentPresenter`, `ScrollViewer` and `ItemsPresenter`, which forwards to its panel, read the interface, so
+  a type has no other reason to implement it. A
   CodeQuality rule, reading source. ClaudeForge, DiffView and ScopedEditors implement no `ILogicalScrollable`, so it
   would report nothing on them today. No id until it is written.
 - **A class set in markup that no selector can name:** a class in a `Classes` attribute, or a `Classes.Name`
@@ -710,23 +734,6 @@ None open.
   reaches the row. Elements are matched by local name by design, so wherever the scan is given an
   input element named after a framework one, every element markup writes by that name is read as the
   consumer's type; here it costs a skip.
-- **BNXQ1004 reads five things more narrowly than the framework, and `BNXQ1008` shares three of
-  them through `GridLayout`.** The first four were found while building PR #20, and each is left
-  for a change of its own, because each can add findings or skips on a consumer's markup:
-  - The shorthand is split at commas only, in both rules. Avalonia's parser also splits at
-    whitespace (`GridLength.ParseLengths`, read from source), so `ColumnDefinitions="Auto 16 *"`
-    reads as one star column.
-  - `Grid.Row`, `Grid.Column` and the spans are read only as attributes, in both rules, so one
-    written as a property element is placed in row or column 0.
-  - A control that sets a literal `MinWidth` and a larger literal `Width` is measured by its
-    `MinWidth`. The framework arranges it at the larger, unless a `MaxWidth` caps it.
-  - WPF's unit suffixes (`px`, `in`, `cm`, `pt`) are not read, in both rules, so a size written with
-    one is named in `Skipped`.
-  - A definition's own `MinHeight` and `MaxHeight`, and a star of weight 0, are read by `BNXQ1008`
-    and not by `BNXQ1004`. Measured on Avalonia 12.1.3 in PR #35, a row of `Height="0"
-    MinHeight="20"` is arranged 20 tall, a `MaxHeight` of 0 empties any row, and `0*` gets nothing.
-    `GridLayout.SlotBounds` already carries them, so the change is `BNXQ1004` measuring against
-    them too.
 - **Trimming is being made a family policy, with Templates.** The developer's model, 2026-09-28: a
   repository that trims sets `IsTrimmable` and `EnableTrimAnalyzer`; a family library it depends on
   must then be trimmable too; with neither property set, nothing is enforced. Today the shared
@@ -748,8 +755,16 @@ None open.
   three. `BNXQ1009` takes such tabs as named, so it misses them under Semi, and the probe flags
   nothing, since it judges a clean verdict missed only where every theme shows the defect. Since PR
   #81 the same holds of a tab with no item template that a data template chosen by type presents:
-  `ZJ04`, measured alike. Deciding it means reading which theme the application loads; a change of
-  its own.
+  `ZJ04`, measured alike. The developer decided on 2026-12-15 how the rule reads it: such a tab is
+  reported where the scan sees the application load Semi, passes where it sees Fluent or Simple, and is
+  named in `Skipped` where it cannot tell, and a consumer's test can say which theme it runs under. That
+  setting is there because ClaudeForge, whose two generated tab strips both had the defect until their
+  items wrote `ToString()`, loads Semi through a bundle in another assembly, which a scan of its markup
+  does not see.
+- **Avalonia 12.1.6 names a row or a tab whose content is a control by the first text it shows**, where
+  12.1.3 falls to `ToString()`, the control's type name (`ContentControlAutomationPeer`, read in the
+  source on 2026-12-15). A row whose content is data is named as before. The rules' claims, and the pins,
+  are 12.1.3's; a move to it re-measures `BNXQ1009`'s.
 - **A row's own template whose presenter is not `PART_ContentPresenter` names the rows by
   `Content.ToString()`, which `BNXQ1009` does not read.** A style or a row theme that gives the rows
   such a template leaves their peer no presenter to read: `ZJ05`, a list whose rows a style gives a

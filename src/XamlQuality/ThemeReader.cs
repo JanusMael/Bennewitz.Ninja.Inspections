@@ -77,12 +77,14 @@ internal sealed record Owner(string Local, XNamespace? Namespace, XNamespace? Ma
     /// <summary>Avalonia's URI, whose types are found by name in any markup.</summary>
     private const string AvaloniaUri = "https://github.com/avaloniaui";
 
+    /// <summary>WPF's URI.</summary>
+    internal const string WpfUri = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+    /// <summary>MAUI's URI.</summary>
+    internal const string MauiUri = "http://schemas.microsoft.com/dotnet/2021/maui";
+
     /// <summary>WPF's and MAUI's URIs, whose types are found by name only in their own frameworks' markup.</summary>
-    private static readonly string[] OtherFrameworkUris =
-    [
-        "http://schemas.microsoft.com/winfx/2006/xaml/presentation",
-        "http://schemas.microsoft.com/dotnet/2021/maui",
-    ];
+    private static readonly string[] OtherFrameworkUris = [WpfUri, MauiUri];
 
     /// <summary>
     /// The CLR namespace a <c>using:</c> or <c>clr-namespace:</c> XML namespace names, where the owner's is one, which
