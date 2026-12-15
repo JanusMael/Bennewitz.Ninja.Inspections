@@ -1853,6 +1853,28 @@ Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not repro
 
 **Fix:** Set the size, call `UpdateLayout()`, then set the `Position`; or set the `Position` again in `Resized`. Measured: either way, the same window landed at y 544.
 
+### `WindowState` changes after a window's bounds on Win32 and can change before them on X11, so "the last bounds seen while `Normal`" saves the maximised ones
+
+**Symptom:** An application that remembers where its window was, by recording its position and size whenever `WindowState` is `Normal`, reopens at the size of the screen after it was closed maximised. Or it was corrected for that on one platform, by going back to the bounds before the last ones, and then reopens somewhere the window never was on the other.
+
+**Cause:** Avalonia keeps no bounds to restore to, and the two platforms report in opposite orders. On Win32 the bounds come first: `WM_MOVE` raises `PositionChanged`, then `WM_SIZE` gives the new client size, which lays the window out, and only then changes the state, so the maximised bounds are seen while `WindowState` still reads `Normal`. Read in the source at 12.1.3, `src/Windows/Avalonia.Win32/WindowImpl.AppWndProc.cs`, where `WM_SIZE` calls `Resized` before `WindowStateChanged`, and `Position` is whatever `GetWindowRect` answers; so a window being minimised raises `PositionChanged` at -32000,-32000 while it still reads `Normal`. On X11 the state is a window property of its own, and it can change before the position and the size do. Measured under openbox on Avalonia 12.1.3, not reproduced here; mutter was not measured.
+
+⚠ **A time limit alone does not mend it.** On X11, a window restored maximised opens `Normal` and is maximised later: 80 ms later on an idle machine, nearly a second on a busy one. Measured in the same environment.
+
+**Fix:** Judge the bounds themselves, whatever `WindowState` says: bounds that fill the working area are never the normal ones, and neither is a position of -32000. Record nothing between asking for `Maximized` at a restore and the window getting there. When a maximise arrives, also drop the records made a moment before it that share its place or its size, because the two can arrive as separate events, and the record between them holds the one at the other's old value and fills nothing. A limit on how old those records may be, 500 ms in the application measured, keeps the size of a window that had been standing in the working area's corner. A window its user sized by hand to fill the working area is not recorded either, so it goes back to the size before that.
+
+Measured on Avalonia 12.1.3, not reproduced here: the fix on X11, under openbox. On Win32 the wrong save was measured, 5136 × 1408 kept for a window of 820 × 560 after a maximise through UI Automation, and the fix was only tested against events fed in Win32's order; no minimise was tried there.
+
+### Avalonia on X11 logs a warning at every start where no session manager runs, and the setting for it does not stop that
+
+**Symptom:** With `SESSION_MANAGER` unset, as on a display of its own with a bare window manager, the log gains a Warning at every start, `SMLib/ICELib reported a new error: …`. A harness that fails a run on any warning fails there. `AVALONIA_X11_USE_SESSION_MANAGEMENT=0` changes nothing.
+
+**Cause:** The connection is opened before the setting is looked at. Read in the source at 12.1.3: `X11PlatformLifetimeEvents`' constructor calls `SmcOpenConnection` and logs its failure, and `EnableSessionManagement`, which that variable sets, is read only when the session manager asks the application to save itself.
+
+**Fix:** Where the launcher builds a clean environment, pass `SESSION_MANAGER` through from the desktop's session: the connection then succeeds, and nothing is logged. The application then registers with the desktop's own session manager, so a logout would ask it too; that is inferred, not measured. On a machine with no session manager, such as a CI runner, expect that one warning by its text; that has not been tried. It is harmless there, with no logout to hear of.
+
+The warning, that the variable does not stop it, and that passing `SESSION_MANAGER` does, were measured on Avalonia 12.1.3 on X11, not reproduced here.
+
 ### Under X11, a window's `FrameSize` can be null at `Opened`
 
 **Symptom:** Code that subtracts the frame at `Opened`, to restore a window's outer size, sometimes finds no frame to subtract, and restores the window one title bar taller than it was.

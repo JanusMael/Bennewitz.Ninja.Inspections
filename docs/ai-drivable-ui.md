@@ -393,9 +393,38 @@ Measured with an Avalonia application on Windows 11, driven from pwsh 7.7.0 on .
 - **Over a single-screen RDP session the person's screen is the only screen**, so a harness window launched
   the ordinary way appears on it and takes focus. A desktop of its own keeps it off that screen.
 
+**On Linux, give each harness an X display of its own.** Start an X server that shows on no screen, TigerVNC's `Xvnc`
+among them, then a small window manager on it, then the application with `DISPLAY` set to it. The window under test then
+holds the foreground of its own display, so a light-dismiss menu, a drop-down and an activation test work with nobody at
+the machine, and nothing appears on the person's screen. Measured with an Avalonia 12.1.3 application and a driver that
+finds controls over AT-SPI, on a Debian 13 derivative under GNOME on Wayland, with TigerVNC 1.15.0 and openbox 3.6.1, not
+reproduced here: all 31 harnesses passed unchanged, where 28 could run beside somebody working. One after another they
+took 15.9 minutes, against 15.6 on the desktop; three at a time, 5.6 minutes with no harness slower. Three at a time on
+the desktop itself took the person's focus and gave one false failure.
+
+- **Start a window manager too.** With none, a harness that looks for a window finds none at all. openbox was ready in
+  0.1 s.
+- ⚠ **Give `Xvnc` a socket if you take its port away.** With `-rfbport -1` alone it refuses to start, "No path or port
+  configured for incoming connections"; `-rfbunixpath` gives it one.
+- ⚠ **Set `WAYLAND_DISPLAY` to nothing; leaving it out is not enough.** With the variable absent, libwayland looks for
+  `wayland-0` in `XDG_RUNTIME_DIR` and finds the person's desktop. GTK 3 and GTK 4 programs both did.
+- ⚠ **Keep the display's cookie off the command line.** `xauth add :N . <cookie>` shows it to every user in the process
+  list, 20 times of 20. Give it on standard input, `xauth -f <file> source -`, and none saw it.
+- **Let the kernel clean up.** `setpriv --pdeathsig TERM` ends the server when its launcher is killed outright, and an
+  Avalonia application ends with its display, so nothing needs a record of what to stop. `setpriv` does not notice a parent
+  that is already gone, about 1 start in 80 when killed at random moments of the start, so have the shell compare its
+  parent's process id first.
+- ⛔ **Give each run an id that the application inherits, and end only what holds it.** Two sweeps at once ended each
+  other's applications, because the whole test was "a harness started it". A name or a path does not tell them apart
+  either: the person's own copy may be the same file.
+- **It is a second window manager as well as a second display.** The first maximise there found a defect no run on the
+  desktop had shown, the one the [gotchas](avalonia-gotchas.md) list under `WindowState`.
+- **What it leaves out is the GPU and the desktop's own window manager.** Run the set on the real desktop once in each
+  plan, with somebody's leave.
+
 Reach for it only where the application cannot run headless. The toolkit's own offscreen platform comes
-first, Avalonia.Headless or Qt's `QT_QPA_PLATFORM=offscreen`, and on Linux Xvfb or the offscreen platform does
-this job.
+first, Avalonia.Headless or Qt's `QT_QPA_PLATFORM=offscreen`, and on Linux a display of its own, as above, or the
+offscreen platform does this job.
 The port's helper, [`HarnessWindowPlacement.cs`](ai-drivable-ui/HarnessWindowPlacement.cs), does all
 of this and the paragraph below.
 
@@ -515,6 +544,8 @@ can be collected first).
 | `ClientSettings.RegisterClientSideProviderAssembly` throws "Cannot find type 'UIAutomationClientSideProviders.UIAutomationClientSideProviders'": the assembly spells its namespace `UIAutomationClientsideProviders` | Pass its `ClientSideProviderDescriptionTable` to `RegisterClientSideProviders` instead, from C#: measured on .NET 10.0.15 and 11.0.0, the call succeeds from C# and throws `NullReferenceException` in `ProxyManager.LoadDefaultProxies` from pwsh 7.7.0. Whether the dialog's parts then offer their patterns is not measured |
 | A cached pattern property of an element without that pattern reads as an empty string | Read it only where `Is…PatternAvailable` is true (rule 13) |
 | A launcher exited right after starting the application on a desktop of its own, and the application died with no log | Hold the desktop until the application's first log line (section 5) |
+| A program started on a display of its own opened on the person's desktop, `WAYLAND_DISPLAY` having been left out of its environment | Set `WAYLAND_DISPLAY` empty (section 5) |
+| Two sweeps at once ended each other's applications | End only what carries the run's own id (section 5) |
 
 ---
 
