@@ -153,7 +153,7 @@ public static class AuditRunner
                 kv => (IReadOnlyDictionary<string, string>)kv.Value,
                 StringComparer.Ordinal));
 
-        return new ThemeTarget(theme, inventory, variants, surfaces, Digest(CommonRoot(inventory.Files, config.ConfigDirectory), inventory.Files));
+        return new ThemeTarget(theme, inventory, variants, surfaces, Digest(inventory.SourcedFiles, config.ConfigDirectory));
     }
 
     private static ThemeSource TokensSource(AuditConfig config, TokensConfig tokens, ThemeConfig theme)
@@ -171,17 +171,17 @@ public static class AuditRunner
 
     private static ConsumerScan ScanConsumer(AuditConfig config, ConsumerConfig consumer)
     {
-        List<string> files = [];
+        List<SourcedFile> files = [];
         List<ResourceReference> references = [];
         HashSet<string> own = new(StringComparer.Ordinal);
         List<string> excluded = consumer.Exclude?.Select(config.Resolve).ToList() ?? [];
         List<(string File, string Directory, string Named)> read = [];
 
-        foreach (PathCandidates candidates in consumer.Paths)
+        foreach ((int index, PathCandidates candidates) in consumer.Paths.Index())
         {
             string directory = candidates.ResolveDirectory(config);
             IReadOnlyList<string> found = XamlFiles.Enumerate(directory, excluded);
-            files.AddRange(found);
+            files.AddRange(found.Select(file => new SourcedFile(file, $"path {index}")));
             read.AddRange(found.Select(file => (file, directory, candidates.Display)));
             references.AddRange(ResourceReferenceScanner.Scan(directory, excluded));
             own.UnionWith(ThemeDefinitionScanner.Scan(directory, excluded).Select(d => d.Key));
@@ -209,16 +209,35 @@ public static class AuditRunner
             ? ContrastPairsFile.Load(config.Resolve(pairsPath))
             : [];
 
-        return new ConsumerScan(consumer, files, references, own, pairs, Digest(CommonRoot(files, config.ConfigDirectory), files))
+        return new ConsumerScan(consumer, [.. files.Select(file => file.File)], references, own, pairs, Digest(files, config.ConfigDirectory))
         {
             Reading = ConsumerReading.Read(read),
             NamesDirectories = read.Select(file => file.Named).Distinct(StringComparer.Ordinal).Count() > 1,
         };
     }
 
+    /// <summary>The digest of a row's files in order, each written with its path from the root of its own source.</summary>
+    /// <remarks>
+    /// <para>
+    /// ⛔ <b>Each source has a root of its own, since each may be checked out apart from the others.</b> One root for the
+    /// whole row is the directory holding every source, so a path from it says where a checkout sits. Measured: a
+    /// theme's 285 files moved from <c>reference/</c> to <c>reference/src/</c>, byte for byte the same, and the row
+    /// that merges two files of another tree with them went from <c>d2eff5d2b9b0</c> to <c>61141963aac9</c>.
+    /// </para>
+    /// <para>
+    /// A source's root is <see cref="CommonRoot"/> of its files, so a row with one source hashes as it always has.
+    /// </para>
+    /// </remarks>
+    private static string Digest(IReadOnlyList<SourcedFile> files, string fallback)
+    {
+        Dictionary<string, string> roots = files
+            .GroupBy(file => file.Source, file => file.File, StringComparer.Ordinal)
+            .ToDictionary(source => source.Key, source => CommonRoot([.. source], fallback), StringComparer.Ordinal);
+        return Digest(files.Select(file => (roots[file.Source], file.File)));
+    }
 
     /// <summary>
-    /// The deepest directory every one of <paramref name="files"/> sits under.
+    /// The deepest directory every one of <paramref name="files"/>, the files of one source, sits under.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -278,10 +297,12 @@ public static class AuditRunner
     /// hashed as LF. A lone CR is content and is hashed as it is, and a file with no CRLF hashes
     /// exactly as it always has, so a report made from LF checkouts keeps its digests.
     /// </remarks>
-    public static string Digest(string root, IReadOnlyList<string> files)
+    public static string Digest(string root, IReadOnlyList<string> files) => Digest(files.Select(file => (root, file)));
+
+    private static string Digest(IEnumerable<(string Root, string File)> files)
     {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (string file in files)
+        foreach ((string root, string file) in files)
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             hash.AppendData(Encoding.UTF8.GetBytes(relative));
