@@ -128,6 +128,22 @@ public sealed class ThemeRuntimeCheckTests
     }
 
     [AvaloniaFact]
+    public void A_theme_whose_merged_dictionary_the_map_does_not_name_is_skipped_with_that_path()
+    {
+        ThemeRuntimeMap named = Map();
+        ThemeRuntimeMap map = new() { Themes = named.Themes, Variants = named.Variants };
+
+        RuntimeCheckResult result = ThemeRuntimeCheck.Run(Audit(), map);
+
+        Assert.Equal([WithAliases, "App: {x:Type Button}"], result.Skipped.Select(s => s.Subject).ToArray());
+        Assert.Contains("Themes/Aliases.axaml", result.Skipped[0].Reason);
+        Assert.DoesNotContain(result.Differences, d => d.Lookup.Theme == WithAliases);
+
+        // The other theme's three variants, with nine keys each, are still asked.
+        Assert.Equal(27, result.Inspected);
+    }
+
+    [AvaloniaFact]
     public void A_merged_dictionary_that_does_not_load_is_skipped_under_every_variant_not_only_the_first()
     {
         RuntimeCheckResult result = ThemeRuntimeCheck.Run(Audit(),

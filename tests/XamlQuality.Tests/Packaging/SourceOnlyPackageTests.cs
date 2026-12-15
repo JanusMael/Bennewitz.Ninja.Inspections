@@ -67,6 +67,19 @@ public sealed class SourceOnlyPackageTests : IClassFixture<SourceOnlyPackageTest
         @"^[ \t]*(?:\[[^\]\r\n]*\][ \t]*)*public[ \t]+(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe|new)[ \t]+)*(?:class|struct|interface|enum|record|delegate)\b",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
+    /// <summary>What names nothing in a file: a comment, or a string or character literal.</summary>
+    private static readonly Regex CommentOrLiteral = new(
+        @"//[^\r\n]*|""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])+'",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A name written from one of the namespaces the files use, without <c>global::</c> before it. The
+    /// file's own namespace declaration is not one.
+    /// </summary>
+    private static readonly Regex UnrootedName = new(
+        @"(?<!global::|[\w.]|namespace[ \t])(?:System|Avalonia|Bennewitz|Microsoft)\.\w+(?:\.\w+)*",
+        RegexOptions.CultureInvariant);
+
     private readonly Packed _packed;
 
     public SourceOnlyPackageTests(Packed packed) => _packed = packed;
@@ -177,6 +190,21 @@ public sealed class SourceOnlyPackageTests : IClassFixture<SourceOnlyPackageTest
         // ⓘ Every type is written from global::, so that no global using or alias of the adopting
         // project's can take a name the file uses.
         AssertEveryFile(text => UsingDirective.Match(text) is { Success: true } match ? $"has \"{match.Value.Trim()}\"" : null);
+    }
+
+    [Fact]
+    public void No_file_names_a_type_by_its_namespace_without_global()
+    {
+        // ⓘ System.Uri compiles here and fails in a project with a type or an alias named System. The test
+        // project that compiles these files aliases the types they use, never a namespace's first name.
+        int rooted = 0;
+        AssertEveryFile(text =>
+        {
+            string code = CommentOrLiteral.Replace(text, "\"\"");
+            rooted += Regex.Count(code, @"global::\w+\.", RegexOptions.CultureInvariant);
+            return UnrootedName.Match(code) is { Success: true } match ? $"names \"{match.Value}\" without global::" : null;
+        });
+        Assert.True(rooted > 0, "no file names a type from global::, so nothing was read");
     }
 
     [Fact]

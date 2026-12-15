@@ -731,13 +731,12 @@ None open.
 - **A theme dictionary the XAML compiler drops without a word, a candidate nobody has decided on.** An include keyed for a variant that
   an earlier theme dictionary of the same merge already has is lost with every key it holds, and the build is clean. `MergePlan` knows
   each one, so the audit could name it, or a rule could report it.
-- **A `<DynamicResource>` alias element that a control takes by `{DynamicResource}` draws nothing (PR
-  #130's measurement).** Headless on Avalonia 12.1.3, a theme dictionary's
-  `<DynamicResource x:Key="B" ResourceKey="T" />`, painted with `{DynamicResource B}`, throws an
-  `InvalidCastException`: the dictionary holds the `DynamicResourceExtension` itself, which is no brush.
-  Taken by `{StaticResource B}` it draws `T`, as `DrawnColourTests` holds. The audit resolves both as an
-  alias, since a key's definition does not say how it is taken; a consumer's reference does, so plan
-  00007's reading of references could tell them apart.
+- **A `<DynamicResource>` entry of a dictionary is documented, not audited (PR #130's measurement).** Taken by
+  `{DynamicResource}` it throws, as the gotchas entry on it says and
+  `DrawnColourTests.A_dynamic_alias_taken_dynamically_is_no_brush` holds; taken by `{StaticResource}` it draws. The
+  audit resolves both as an alias. No markup of Fluent, Simple or Semi, or of the real code the comparison pins, writes
+  one, so telling the two apart would add a finding to the report that nothing has. A rule could report the entry itself
+  from markup alone: a candidate nobody has decided on.
 - **The brand language takes no colour a caller supplies (PR #85's review).** A block replaces a
   placeholder whole, so a figure that composites a colour only a consumer's own code knows, as the
   port's search colours, is worked out by that consumer's program, with its own arithmetic, and its
@@ -749,12 +748,6 @@ None open.
   publishing policy was read on nuget.org before the tag, permitting new packages, and the
   repository's description names the package, by the plan's decision 9. DiffView's test is its first
   adopter, and DiffView was told on 2026-10-14 that the release carries the package.
-- **Two gaps in the runtime check's tests, found by PR #75's review.** Plan 00003's step 2 asks the
-  test project to show an unmapped merge path in `Skipped`; only the library's
-  `RuntimeCheckPlanTests.A_theme_whose_merged_dictionary_the_map_does_not_name_is_not_checked_without_it`
-  does. And no test fails when a shipped file names a type by its namespace without `global::`, as
-  `System.Uri`: that compiles in the test project, whose aliases are named after the Avalonia and
-  library types the files use. A `SourceOnlyPackageTests` fact could read the files for one.
 - **The audit's public `ThemeVariant` shares its name with Avalonia's.** A file that imports both
   `Avalonia.Styling` and `Bennewitz.Ninja.XamlQuality.ThemeAudit` fails with CS0104 until it aliases
   one, as the README's example and DiffView's files do. The shipped source files name every type from

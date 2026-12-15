@@ -212,6 +212,20 @@ public sealed class DrawnColourTests : IDisposable
             new Held("its target in the theme alone", "Light", Palette + Colour("Outside", Dim), []));
     }
 
+    /// <summary>
+    /// A <c>&lt;DynamicResource&gt;</c> entry is drawn where <c>{StaticResource}</c> takes it, and where <c>{DynamicResource}</c>
+    /// does, the entry given is the extension itself, which is no brush. The audit does not tell the two apart, since an entry does
+    /// not say how it is taken.
+    /// </summary>
+    [AvaloniaFact]
+    public void A_dynamic_alias_taken_dynamically_is_no_brush()
+    {
+        Cell dynamic = new("a DynamicResource alias element, used as a dynamic resource", Black,
+            Brush("#FFFFFF", "0.12", "Base") + "<DynamicResource x:Key=\"B\" ResourceKey=\"Base\" />", Dynamic: true);
+
+        Assert.Contains(Chain(Record.Exception(() => Draw(dynamic))), exception => exception is InvalidCastException);
+    }
+
     [AvaloniaFact]
     public void An_alias_of_its_own_key_is_not_found_in_its_own_dictionary_while_it_builds()
     {
