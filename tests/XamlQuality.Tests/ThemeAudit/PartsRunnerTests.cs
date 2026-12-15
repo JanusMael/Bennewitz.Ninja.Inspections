@@ -16,14 +16,14 @@ public sealed class PartsRunnerTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private void Theme(string folder, string part, string target = "Gauge")
+    private void Theme(string folder, string part, string target = "Gauge", string prefix = "f")
     {
         Directory.CreateDirectory(Path.Combine(_root, folder));
         File.WriteAllText(
             Path.Combine(_root, folder, $"{target}.axaml"),
             "<ResourceDictionary xmlns=\"https://github.com/avaloniaui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\""
-            + " xmlns:f=\"clr-namespace:Fixtures\">\n"
-            + $"<ControlTheme x:Key=\"k\" TargetType=\"f:{target}\"><Setter Property=\"Template\"><ControlTemplate><Border Name=\"{part}\" />"
+            + " xmlns:f=\"clr-namespace:Fixtures\" xmlns:o=\"clr-namespace:Fixtures.Other\" xmlns:u=\"https://example.test/unmapped\">\n"
+            + $"<ControlTheme x:Key=\"k\" TargetType=\"{prefix}:{target}\"><Setter Property=\"Template\"><ControlTemplate><Border Name=\"{part}\" />"
             + "</ControlTemplate></Setter></ControlTheme>\n</ResourceDictionary>");
     }
 
@@ -88,8 +88,8 @@ public sealed class PartsRunnerTests : IDisposable
     }
 
     /// <summary>
-    /// A name two types carry, which has no entry, is named where a theme targets it, so what a reading skips differs by
-    /// folder too: it is named once, however many folders theme it and wherever they fall.
+    /// A name two types carry is named where a theme targets it in a namespace that does not say which, so what a reading
+    /// skips differs by folder too: it is named once, however many folders theme it and wherever they fall.
     /// </summary>
     [Theory]
     [InlineData("first", "second", "third")]
@@ -97,8 +97,8 @@ public sealed class PartsRunnerTests : IDisposable
     public void ANameTwoTypesCarry_IsNamedOnce_WhicheverFoldersThemeIt(string one, string two, string three)
     {
         Theme("first", "PART_Needle");
-        Theme("second", "PART_Face", "Pair");
-        Theme("third", "PART_Back", "Pair");
+        Theme("second", "PART_Face", "Pair", "u");
+        Theme("third", "PART_Back", "Pair", "u");
 
         TemplatePartReading reading = PartsRunner.Read(Config(one, two, three));
 
@@ -106,12 +106,27 @@ public sealed class PartsRunnerTests : IDisposable
         Assert.Equal("Pair", Assert.Single(reading.Skipped).Subject);
     }
 
+    /// <summary>Two types of one name that folders theme by their namespaces each have their entry, by its full name.</summary>
+    [Fact]
+    public void ANameTwoTypesCarry_HasAnEntryForEach_WhicheverFoldersThemeThem()
+    {
+        Theme("first", "PART_Face", "Pair", "o");
+        Theme("second", "PART_Back", "Pair");
+
+        TemplatePartReading reading = PartsRunner.Read(Config("first", "second"));
+
+        Assert.Equal(["Fixtures.Other.Pair", "Fixtures.Pair", "Gauge"], reading.Controls.Select(control => control.Name));
+        Assert.Equal("first/Pair.axaml", Assert.Single(reading.Controls[0].Themes).File);
+        Assert.Equal("second/Pair.axaml", Assert.Single(reading.Controls[1].Themes).File);
+        Assert.Empty(reading.Skipped);
+    }
+
     /// <summary>What was skipped keeps the reading's order, whichever folder each name came from.</summary>
     [Fact]
     public void WhatWasSkipped_IsOrdered_WhicheverFolderNamedIt()
     {
-        Theme("first", "PART_Face", "Pair");
-        Theme("second", "PART_Back", "Couple");
+        Theme("first", "PART_Face", "Pair", "u");
+        Theme("second", "PART_Back", "Couple", "u");
 
         TemplatePartReading reading = PartsRunner.Read(Config("first", "second"));
 

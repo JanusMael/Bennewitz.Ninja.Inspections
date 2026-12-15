@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Xml.Linq;
 
 namespace Bennewitz.Ninja.XamlQuality.Rules;
 
@@ -40,12 +41,12 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// </para>
 /// <para>
 /// ⚠ <b>The controls checked are the ones the scanned markup themes</b>, through a
-/// <c>ControlTheme</c> whose target the scanned assemblies define, matched by name as <c>BNXQ1003</c>
-/// matches them. A theme for a type the scan was not given is a framework's or another package's, and
+/// <c>ControlTheme</c> whose target the scanned assemblies define, matched by its name and the namespace it
+/// is written in, as <c>BNXQ1003</c> matches them. A theme for a type the scan was not given is a framework's or another package's, and
 /// not the scan's to explain. What the rule sees but cannot read is named in
 /// <see cref="XamlRuleResult.Skipped"/>: every themed control when the scan was given no assemblies, a
-/// themed control that did not load, a name more than one scanned type carries, and a type with no
-/// <c>OnCreateAutomationPeer</c> to read.
+/// themed control that did not load, a name more than one scanned type carries where the target's namespace
+/// does not say which, and a type with no <c>OnCreateAutomationPeer</c> to read.
 /// </para>
 /// </remarks>
 public sealed class CustomControlPeerRule : IXamlRule
@@ -63,13 +64,7 @@ public sealed class CustomControlPeerRule : IXamlRule
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // One entry per control, at its first theme: a control themed twice is still one control.
-        (XamlFile File, string Target, int? Line)[] themed =
-        [
-            .. ControlThemes.In(context)
-                .DistinctBy(theme => theme.Target, StringComparer.Ordinal)
-                .Select(theme => (theme.File, theme.Target, theme.Line)),
-        ];
+        (XamlFile File, XElement Theme, string Target, int? Line)[] themed = [.. ControlThemes.In(context)];
 
         if (context.Assemblies.Count == 0)
         {
@@ -79,7 +74,7 @@ public sealed class CustomControlPeerRule : IXamlRule
             {
                 Skipped =
                 [
-                    .. themed.Select(theme => new XamlSkip(
+                    .. themed.DistinctBy(theme => theme.Target, StringComparer.Ordinal).Select(theme => new XamlSkip(
                         theme.Target,
                         "The scan was given no assemblies, so whether this control has an automation peer could not "
                         + "be read and nothing was checked. Call WithAssemblies with the assembly that defines it.",
@@ -91,7 +86,7 @@ public sealed class CustomControlPeerRule : IXamlRule
 
         Dictionary<string, List<Type>> defined = new(StringComparer.Ordinal);
         Dictionary<string, (string Source, string Cause)> notLoaded = new(StringComparer.Ordinal);
-        foreach (Assembly assembly in context.Assemblies)
+        foreach (Assembly assembly in context.Assemblies.Distinct())
         {
             LoadedTypes types = LoadedTypes.Of(assembly);
             foreach ((string name, string cause) in types.NotLoaded)
@@ -119,10 +114,24 @@ public sealed class CustomControlPeerRule : IXamlRule
         List<XamlFinding> findings = [];
         List<XamlSkip> skipped = [];
         int inspected = 0;
+        ThemeTargets targets = new(context.Assemblies);
+        HashSet<string> seen = new(StringComparer.Ordinal);
 
-        foreach ((XamlFile file, string target, int? line) in themed)
+        foreach ((XamlFile file, XElement theme, string written, int? line) in themed)
         {
-            if (!defined.TryGetValue(target, out List<Type>? candidates))
+            List<Type> named = defined.TryGetValue(written, out List<Type>? found) ? found : [];
+            Type[] candidates = targets.Among(named, theme, written);
+
+            // By its full name where another scanned type carries its name too.
+            string target = candidates is [var only] && named.Count > 1 ? only.FullName ?? written : written;
+
+            // One entry per control, at its first theme: a control themed twice is still one control.
+            if (!seen.Add(candidates.Length == 0 ? "no scanned type: " + target : target))
+            {
+                continue;
+            }
+
+            if (candidates.Length == 0)
             {
                 if (notLoaded.TryGetValue(target, out (string Source, string Cause) unloaded))
                 {
@@ -141,14 +150,14 @@ public sealed class CustomControlPeerRule : IXamlRule
                 continue;
             }
 
-            if (candidates.Count > 1)
+            if (candidates.Length > 1)
             {
                 skipped.Add(new XamlSkip(
                     target,
                     $"More than one type the scan was given is named {target}: "
                     + $"{LoadedTypes.List(candidates.Select(candidate => candidate.FullName ?? candidate.Name))}. "
-                    + "A ControlTheme names its target without the namespace this rule reads, so which one it "
-                    + "themes is not known, and neither was checked.",
+                    + "The namespace this ControlTheme writes its target in does not say which, so which one it themes "
+                    + "is not known, and none was checked. A using: or clr-namespace: prefix says it.",
                     file.RelativePath,
                     line));
                 continue;

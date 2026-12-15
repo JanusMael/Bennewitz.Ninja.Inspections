@@ -91,12 +91,12 @@ reported against that type. And a template is followed through direct calls only
 through an interface or a virtual call, or in a lambda another type declares, keeps its lookups as
 that type's, and the skips that name a control with no part found, or parts with no theme, say so.
 
-A name that two scanned types carry, in different namespaces, is no control's to `BNXQ1003`. The
-rule reads a `ControlTheme`'s target by its name alone, not by the namespace its prefix gives, so it
-cannot say which of them a theme is for. It names each such theme in `Skipped`, as `BNXQ1006` does,
-rather than check it against both classes' parts. That holds where only one of the two has parts,
-such as a control that shares its name with a model, so a check the theme's prefix would allow is
-skipped too.
+Two scanned types of one name, in different namespaces, are two controls to `BNXQ1003` and
+`BNXQ1006`. Each reads a `ControlTheme`'s target by the namespace it is written in: a `using:` or
+`clr-namespace:` prefix, or a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they
+reference, maps. Findings and skips then give the type's full name. A theme whose namespace does not say
+which of the two it means is named in `Skipped`, and one for another namespace's type that shares its
+name with a scanned one is not checked against it.
 
 **`BNXQ1003`'s reading is public.** `TemplatePartRule.ReadParts(context)` returns what the rule reads
 from the same scan: for each control, the `PART_` constants it declares, each part looked up on its
@@ -107,7 +107,7 @@ not declare, so a parts reference built from the reading lists what the rule che
 compares as text. A constant nothing looks up, which a style selector may be all that needs, is listed
 apart from the lookups. A themed control whose code declares no part has an entry too, with its
 themes and no constants or lookups, which the rule has nothing to check on, so a reference lists the
-themes of the top-level, non-generic types the scan holds. A name two scanned types carry has no entry, and the reading's `Skipped` names it. A base class in an
+themes of the top-level, non-generic types the scan holds. Two scanned types of one name have an entry each, by full name, and the reading's `Skipped` names a name that a theme targets without saying which. A base class in an
 assembly the scan was not given is not read: pass the library that defines it to `WithAssemblies` as
 well.
 
@@ -280,13 +280,13 @@ nothing. `XamlFile.Document` is the markup without them, and `XamlFile.Text` the
 check. For `BNXQ1003` that is a control with a `ControlTheme` in the scan and no part found in its
 code, a control that declares parts but has no theme in the scan, one the scanned assemblies define
 but could not load, one whose code could be read only in part, a name more than one scanned type
-carries, where a theme targets it or parts were found in its types' code, and, when the scan was
+carries, where a theme targets it in a namespace that does not say which, and, when the scan was
 given no assemblies at all, every themed control. For `BNXQ1004` it is a control whose fit depends on a value
 markup cannot evaluate: a bound or resource-based definition, index, span, spacing, size or bound, or
 a star of weight 0, named in the reason, where it could change the answer. For `BNXQ1005` it is every key binding it could not decide: one where a style sets
 focus, rows with no item template, rows that present items of their own as a tree's do, and content
 whose template the scan does not hold. For `BNXQ1006` it is a themed control that did not load or
-whose peer method could not be read, a name more than one scanned type carries, a type with no
+whose peer method could not be read, a name more than one scanned type carries where the theme does not say which, a type with no
 `OnCreateAutomationPeer` at all, and, when the scan was given no assemblies, every themed control.
 For `BNXQ1008` it is a control that nothing hides, in slots whose size depends on a value markup
 cannot evaluate, such as the bound width of a collapsing pane. For `BNXQ1009` it is a list whose

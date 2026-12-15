@@ -100,30 +100,31 @@ public sealed class TemplatePartRule : IXamlRule
         HashSet<string> themed = new(StringComparer.Ordinal);
         int inspected = 0;
 
-        foreach ((XamlFile file, string target, int? line, ThemeParts? theme) in reading.Themes)
+        foreach ((XamlFile file, string target, int? line, string[] named, ThemeParts? theme) in reading.Themes)
         {
-            themed.Add(target);
+            themed.UnionWith(named);
 
-            if (reading.Shared.TryGetValue(target, out (string Types, bool HasParts) twins))
+            if (named.Length > 1)
             {
                 skipped.Add(new XamlSkip(
                     target,
-                    $"More than one type the scan was given is named {target}: {twins.Types}. A ControlTheme names "
-                    + "its target without the namespace this rule reads, so which one it themes is not known, and its "
-                    + "parts were not checked.",
+                    $"More than one type the scan was given is named {target}: {LoadedTypes.List(named)}. The namespace "
+                    + "this ControlTheme writes its target in does not say which, so which one it themes is not known, and "
+                    + "its parts were not checked. A using: or clr-namespace: prefix says it.",
                     file.RelativePath,
                     line));
                 continue;
             }
 
             // A control with nothing to check has an entry for its themes, and is still named: its theme checked nothing.
-            if (theme is null || Wanted(controls[target]).Count == 0)
+            string? control = named.SingleOrDefault();
+            if (control is null || theme is null || Wanted(controls[control]).Count == 0)
             {
-                if (reading.Known.Contains(target))
+                if (control is not null)
                 {
                     skipped.Add(new XamlSkip(
-                        target,
-                        reading.PartlyRead.TryGetValue(target, out string? unread)
+                        control,
+                        reading.PartlyRead.TryGetValue(control, out string? unread)
                             ? "It has a ControlTheme here, and no template part was found in the part of its "
                               + $"code that could be read, but the rest could not be: {unread}. So nothing was "
                               + $"checked. {LoadedTypes.Remedy}"
@@ -156,7 +157,7 @@ public sealed class TemplatePartRule : IXamlRule
 
             HashSet<string> present = new(theme.Declared.Select(part => part.Name), StringComparer.Ordinal);
 
-            foreach (string part in Wanted(controls[target]))
+            foreach (string part in Wanted(controls[control]))
             {
                 inspected++;
                 if (present.Contains(part))
@@ -169,16 +170,16 @@ public sealed class TemplatePartRule : IXamlRule
                     file.Path,
                     file.RelativePath,
                     line,
-                    $"{target} looks up the template part '{part}', and this ControlTheme does "
+                    $"{control} looks up the template part '{part}', and this ControlTheme does "
                     + $"not declare it. The lookup will return null at runtime and the feature "
                     + $"behind it will be silently absent. Add Name=\"{part}\" to the element "
                     + "that plays that part, or drop the lookup."));
             }
 
-            if (reading.PartlyRead.TryGetValue(target, out string? partly))
+            if (reading.PartlyRead.TryGetValue(control, out string? partly))
             {
                 skipped.Add(new XamlSkip(
-                    target,
+                    control,
                     $"Part of its code could not be read: {partly}. A part it looks up there was not "
                     + $"checked, though the parts found in the rest were. {LoadedTypes.Remedy}",
                     file.RelativePath,
@@ -186,26 +187,15 @@ public sealed class TemplatePartRule : IXamlRule
             }
         }
 
-        foreach (ControlTemplateParts control in reading.Parts.Controls.Where(control => !themed.Contains(control.Name)))
+        foreach (ControlTemplateParts unthemed in reading.Parts.Controls.Where(control => !themed.Contains(control.Name)))
         {
             skipped.Add(new XamlSkip(
-                control.Name,
-                $"It declares {string.Join(", ", Wanted(control))}, but no ControlTheme for it is in the scanned "
+                unthemed.Name,
+                $"It declares {string.Join(", ", Wanted(unthemed))}, but no ControlTheme for it is in the scanned "
                 + "markup, so those parts were not checked. Its theme may ship from another package; "
                 + "if it is yours, scan the folder that holds it. Or these parts are another control's, looked up "
                 + "in code its template reaches only through an interface or virtual call, or in a lambda this "
                 + "type declares, which this rule does not follow, so that control's theme was not checked for them."));
-        }
-
-        foreach (KeyValuePair<string, (string Types, bool HasParts)> twin in reading.Shared
-                     .Where(twin => twin.Value.HasParts && !themed.Contains(twin.Key))
-                     .OrderBy(twin => twin.Key, StringComparer.Ordinal))
-        {
-            skipped.Add(new XamlSkip(
-                twin.Key,
-                $"More than one type the scan was given is named {twin.Key}: {twin.Value.Types}, and parts were "
-                + "found in their code. A ControlTheme names its target without the namespace this rule reads, so "
-                + "their parts were not read as one control's, and none was checked."));
         }
 
         return new XamlRuleResult(findings, inspected) { Skipped = skipped };
@@ -231,14 +221,14 @@ public sealed class TemplatePartRule : IXamlRule
     /// </para>
     /// <para>
     /// ⚠ <b>An entry is every type the rule credits a part to, and every top-level, non-generic type the scan loaded
-    /// that a theme targets</b>, by the simple name a <c>ControlTheme</c>'s <c>TargetType</c> gives: a theme for a nested
+    /// that a theme targets</b>, by its simple name, or by its full name where another top-level type the scan was given
+    /// carries that name too, in whichever namespace a <c>ControlTheme</c>'s <c>TargetType</c> is written: a theme for a nested
     /// or generic type names no type the rule knows, and is neither an entry nor a skip. That is a control, or a helper no control
     /// hands the template its lookups are made on, whose lookups the rule keeps as its own. A themed control whose code
     /// declares no part has an entry with its themes and no constants or lookups, so a reference built from the reading
-    /// lists every such theme's parts; the rule has nothing of it to check, and names it in a skip. A name more than one
-    /// top-level type the scan was given carries has no entry, since the rule reads a theme's target by its name alone
-    /// and so cannot say which of them a theme is for: the reading names it in its skips, where parts were found in
-    /// their code or a theme targets it.
+    /// lists every such theme's parts; the rule has nothing of it to check, and names it in a skip. A theme whose
+    /// target is a name two such types carry, in a namespace that does not say which, is in no entry, and the reading
+    /// names that name in its skips.
     /// </para>
     /// </remarks>
     /// <param name="context">The scan, with the assemblies that define its controls.</param>
@@ -306,18 +296,16 @@ public sealed class TemplatePartRule : IXamlRule
     /// and parts with no theme, say so instead.
     /// </para>
     /// <para>
-    /// ⛔ <b>A name more than one top-level type carries is no control's.</b> This rule reads a
-    /// <c>ControlTheme</c>'s target by its name alone, not by the namespace its prefix gives, so which of
-    /// them a theme is for is not known, and read as one, a theme for either would be checked against both
-    /// classes' parts. Each theme of such a name is named in <see cref="XamlRuleResult.Skipped"/>, as
-    /// <c>BNXQ1006</c> names it, and so is the name where parts were found in its types' code and nothing
-    /// themes it. A theme whose prefix names the one type with parts is skipped too, so a check the prefix
-    /// would allow is lost; reading the prefix, as <c>ThemeReader</c> does, would be a change of its own.
+    /// ⛔ <b>Two types of one name are two controls.</b> A <c>ControlTheme</c>'s target is the one its namespace gives,
+    /// through <see cref="ThemeTargets"/>; read as one, a theme for either would be checked against both classes'
+    /// parts. Each is known by its full name, so one of a name its own is known as it always was. A theme
+    /// whose namespace is a URI that does not say which of them it means is named in
+    /// <see cref="XamlRuleResult.Skipped"/>, as <c>BNXQ1006</c> names it. A theme for a type of another namespace that a
+    /// scanned type shares its name with is not that type's, and is checked against nothing.
     /// </para>
     /// </remarks>
     private static Reading ReadControls(XamlScanContext context)
     {
-        HashSet<string> known = new(StringComparer.Ordinal);
         Dictionary<string, string> partlyRead = new(StringComparer.Ordinal);
         Dictionary<string, (string Source, string Cause)> notLoaded = new(StringComparer.Ordinal);
 
@@ -327,15 +315,16 @@ public sealed class TemplatePartRule : IXamlRule
                 "Assemblies",
                 "The scan was given no assemblies, so no template part was read. Call WithAssemblies with the "
                 + "assemblies that define the controls, and with any library that defines a base class of theirs.");
-            return new Reading(new TemplatePartReading([], [nothingRead]), [], known, partlyRead, notLoaded, new(StringComparer.Ordinal));
+            return new Reading(new TemplatePartReading([], [nothingRead]), [], partlyRead, notLoaded);
         }
 
         HashSet<Assembly> scanned = [.. context.Assemblies];
         Dictionary<string, SortedSet<string>> constants = new(StringComparer.Ordinal);
         Dictionary<(Module Module, int Token), Lookup> lookups = [];
-        List<Type> topLevel = [];
+        List<(Type Type, Type Owner, string Source)> loaded = [];
 
-        foreach (Assembly assembly in context.Assemblies)
+        // Each assembly once, so that one passed twice makes no name its own twin.
+        foreach (Assembly assembly in scanned)
         {
             LoadedTypes types = LoadedTypes.Of(assembly);
             foreach ((string name, string cause) in types.NotLoaded)
@@ -348,52 +337,50 @@ public sealed class TemplatePartRule : IXamlRule
                 // A nested type whose enclosing type did not load belongs to a control that did not
                 // either, and that control is already among the types that did not load.
                 // Compiler-generated at the top level: <Module>, <PrivateImplementationDetails>.
-                if (OwnerOf(type) is not { } owner || owner.Name.StartsWith('<'))
+                if (OwnerOf(type) is { } owner && !owner.Name.StartsWith('<'))
                 {
-                    continue;
-                }
-
-                known.Add(owner.Name);
-                if (owner == type)
-                {
-                    topLevel.Add(type);
-                }
-
-                (List<string> declared, List<(MethodBase Method, List<string> Parts)> made) = PartNamesIn(type, out string? unread);
-                foreach (string constant in declared)
-                {
-                    if (!constants.TryGetValue(owner.Name, out SortedSet<string>? named))
-                    {
-                        named = new SortedSet<string>(StringComparer.Ordinal);
-                        constants[owner.Name] = named;
-                    }
-
-                    named.Add(constant);
-                }
-
-                foreach ((MethodBase method, List<string> parts) in made)
-                {
-                    lookups[KeyOf(method)] = new Lookup(owner, CodeTypeOf(type), method.Name, types.Source, parts);
-                }
-
-                if (unread is not null)
-                {
-                    partlyRead.TryAdd(owner.Name, unread);
+                    loaded.Add((type, owner, types.Source));
                 }
             }
         }
 
-        // The names more than one top-level type carries, each with the full names that carry it. This rule reads a
-        // theme's target by its name alone, so it cannot say which of them a theme is for.
-        Dictionary<string, string[]> twins = topLevel
-            .GroupBy(type => type.Name, StringComparer.Ordinal)
-            .Select(named => (Name: named.Key, Types: FullNames(named)))
-            .Where(named => named.Types.Length > 1)
-            .ToDictionary(named => named.Name, named => named.Types, StringComparer.Ordinal);
+        // The top-level types by name, and what each is known by: its name, or its full name where another has that name too.
+        ILookup<string, Type> topLevel = loaded.Where(entry => entry.Owner == entry.Type).Select(entry => entry.Type)
+            .ToLookup(type => type.Name, StringComparer.Ordinal);
+        HashSet<string> shared = new(
+            topLevel.Where(named => named.DistinctBy(type => type.FullName).Skip(1).Any()).Select(named => named.Key),
+            StringComparer.Ordinal);
+        string NameOf(Type type) => shared.Contains(type.Name) ? type.FullName ?? type.Name : type.Name;
+
+        foreach ((Type type, Type owner, string source) in loaded)
+        {
+            string ownedBy = NameOf(owner);
+            (List<string> declared, List<(MethodBase Method, List<string> Parts)> made) = PartNamesIn(type, out string? unread);
+            foreach (string constant in declared)
+            {
+                if (!constants.TryGetValue(ownedBy, out SortedSet<string>? named))
+                {
+                    named = new SortedSet<string>(StringComparer.Ordinal);
+                    constants[ownedBy] = named;
+                }
+
+                named.Add(constant);
+            }
+
+            foreach ((MethodBase method, List<string> parts) in made)
+            {
+                lookups[KeyOf(method)] = new Lookup(owner, CodeTypeOf(type), method.Name, source, parts);
+            }
+
+            if (unread is not null)
+            {
+                partlyRead.TryAdd(ownedBy, unread);
+            }
+        }
 
         // Which controls hand each method their template.
         Dictionary<(Module Module, int Token), List<Type>> handedBy = [];
-        foreach (Type control in topLevel)
+        foreach (Type control in topLevel.SelectMany(named => named))
         {
             foreach ((Module Module, int Token) reached in HandedTemplate(control, scanned))
             {
@@ -411,8 +398,8 @@ public sealed class TemplatePartRule : IXamlRule
         foreach (((Module Module, int Token) method, Lookup lookup) in lookups)
         {
             IEnumerable<(string Host, TemplatePartOrigin Origin)> creditedTo = handedBy.TryGetValue(method, out List<Type>? hosts)
-                ? hosts.Select(host => (host.Name, OriginOf(lookup.Code, host)))
-                : [(lookup.Owner.Name, TemplatePartOrigin.Own)];
+                ? hosts.Select(host => (NameOf(host), OriginOf(lookup.Code, host)))
+                : [(NameOf(lookup.Owner), TemplatePartOrigin.Own)];
 
             foreach ((string host, TemplatePartOrigin origin) in creditedTo)
             {
@@ -432,28 +419,33 @@ public sealed class TemplatePartRule : IXamlRule
         // The themes, in the scan's order: by file, and within a file as they are written.
         Dictionary<string, List<ThemeParts>> themesOf = new(StringComparer.Ordinal);
         List<ThemeSeen> themes = [];
+        ThemeTargets targets = new(context.Assemblies);
         foreach ((XamlFile file, XElement theme, string target, int? line) in ControlThemes.In(context))
         {
+            string[] named =
+            [
+                .. targets.Among(topLevel[target], theme, target).Select(NameOf)
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
+            ];
             ThemeParts? parts = null;
-            if (known.Contains(target))
+            if (named is [var control])
             {
                 parts = new ThemeParts(file.RelativePath, line, PartsDeclaredIn(theme));
-                if (!themesOf.TryGetValue(target, out List<ThemeParts>? targeting))
+                if (!themesOf.TryGetValue(control, out List<ThemeParts>? targeting))
                 {
                     targeting = [];
-                    themesOf[target] = targeting;
+                    themesOf[control] = targeting;
                 }
 
                 targeting.Add(parts);
             }
 
-            themes.Add(new ThemeSeen(file, target, line, parts));
+            themes.Add(new ThemeSeen(file, target, line, named, parts));
         }
 
         ControlTemplateParts[] controls =
         [
             .. constants.Keys.Union(credited.Keys, StringComparer.Ordinal).Union(themesOf.Keys, StringComparer.Ordinal)
-                .Where(name => !twins.ContainsKey(name))
                 .Order(StringComparer.Ordinal)
                 .Select(name => new ControlTemplateParts(
                     name,
@@ -471,11 +463,6 @@ public sealed class TemplatePartRule : IXamlRule
                     themesOf.TryGetValue(name, out List<ThemeParts>? targeting) ? targeting : [])),
         ];
 
-        Dictionary<string, (string Types, bool HasParts)> shared = twins.ToDictionary(
-            twin => twin.Key,
-            twin => (LoadedTypes.List(twin.Value), constants.ContainsKey(twin.Key) || credited.ContainsKey(twin.Key)),
-            StringComparer.Ordinal);
-
         XamlSkip[] skipped =
         [
             .. notLoaded.Select(entry => new XamlSkip(
@@ -486,16 +473,16 @@ public sealed class TemplatePartRule : IXamlRule
                     entry.Key,
                     $"Part of its code could not be read: {entry.Value}. A part it looks up there is not in this "
                     + $"reading, though the parts found in the rest are. {LoadedTypes.Remedy}")))
-                .Concat(shared.Where(twin => twin.Value.HasParts || themesOf.ContainsKey(twin.Key)).Select(twin => new XamlSkip(
-                    twin.Key,
-                    $"More than one type the scan was given is named {twin.Key}: {twin.Value.Types}. A ControlTheme "
-                    + "names its target without the namespace this rule reads, so whose parts these are is not known, "
-                    + "and none of them is in this reading.")))
+                .Concat(themes.Where(theme => theme.Named.Length > 1).DistinctBy(theme => theme.Target, StringComparer.Ordinal).Select(theme => new XamlSkip(
+                    theme.Target,
+                    $"More than one type the scan was given is named {theme.Target}: {LoadedTypes.List(theme.Named)}. A "
+                    + "ControlTheme writes its target in a namespace that does not say which, so whose theme it is is not "
+                    + "known, and it is in no entry of this reading.")))
                 .OrderBy(skip => skip.Subject, StringComparer.Ordinal)
                 .ThenBy(skip => skip.Reason, StringComparer.Ordinal),
         ];
 
-        return new Reading(new TemplatePartReading(controls, skipped), themes, known, partlyRead, notLoaded, shared);
+        return new Reading(new TemplatePartReading(controls, skipped), themes, partlyRead, notLoaded);
     }
 
     /// <summary>
@@ -680,10 +667,6 @@ public sealed class TemplatePartRule : IXamlRule
         callee.GetParameters().Any(parameter =>
             parameter.ParameterType != typeof(object) && handed.Any(type => parameter.ParameterType.IsAssignableFrom(type)));
 
-    /// <summary>The full names of <paramref name="types"/>, each once, in ordinal order, so a reading compares as text.</summary>
-    private static string[] FullNames(IEnumerable<Type> types) =>
-        [.. types.Select(type => type.FullName ?? type.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-
     /// <summary>A method's identity across the reads that find it: its module and metadata token.</summary>
     private static (Module Module, int Token) KeyOf(MethodBase method) => (method.Module, method.MetadataToken);
 
@@ -786,21 +769,20 @@ public sealed class TemplatePartRule : IXamlRule
     }
 
     /// <summary>
-    /// What the scan says: the public reading; every theme in the scan's order, with the parts it declares where it
-    /// targets a type that loaded; the name of every type that loaded; each type whose code could not all be read,
-    /// with why; each type the assemblies define that did not load, with the assembly that defines it and why; and each
-    /// name more than one top-level type carries, with the types listed and whether parts were found in their code.
+    /// What the scan says: the public reading; every theme in the scan's order; each type whose code could not all be
+    /// read, with why; and each type the assemblies define that did not load, with the assembly that defines it and why.
     /// </summary>
     private sealed record Reading(
         TemplatePartReading Parts,
         IReadOnlyList<ThemeSeen> Themes,
-        HashSet<string> Known,
         Dictionary<string, string> PartlyRead,
-        Dictionary<string, (string Source, string Cause)> NotLoaded,
-        Dictionary<string, (string Types, bool HasParts)> Shared);
+        Dictionary<string, (string Source, string Cause)> NotLoaded);
 
-    /// <summary>A theme in the scan, and the parts it declares where it targets a type that loaded, else <c>null</c>.</summary>
-    private sealed record ThemeSeen(XamlFile File, string Target, int? Line, ThemeParts? Parts);
+    /// <summary>
+    /// A theme in the scan, the name its target is written with, and what each scanned type it may target is known by:
+    /// none, the one it themes, with the parts it declares, or more than one where its namespace does not say which.
+    /// </summary>
+    private sealed record ThemeSeen(XamlFile File, string Target, int? Line, string[] Named, ThemeParts? Parts);
 
     /// <summary>
     /// A method's lookups: the outermost type that declares it, which the rule credits them to; the type whose code it

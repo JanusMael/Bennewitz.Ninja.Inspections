@@ -1,8 +1,8 @@
-// Types of one name in two namespaces, for TemplatePartRuleTests and TemplatePartReadingTests. BNXQ1003 reads a
-// ControlTheme's target by its name alone, so it cannot say which of them a theme is for.
+// Types of one name in two namespaces, for TemplatePartRuleTests and TemplatePartReadingTests. BNXQ1003 tells them
+// apart by the namespace a ControlTheme's target is written in, and reads each as a control of its own.
 namespace XamlQuality.Tests.Rules.PartTwins
 {
-    /// <summary>One of two controls a theme cannot tell apart by name, with a part of its own.</summary>
+    /// <summary>One of two controls of one name, with a part of its own.</summary>
     public sealed class TwinPanel
     {
         /// <summary>The part this one declares.</summary>

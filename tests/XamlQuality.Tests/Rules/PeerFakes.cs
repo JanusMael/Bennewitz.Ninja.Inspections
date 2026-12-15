@@ -54,7 +54,7 @@ namespace XamlQuality.Tests.Rules.PeerFakes
     /// <summary>A type a theme could name that has no peer creation to read at all.</summary>
     public class NoPeerMethod;
 
-    /// <summary>One of two types a theme cannot tell apart by name.</summary>
+    /// <summary>One of two types a theme tells apart by its target's namespace alone.</summary>
     public class Twin : FakeTemplatedControl;
 }
 
