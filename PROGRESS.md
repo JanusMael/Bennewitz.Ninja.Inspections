@@ -435,6 +435,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #205 | Two readings the rules left undecided. A type written through a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they reference, maps: an owner, a theme's target and a data type, in `BNXQ1005`, `BNXQ1009` and `BNXQ1010`. And, in `BNXQ1009`, a `DataContext` set on the way to a list: the list's binding starts at the type the `DataContext`'s own compiled binding reads. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `MT01`, `MT02` and `DC01` to `DC12`; `tests/XamlQuality.Tests/Mutations/mapped-types.json` is the set. | **Stricter**: lists, rows and properties that were in `Skipped` for either reason are now decided, so a finding may appear where a skip was, and a consumer that counts its skips sees fewer. No line moves on the pinned real code |
 | PR #206 | `BNXQ1010` reads two things by what they are and not by their name: the property a style's selector asks about, by the field its owner holds, where the rows' theme binds one of that name to each item; and a `Command`, which counts as disabling only on a control, or on an element whose type does not resolve, so a `KeyBinding`'s disables nothing. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `PS01` to `PS04c`; `tests/XamlQuality.Tests/Mutations/selector-owner.json` is the set. | **Either way**: rows whose style asks for another owner's property of the name leave the findings for `Skipped`; rows a `:disabled` style paints, that were in `Skipped` only for a `KeyBinding`'s `Command`, are now reported. No line moves on the pinned real code |
 | PR #207 | `BNXQ1003` and `BNXQ1006` take a theme's target as the scanned type its namespace names, by a `using:` or `clr-namespace:` prefix or a mapped URI, where they read its name alone, kept for later by the developer on 2026-10-14. Two scanned types of one name are two controls, each by its full name in findings, skips and the parts reading, where neither was checked; a theme that does not say which is still named in `Skipped`; and a theme for another namespace's type is no longer checked against a scanned one of its name. Where a scanned type of that namespace did not load and one of its name in another did, in the same assembly, such a theme is passed over without a skip, since what did not load is known by name alone. `tests/XamlQuality.Tests/Mutations/theme-targets.json` is the set. | **Either way**: themes of a name two scanned types carry may be reported, where they were skipped; a finding for another namespace's type goes. A committed parts report gains an entry for each type of a shared name, by its full name, and loses the skip. No line moves on the pinned real code |
+| PR #208 | The theme audit puts what a `MergeResourceInclude`'s file holds where the XAML compiler puts it, in the including dictionary itself, where it searched the file as a merged dictionary. Of two theme dictionaries for one variant the first is kept: a later inline one's entries are added to it, and a later include is dropped with its keys. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, held to the pixels by three facts of `DrawnColourTests`, and compared with Avalonia's own answers over random dictionaries: of about 71,000 lookups one differed, an alias cycle, where `main`'s library answered 598 of 12,090 wrong. `tests/XamlQuality.Tests/Mutations/merged-includes.json` is the set. | **Either way**, only for a theme, a merged file or a tokens file that uses `MergeResourceInclude`: a key may take another colour, or be undefined where the compiler drops its dictionary, and a digest moves where the files are read in another order. DiffView's report, over Fluent, Simple and Semi, is the same byte for byte; the first two use it |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -722,14 +723,14 @@ None open.
   00006; plan 00007, the check, approved on 2026-10-22, is PR #131: its reading and check, its step 2, and its step 3,
   which draws each verdict and each kind of read headless, Semi's `Button` among them. Both released in
   `2026.4.1111`.
-- **A `MergeResourceInclude` whose file has a theme dictionary keyed as one the including dictionary includes replaces
-  it (step 3 of plan 00007's measurement).** Headless on Avalonia 12.1.3, an entry whose `ThemeDictionaries` held
-  `<ResourceInclude x:Key="Dark" Source="Dark.axaml" />` and whose merged `MergeResourceInclude` file held an inline
-  `<ResourceDictionary x:Key="Dark">` kept only the merged file's Dark dictionary: none of `Dark.axaml`'s keys was
-  found. Fluent merges several such files whose inline theme dictionaries share their keys, and they all hold, so the
-  replacement seems to be of an include by an inline dictionary, not measured further. Plan 00006's model searches both,
-  so the audit would give a key of the replaced include a colour Avalonia never draws. Fluent, Simple and Semi never
-  mix the two in one dictionary, so no report the family commits moves; a fix is a correction of plan 00006's model.
+- **What the audit's reading of merged includes leaves (PR #208).** An alias cycle through two dictionaries answers by which key was
+  asked first, since Avalonia keeps what it resolved, and the audit answers one way; it did before that change too. A key one
+  dictionary holds twice, or two theme dictionaries a merge brings together both hold, throws where Avalonia loads it, and the audit
+  gives it a colour. Of merges three deep, the compiler's answer rests on the order it compiles the documents in, which markup does
+  not show, and the audit takes each merged file as compiled before the one that merges it. None is in a report the family commits.
+- **A theme dictionary the XAML compiler drops without a word, a candidate nobody has decided on.** An include keyed for a variant that
+  an earlier theme dictionary of the same merge already has is lost with every key it holds, and the build is clean. `MergePlan` knows
+  each one, so the audit could name it, or a rule could report it.
 - **A `<DynamicResource>` alias element that a control takes by `{DynamicResource}` draws nothing (PR
   #130's measurement).** Headless on Avalonia 12.1.3, a theme dictionary's
   `<DynamicResource x:Key="B" ResourceKey="T" />`, painted with `{DynamicResource B}`, throws an
@@ -767,7 +768,7 @@ None open.
   two packages would reference each other, so a consumer of those rules adds the package. With or
   without it, an explicit check that a scan is Avalonia's would let those rules say so in `Skipped`
   rather than match nothing. Revisit when a second framework's nuances arrive.
-- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 694
+- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 700
   they are `BNXQ1010`'s `K11c`, whose rows' code sets their `Background` through `SetValue`, which
   `ElementTypes.CodeSetsPaint` does not see; its `S11b`, whose style asks for a property the rows'
   theme binds to each item and so is taken to paint only some rows; and `BNXQ1009`'s `R04`, whose item

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Markup.Xaml;
@@ -44,6 +45,10 @@ using ThemeVariant = Avalonia.Styling.ThemeVariant;
 /// resources, each a dictionary of its own, and a control painted with <c>{DynamicResource B}</c> under a variant.
 /// Where Avalonia draws nothing, the lookup having thrown, the audit must give no colour.
 /// </para>
+/// <para>
+/// So is where the compiler puts what a <c>MergeResourceInclude</c>'s file holds: the theme is compiled together with the
+/// files it names, as a project's are.
+/// </para>
 /// </summary>
 public sealed class DrawnColourTests : IDisposable
 {
@@ -55,6 +60,7 @@ public sealed class DrawnColourTests : IDisposable
     private const string Local = " xmlns:local=\"using:XamlQuality.ThemeRuntime.Tests\"";
     private const string Dim = "#404040";
     private const string Pale = "#B0B0B0";
+    private const string Other = "<Color x:Key=\"Other\">#010101</Color>";
     private static readonly AuditColor BlackGround = new(255, 0, 0, 0);
 
     private readonly string _root = Directory.CreateTempSubdirectory("drawn-colour-").FullName;
@@ -225,6 +231,52 @@ public sealed class DrawnColourTests : IDisposable
                 Variants(Colour("Target", Dim), Colour("Target", Pale)) + "<SolidColorBrush x:Key=\"B\" Color=\"{DynamicResource Target}\" />", []));
     }
 
+    [AvaloniaFact]
+    public void What_a_merged_file_holds_is_drawn_as_the_including_dictionarys_own()
+    {
+        AssertHeldAsResolved(
+            new Held("its own entry, and the dictionary's Dark one", "Dark",
+                Themes(Inline("Dark", Colour("B", Dim))) + Merged(Merge(0)), []) { Files = [Colour("B", Pale)] },
+            new Held("its Dark entry, and the dictionary's own", "Dark",
+                Colour("B", Dim) + Merged(Merge(0)), []) { Files = [Themes(Inline("Dark", Colour("B", Pale)))] },
+            new Held("an alias in the dictionary's Dark of a key in its Dark", "Dark",
+                Other + Themes(Inline("Dark", Alias("B", "Target"))) + Merged(Merge(0)), []) { Files = [Themes(Inline("Dark", Colour("Target", Pale)))] },
+            new Held("its alias of a key the dictionary holds and its own Dark does too", "Dark",
+                Colour("Target", Dim) + Merged(Merge(0)), []) { Files = [Alias("B", "Target") + Themes(Inline("Dark", Colour("Target", Pale)))] },
+            new Held("a merge inside the dictionary's inline Dark", "Dark",
+                Other + Themes(Inline("Dark", Colour("More", Dim) + Merged(Merge(0)))), []) { Files = [Colour("B", Pale)] });
+    }
+
+    [AvaloniaFact]
+    public void Of_two_theme_dictionaries_a_merge_brings_together_an_include_after_the_first_is_not_drawn()
+    {
+        AssertHeldAsResolved(
+            new Held("the dictionary's Dark an include, the merged file's inline", "Dark",
+                Themes(Include("Dark", 1)) + Merged(Merge(0)), []) { Files = [Themes(Inline("Dark", Colour("B", Pale))), Colour("B", Dim)] },
+            new Held("two merged files, Dark inline in the first and an include in the second", "Dark",
+                Other + Merged(Merge(0), Merge(1)), []) { Files = [Themes(Inline("Dark", Colour("More", Dim))), Themes(Include("Dark", 2)), Colour("B", Pale)] },
+            new Held("two merged files, Dark an include in each", "Dark",
+                Other + Merged(Merge(0), Merge(1)), []) { Files = [Themes(Include("Dark", 2)), Themes(Include("Dark", 3)), Colour("B", Dim), Colour("B", Pale)] },
+            new Held("an include in the dictionary, and in a merged file of two theme dictionaries", "Dark",
+                Other + Themes(Include("Dark", 1)) + Merged(Merge(0)), []) { Files = [Colour("More", Dim) + Themes(Include("Dark", 2), Inline("Light", Other)), Colour("B", Dim), Colour("B", Pale)] },
+            new Held("a merged file that holds a merge alone, of one whose Dark is an include", "Dark",
+                Other + Themes(Inline("Dark", Colour("More", Dim))) + Merged(Merge(0)), [])
+            { Files = [Merged(Merge(1)), Colour("Third", Dim) + Themes(Include("Dark", 2)), Colour("B", Pale)] });
+    }
+
+    [AvaloniaFact]
+    public void An_inline_theme_dictionary_a_merge_adds_to_an_included_one_is_drawn_and_searches_neither()
+    {
+        string[] files = [Themes(Include("Dark", 2)), Themes(Inline("Dark", Alias("B", "Target"))), Colour("Target", Pale)];
+        AssertHeldAsResolved(
+            new Held("its entry", "Dark",
+                Other + Merged(Merge(0), Merge(1)), []) { Files = [files[0], Themes(Inline("Dark", Colour("B", Dim))), files[2]] },
+            new Held("its alias of a key the included one and the application hold", "Dark",
+                Other + Merged(Merge(0), Merge(1)), [Colour("Target", Dim)]) { Files = files },
+            new Held("its alias of a key the included one and the dictionary around both hold", "Dark",
+                Other + Colour("Target", Dim) + Merged(Merge(0), Merge(1)), []) { Files = files });
+    }
+
     private static string Brush(string color, string opacity, string key = "B") =>
         "<SolidColorBrush x:Key=\"" + key + "\" Color=\"" + color + "\" Opacity=\"" + opacity + "\" />";
 
@@ -236,6 +288,20 @@ public sealed class DrawnColourTests : IDisposable
     private static string Variants(string byDefault, string dark) =>
         "<ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key=\"Default\">" + byDefault
         + "</ResourceDictionary><ResourceDictionary x:Key=\"Dark\">" + dark + "</ResourceDictionary></ResourceDictionary.ThemeDictionaries>";
+
+    private static string Themes(params string[] slots) =>
+        "<ResourceDictionary.ThemeDictionaries>" + string.Concat(slots) + "</ResourceDictionary.ThemeDictionaries>";
+
+    private static string Inline(string variant, string resources) => "<ResourceDictionary x:Key=\"" + variant + "\">" + resources + "</ResourceDictionary>";
+
+    /// <summary>A theme dictionary that includes the case's file numbered <paramref name="file"/>.</summary>
+    private static string Include(string variant, int file) => "<ResourceInclude x:Key=\"" + variant + "\" Source=\"/File" + file + ".axaml\" />";
+
+    private static string Merged(params string[] dictionaries) =>
+        "<ResourceDictionary.MergedDictionaries>" + string.Concat(dictionaries) + "</ResourceDictionary.MergedDictionaries>";
+
+    /// <summary>A merge of the case's file numbered <paramref name="file"/>.</summary>
+    private static string Merge(int file) => "<MergeResourceInclude Source=\"/File" + file + ".axaml\" />";
 
     private static string ThemeMarkup(string resources) =>
         "<Styles " + Namespaces + Local + "><Styles.Resources><ResourceDictionary>" + resources + "</ResourceDictionary></Styles.Resources></Styles>";
@@ -417,7 +483,7 @@ public sealed class DrawnColourTests : IDisposable
         ThemeVariant? requested = application.RequestedThemeVariant;
         try
         {
-            Styles theme =(Styles)AvaloniaRuntimeXamlLoader.Load(ThemeMarkup(held.Theme), typeof(DrawnColourTests).Assembly);
+            Styles theme = LoadTheme(held);
             ResourceDictionary merged = new();
             foreach (string merge in held.Merges)
             {
@@ -452,18 +518,29 @@ public sealed class DrawnColourTests : IDisposable
         }
     }
 
+    /// <summary>The case's theme, compiled together with the files it names, each before the one that names it.</summary>
+    private static Styles LoadTheme(Held held)
+    {
+        List<RuntimeXamlLoaderDocument> documents = [.. held.Files
+            .Select((file, i) => new RuntimeXamlLoaderDocument(new Uri("avares://Drawn/File" + i + ".axaml"), DictionaryMarkup(file)))
+            .Reverse()];
+        documents.Add(new RuntimeXamlLoaderDocument(new Uri("avares://Drawn/Theme.axaml"), ThemeMarkup(held.Theme)));
+        return (Styles)AvaloniaRuntimeXamlLoader.LoadGroup(documents, new RuntimeXamlLoaderConfiguration { LocalAssembly = typeof(DrawnColourTests).Assembly })[^1]!;
+    }
+
     /// <summary>The colour the centre of a window holding <paramref name="content"/> is drawn in, read from the frame Skia renders.</summary>
     internal static AuditColor Paint(Control content, ThemeVariant? variant)
     {
-        Window window = new() { Width = 40, Height = 40, Content = content };
+        Window window = new() { Width = 40, Height = 40 };
         if (variant is not null)
         {
             window.RequestedThemeVariant = variant;
         }
 
-        window.Show();
         try
         {
+            window.Content = content;
+            window.Show();
             Dispatcher.UIThread.RunJobs();
             using WriteableBitmap frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Skia rendered no frame.");
             using ILockedFramebuffer buffer = frame.Lock();
@@ -478,6 +555,14 @@ public sealed class DrawnColourTests : IDisposable
         }
         finally
         {
+            // A window hears the application's resources change until it is collected, closed or not, so what it painted would
+            // look its colour up among the next case's while they are put in place. Disposing the binding ends that;
+            // ClearValue leaves it, and taking the element out of the window looks the colour up once more.
+            if (content is Border { Child: Border painted })
+            {
+                BindingOperations.GetBindingExpressionBase(painted, Border.BackgroundProperty)?.Dispose();
+            }
+
             window.Close();
         }
     }
@@ -502,6 +587,11 @@ public sealed class DrawnColourTests : IDisposable
         File.Copy(Path.Combine(ProjectDirectory(), "Fixtures", "Drawn", "XClassPalette.axaml"), Path.Combine(directory, "XClassPalette.axaml"));
         string theme = Path.Combine(directory, "Theme.axaml");
         File.WriteAllText(theme, ThemeMarkup(held.Theme));
+        for (int i = 0; i < held.Files.Length; i++)
+        {
+            File.WriteAllText(Path.Combine(directory, "File" + i + ".axaml"), DictionaryMarkup(held.Files[i]));
+        }
+
         List<string> merges = [];
         foreach (string merge in held.Merges)
         {
@@ -554,5 +644,9 @@ public sealed class DrawnColourTests : IDisposable
     /// <param name="Theme">The resources of the theme in the application's styles, which the audit reads as a theme's entry.</param>
     /// <param name="Merges">The dictionaries a configuration merges after the theme, in the application's resources, the last searched first.</param>
     /// <param name="Tokens">A consumer's tokens, in the application's resources and searched before the merged files; none when <c>null</c>.</param>
-    private sealed record Held(string What, string Variant, string Theme, string[] Merges, string? Tokens = null);
+    private sealed record Held(string What, string Variant, string Theme, string[] Merges, string? Tokens = null)
+    {
+        /// <summary>The dictionaries of the files the theme names as <c>/File0.axaml</c>, <c>/File1.axaml</c> and on, each naming only later ones.</summary>
+        public string[] Files { get; init; } = [];
+    }
 }

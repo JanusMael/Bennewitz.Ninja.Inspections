@@ -488,6 +488,18 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 ---
 
+### A `ResourceInclude` in `ThemeDictionaries` can vanish when a `MergeResourceInclude` brings a dictionary for the same variant
+
+**Symptom:** A dictionary includes its dark palette, `<ResourceInclude x:Key="Dark" Source="Dark.axaml" />` under `ThemeDictionaries`, and merges a file by `MergeResourceInclude` that has a `Dark` theme dictionary of its own. The build is clean, and none of `Dark.axaml`'s keys is found.
+
+**Cause:** A `MergeResourceInclude` is no include at run time. The XAML compiler puts the merged file's content into the including dictionary, before most of what that dictionary holds itself, so the merged file's `Dark` comes first. Of two theme dictionaries for one variant it keeps the first: it adds a later inline `<ResourceDictionary x:Key="Dark">`'s entries to that one, and drops a later `ResourceInclude`. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, and measured.
+
+⚠ **Two dictionaries brought together that share a key throw `ArgumentException` when they load,** where two merged dictionaries would let the last one win.
+
+**Fix:** Include the second file with `ResourceInclude` in `MergedDictionaries`, which keeps it a dictionary of its own, or write the variant's theme dictionaries inline on both sides. The theme audit reads merged files as the compiler does, so a key lost this way is undefined in its report.
+
+Measured on Avalonia 12.1.3, headless on Windows, each group of files compiled together at run time by `AvaloniaRuntimeXamlLoader.LoadGroup`, and drawn by `DrawnColourTests`.
+
 ### A THEMED resource looked up with a null variant resolves to NOTHING
 
 **Symptom:** A brush token you just added produces a plausible colour that is nonetheless the wrong one, and is identical in light and dark.
