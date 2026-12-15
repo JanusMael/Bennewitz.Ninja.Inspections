@@ -318,6 +318,9 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         /// <summary>Found by name; not the object <see cref="Control.BackgroundProperty"/> holds.</summary>
         public static readonly FakeBackgroundProperty BackgroundProperty = new();
 
+        /// <summary>An attached property no control has, which a theme binds and a selector asks about.</summary>
+        public static readonly FakeProperty ShadeProperty = new();
+
         /// <summary>The accessor that makes it an attached property.</summary>
         /// <param name="control">The control.</param>
         /// <param name="value">The brush.</param>
@@ -327,6 +330,20 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         /// <param name="control">The control.</param>
         /// <returns>Nothing; only the accessor's existence matters.</returns>
         public static object? GetBackground(Control control) => null;
+    }
+
+    /// <summary>Another class with an attached <c>Shade</c>, its own.</summary>
+    public static class OtherPaint
+    {
+        /// <summary>Its own, not the object <see cref="Paint.ShadeProperty"/> holds.</summary>
+        public static readonly FakeProperty ShadeProperty = new();
+    }
+
+    /// <summary>A class whose field holds <see cref="Paint"/>'s own <c>Shade</c>.</summary>
+    public static class PaintAlias
+    {
+        /// <summary>The object <see cref="Paint.ShadeProperty"/> holds.</summary>
+        public static readonly FakeProperty ShadeProperty = Paint.ShadeProperty;
     }
 
     /// <summary>A consumer's binding, which markup writes as an element or an extension of its own name.</summary>

@@ -213,7 +213,7 @@ value the template's markup gives an element ranks below a style with a conditio
 so one they may replace is not decided. A style that paints the rows only for `:pointerover` leaves
 the state they start in as it was, and so do ones for `:disabled` and `:selected`, unless markup may
 disable or select the rows from the start. Anything in the scan that sets `IsEnabled` to anything but
-`True`, or gives a button a `Command`, in any spelling the XAML compiler takes, may disable them,
+`True`, or gives a control a `Command`, in any spelling the XAML compiler takes, may disable them,
 since a control disabled anywhere disables all it holds; a list, its theme or its type that always
 selects a row, as a `TabControl` does, or the selection, or an editable combo box's `Text`, that
 markup gives a list, in any spelling, may select one. A `:selected`

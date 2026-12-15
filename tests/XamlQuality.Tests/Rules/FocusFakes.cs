@@ -405,6 +405,9 @@ public class Button : TemplatedControl
     static Button() => FocusableProperty.OverrideDefaultValue(typeof(Button), true);
 }
 
+/// <summary>A key binding, which is no control, as the framework's is not.</summary>
+public class KeyBinding : AvaloniaObject;
+
 /// <summary>Unfocusable itself, with a template that may hold something focusable.</summary>
 public class Expander : TemplatedControl;
 

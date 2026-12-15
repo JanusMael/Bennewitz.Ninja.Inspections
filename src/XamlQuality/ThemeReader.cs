@@ -600,9 +600,8 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
     /// <param name="theme">The theme.</param>
     /// <param name="property">The property, named without an owner.</param>
     /// <param name="which">
-    /// The setters for <paramref name="property"/>, after any owner, that count, the last of them winning, as for a
-    /// property a style's selector names, which is matched by its name; else only one for the property of the control
-    /// the theme targets.
+    /// The setters for <paramref name="property"/>, after any owner, that count, the last of them winning, as for the
+    /// property a style's selector names; else only one for the property of the control the theme targets.
     /// </param>
     internal (Found Found, ChainEnd End) InBaseState(Definition theme, string property, Func<XElement, bool>? which = null)
     {
@@ -861,6 +860,27 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
         return !Same(held, own) ? Ownership.Other
             : spelling == OwnerSpelling.AttachedInstance ? Ownership.Bound
             : Ownership.Own;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="property"/>, written after <paramref name="one"/> and after <paramref name="other"/>, or
+    /// alone, against a control of type <paramref name="type"/>, is one property: the two are written alike, or the public
+    /// field each names holds it. <c>false</c> where a field cannot be read, or an owner found.
+    /// </summary>
+    internal bool IsOneProperty(Owner? one, Owner? other, string property, Type type)
+    {
+        if (one?.Local == other?.Local && one?.Namespace == other?.Namespace)
+        {
+            return true;
+        }
+
+        return Same(Held(one), Held(other));
+
+        object? Held(Owner? owner) =>
+            owner is null ? _types.OwnPropertyOf(type, property).Property
+            : (owner.IsFramework ? _types.Resolve(owner.Local).Type : _types.TypeIn(owner.Namespace, owner.Local)) is { } holder
+                ? _types.PublicPropertyOf(holder, property).Property
+                : null;
     }
 
     /// <summary>Whether two fields hold one property, as <c>AvaloniaProperty.Equals</c> compares them.</summary>

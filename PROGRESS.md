@@ -433,6 +433,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #203 | `BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a theme where the framework applies it: each theme in a `BasedOn` chain by its own `TargetType`, nested styles and all; the implicit theme for rows that an `ItemContainerTheme` does not apply to; and, where a `StyleKeyOverride` returns its key other than by a `typeof`, every theme and style that may be that control's named in `Skipped`. Measured above. `tests/XamlQuality.Tests/Mutations/theme-applies.json`, 15 mutations, all as declared | **Either way**: a property that only a theme for another type sets no longer counts, so a key binding nothing can take, or a row nothing names, is now reported, and a null `Background` the rows never take no longer is. **Out of `Skipped`**: a list whose rows or whose own theme is for another type is now decided by what applies instead, unless nothing gives the list a template. **Into `Skipped`**: a control whose style key is not read, where an implicit theme or a style for one of its bases sets what the rule reads. No line moves on the pinned real code |
 | PR #204 | `BNXQ1009` reads what names a list or tab row through the one presenter its automation peer reads, the `ContentPresenter` named `PART_ContentPresenter` in the template the row has, where it read the item template whatever the row showed; and a generated tab by the theme the application loads, since Semi's tab template names that presenter otherwise, as the developer decided on 2026-12-15. New API, permanent: the enum `AvaloniaTheme` and `ItemContainerNameRule.Theme`, which states the theme where the scan does not show it. Measured above. `tests/XamlQuality.Tests/Mutations/row-presenters.json`, 21 mutations, all as declared | **Stricter**: rows whose own template shows their peer no item template, rows whose item template is for another type, and, in an application seen to load Semi, tabs whose items write no `ToString()`, are now reported; write a `ToString()`, or set `AutomationProperties.Name` in the `ItemContainerTheme`. **Laxer**: rows that their own template names by a text or a template of its own are no longer reported. **Into `Skipped`**: a tab that the themes would name differently, where the scan shows no theme, until the test sets `Theme`; rows that a style or their theme gives a content, a header or a template for either beside an item template; rows that a style may give another template, in some state or for some rows; and rows whose template shows their peer no item template, where markup does not give the items' type. No line moves on the pinned real code |
 | PR #205 | Two readings the rules left undecided. A type written through a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they reference, maps: an owner, a theme's target and a data type, in `BNXQ1005`, `BNXQ1009` and `BNXQ1010`. And, in `BNXQ1009`, a `DataContext` set on the way to a list: the list's binding starts at the type the `DataContext`'s own compiled binding reads. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `MT01`, `MT02` and `DC01` to `DC12`; `tests/XamlQuality.Tests/Mutations/mapped-types.json` is the set. | **Stricter**: lists, rows and properties that were in `Skipped` for either reason are now decided, so a finding may appear where a skip was, and a consumer that counts its skips sees fewer. No line moves on the pinned real code |
+| PR #206 | `BNXQ1010` reads two things by what they are and not by their name: the property a style's selector asks about, by the field its owner holds, where the rows' theme binds one of that name to each item; and a `Command`, which counts as disabling only on a control, or on an element whose type does not resolve, so a `KeyBinding`'s disables nothing. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `PS01` to `PS04c`; `tests/XamlQuality.Tests/Mutations/selector-owner.json` is the set. | **Either way**: rows whose style asks for another owner's property of the name leave the findings for `Skipped`; rows a `:disabled` style paints, that were in `Skipped` only for a `KeyBinding`'s `Command`, are now reported. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -826,22 +827,14 @@ None open.
   Fluent's combo and tab rows carry one, the WPF-to-Avalonia port's real finding becomes a skip, and
   the markup that makes `:disabled` a start state there is a `KeyBinding`'s `Command`, which disables
   nothing.
-  Two narrower readings were set aside, each a change of its own since each can add findings:
-  - Count a `Command` only on a control whose type overrides `IsEnabledCore`, as `Button`,
-    `SplitButton` and `MenuItem` do at 12.1.3, or a consumer's own does, and on a type that does not
-    resolve. Still sound, and a skip would no longer cite a `KeyBinding`; it recovers no finding on
-    the port or ClaudeForge, since both bind `IsEnabled` on buttons and panels.
+  Since PR #206 a `Command` counts only on a control, or on an element whose type does not resolve, so a
+  `KeyBinding`'s no longer does. A narrower reading still was set aside, a change of its own since it can
+  add findings:
   - Read `IsEnabled` and `Command` only where markup can be a visual ancestor of the rows or of a part:
     the list and its ancestors, its items panel and template, the rows' template, where its view is
     used by its `x:Class`, and setters anywhere, falling back to anywhere where a view's placement
     cannot be traced. It recovers the port's finding under the plant; a view shown through a data
     template or a view locator is its weak spot.
-- **`BNXQ1010` matches a style's property selector by the property's name, whatever owner it is
-  written after.** So `[(p|Paint.Shade)=True]` is taken for a property the rows' theme binds to each
-  item wherever the theme binds any `Shade`, the row's own or an attached one. Found while fixing the
-  owner reading for the rule's other spellings, and declared in its remarks; reading the selector's
-  owner as the setters' is read, by the property its field holds, is a change of its own, since it can
-  add findings.
 - **`BNXQ1010` takes four readings as true without proving them**, each named in its remarks: a
   `:selected` style picks only some rows, which a list of one row, or one that selects every row,
   makes every row; a type's own markup, or its base's, applies, which it does only where its

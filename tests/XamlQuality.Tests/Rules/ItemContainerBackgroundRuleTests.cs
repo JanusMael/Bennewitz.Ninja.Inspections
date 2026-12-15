@@ -559,10 +559,20 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
                                                     + Style("^[Tag=recent]", Background("Transparent"))))));
 
         // An attached property, bound to each item and asked for after its owner, as a selector names one.
-        string attached = "<Setter xmlns:p=\"using:XamlQuality.Tests.Rules.ItemFakes\" Property=\"p:Paint.Shade\" Value=\"{Binding Kind}\" />";
-        AssertNullWhereDrawn(Test(View(List(Themed), Theme(attached + Style("^[(p|Paint.Shade)=recent]", Background("Transparent"))))));
+        const string Attached = "<Setter Property=\"p:Paint.Shade\" Value=\"{Binding Kind}\" />";
+        AssertNullWhereDrawn(Test(View(List(Themed), Asking("^[(p|Paint.Shade)=recent]"))));
         AssertNullWhereDrawn(Test(View(List(Themed),
-            Theme(attached + Style("^[(p|Paint.Shade)=True]", Style("^[(p|Paint.Shade)=recent]", Background("Transparent")))))));
+            Prefixed(Theme(Attached + Style("^[(p|Paint.Shade)=True]", Style("^[(p|Paint.Shade)=recent]", Background("Transparent"))))))));
+
+        // The property is the one its owner's field holds, through whatever class it is named: another class's of that name
+        // is the same for every row, which may be all of them, and one that cannot be read may be either.
+        AssertNullWhereDrawn(Test(View(List(Themed), Asking("^[(p|PaintAlias.Shade)=recent]"))));
+        AssertSkipped(Test(View(List(Themed), Asking("^[(p|OtherPaint.Shade)=recent]"))));
+        AssertSkipped(Test(View(List(Themed), Asking("^[(p|Nowhere.Shade)=recent]"))));
+
+        static string Asking(string selector) => Prefixed(Theme(Attached + Style(selector, Background("Transparent"))));
+        static string Prefixed(string theme) =>
+            theme.Replace("<ControlTheme ", "<ControlTheme xmlns:p=\"using:XamlQuality.Tests.Rules.ItemFakes\" ", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -745,6 +755,13 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
         Write("Other.axaml", "<UserControl " + Header + "><Button Command=\"{Binding Go}\" /></UserControl>");
         AssertSkipped(Test(View(List(Themed), theme)));
         Write("Other.axaml", "<Styles " + Header + "><Style Selector=\"Button\"><Setter Property=\"Command\" Value=\"{Binding Go}\" /></Style></Styles>");
+        AssertSkipped(Test(View(List(Themed), theme)));
+
+        // A command on what is no control disables nothing: measured for a KeyBinding on the list, whose command never
+        // executed. One on an element whose type does not resolve may be a control's.
+        Write("Other.axaml", "<UserControl " + Header + "><UserControl.KeyBindings><KeyBinding Gesture=\"F5\" Command=\"{Binding Go}\" /></UserControl.KeyBindings></UserControl>");
+        AssertNullWhereDrawn(Test(View(List(Themed), theme)));
+        Write("Other.axaml", "<UserControl " + Header + "><Unknowable Command=\"{Binding Go}\" /></UserControl>");
         AssertSkipped(Test(View(List(Themed), theme)));
         Write("Other.axaml", "<UserControl " + Header + "><Button IsEnabled=\"{Binding Ready}\" /></UserControl>");
         AssertSkipped(Test(View(List(Themed), theme)));

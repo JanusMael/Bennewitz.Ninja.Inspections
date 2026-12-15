@@ -137,7 +137,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// selected, focused or disabled leaves the state rows start in as it was, so it is passed over. Rows that
 /// markup may disable or select from the start are the exception. Wherever markup in the scan sets
 /// <c>IsEnabled</c> to anything but <c>True</c>, as an attribute, a property element or a setter, or gives a
-/// control a <c>Command</c>, which disables a button or a menu item while it cannot execute, in any spelling
+/// control a <c>Command</c>, which disables a button or a menu item while it cannot execute, where one on a
+/// <c>KeyBinding</c>, which is no control, disables nothing, in any spelling
 /// Avalonia takes, after an owner such as <c>InputElement.IsEnabled</c>, in parentheses, or in a setter's
 /// <c>Setter.Property</c> element included,
 /// <c>:disabled</c> is read as a state rows, and what their template holds, may start in: an element is
@@ -188,8 +189,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// paints, likewise. <b>Taken as a brush, not proved:</b> a value that is a resource or a static member.
 /// <b>Taken to resolve, not proved:</b> a binding, which answers its <c>FallbackValue</c> instead where
 /// its path fails. <b>Taken as picking only some rows, not proved:</b> a style asking for a property the
-/// rows' theme binds to each row's item, which data true of every item would make pick them all, the property
-/// matched by its name whatever owner the selector writes it after; and one
+/// rows' theme binds to each row's item, which data true of every item would make pick them all; and one
 /// asking for <c>:selected</c> where rows may start selected, which a list of one row, or one that selects
 /// every row, would make pick them all. <b>Taken as starting enabled and unselected, not proved:</b> rows no
 /// markup in the scan disables or selects, which code, or markup outside the scan, may. <b>Taken as
@@ -500,7 +500,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
     /// whether the rows' theme binds a property to each row's item, and the states they may start in.
     /// </summary>
     private sealed record RowsPicking(
-        string StyleKey, IReadOnlyCollection<string> Chain, string HostKey, IReadOnlyCollection<string> HostChain, Func<string, bool> BoundToEachItem,
+        string StyleKey, IReadOnlyCollection<string> Chain, string HostKey, IReadOnlyCollection<string> HostChain, Func<XElement, string, bool> BoundToEachItem,
         Starting Starting)
     {
         /// <summary>How far <paramref name="style"/> picks these rows in the state they start in.</summary>
@@ -745,7 +745,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             // How a style picks these rows: by their type, by the host, by what their theme binds to each item,
             // and by the states they may start in.
             RowsPicking picking = new(styleKey, chain, _types.StyleKeyOf(type).Name, _types.SelectorChainOf(type),
-                property => BoundToEachItem(containerTheme, property), _starting);
+                (style, asked) => BoundToEachItem(containerTheme, container, style, asked), _starting);
 
             // A style written with no type that may pick the rows and give them a theme or a template changes
             // what draws them, as one naming them does.
@@ -948,7 +948,8 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         /// <remarks>
         /// ⚠ A button or a menu item is disabled while its command cannot execute, by the <c>IsEnabledCore</c> of
         /// <c>Button</c>, <c>SplitButton</c> and <c>MenuItem</c> at 12.1.3, and so is all it holds, which markup
-        /// cannot tell from the start.
+        /// cannot tell from the start. A <c>Command</c> on what is no control, such as a <c>KeyBinding</c>, disables
+        /// nothing, by <see cref="CommandMayDisable"/>.
         /// </remarks>
         private IEnumerable<string> DisablingIn(XamlFile file)
         {
@@ -969,7 +970,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                     {
                         yield return $"the {element.Name.LocalName} at {Where(file, element)} sets IsEnabled to {enabled.Shown}";
                     }
-                    else if (GivenInAnySpelling(element, file, "Command").FirstOrDefault(GivesACommand) is { } command)
+                    else if (GivenInAnySpelling(element, file, "Command").FirstOrDefault(GivesACommand) is { } command && CommandMayDisable(element))
                     {
                         yield return $"the {element.Name.LocalName} at {Where(file, element)} sets Command to {command.Shown}, which disables a "
                                      + "button or a menu item while it cannot execute";
@@ -977,6 +978,19 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 }
             }
         }
+
+        /// <summary>
+        /// Whether a <c>Command</c> on <paramref name="element"/> may disable what it holds: where it takes part in input,
+        /// or its type does not resolve.
+        /// </summary>
+        /// <remarks>
+        /// ⚠ A <c>KeyBinding</c> is no <c>InputElement</c> at 12.1.3, nor is a <c>NativeMenuItem</c>, so neither has an
+        /// <c>IsEnabled</c> that anything inherits: measured, rows whose list held a <c>KeyBinding</c> with a command
+        /// that could not execute started enabled. A consumer's control may disable itself in its own code, so any control counts,
+        /// one with no <c>IsEnabledCore</c> of its own included.
+        /// </remarks>
+        private bool CommandMayDisable(XElement element) =>
+            _types.Resolve(element.Name.LocalName) is { Kind: not ElementKind.Other };
 
         /// <summary>Whether a value of <c>Command</c> gives a command: anything but <c>{x:Null}</c> or nothing.</summary>
         private static bool GivesACommand(Setting value) =>
@@ -1304,12 +1318,30 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 : null;
 
         /// <summary>
-        /// Whether the rows' theme, in the state rows start in, binds <paramref name="property"/> to each row's item,
-        /// after any owner, as a style's selector names it: an attached property, such as one a row's item highlights by,
-        /// as surely as the row's own.
+        /// Whether the rows' theme, in the state rows start in, binds to each row's item the property that
+        /// <paramref name="asked"/>, in the selector of <paramref name="style"/>, names: an attached property, such as one
+        /// a row's item highlights by, as surely as the row's own.
         /// </summary>
-        private bool BoundToEachItem(Definition? theme, string property) =>
-            theme is not null && _themes.InBaseState(theme, property, _ => true).Found.Setting is { } value && IsBoundToTheItem(value);
+        /// <remarks>
+        /// ⚠ <b>The property, not its name.</b> Two owners' properties of one name are two, and a selector compares the
+        /// one its own owner holds: measured, a style asking for <c>(p|OtherFlags.On)=False</c>, which no row sets, painted
+        /// every row where the theme bound <c>Flags.On</c>, and one asking through a class whose field holds
+        /// <c>Flags.On</c> itself picked the rows that one did. One that cannot be told apart is not taken as bound.
+        /// </remarks>
+        private bool BoundToEachItem(Definition? theme, Type row, XElement style, string asked)
+        {
+            if (theme is null)
+            {
+                return false;
+            }
+
+            string property = ResourceScope.PropertyName(asked);
+            Owner? owner = ResourceScope.OwnerOf(asked, style);
+            return _themes.InBaseState(theme, property, setter => _themes.IsOneProperty(
+                           ResourceScope.OwnerOf(ResourceScope.SetterProperty(setter)!, setter), owner, property, row))
+                       .Found.Setting is { } value
+                   && IsBoundToTheItem(value);
+        }
 
         /// <summary>
         /// Whether a value is bound to the data context, which on a row is its item: a binding with no source,
