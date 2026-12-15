@@ -1406,7 +1406,8 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         "gives them a Content at View.axaml:1")]
     [InlineData(
         "<ControlTheme x:Key=\"Row\" TargetType=\"ListBoxItem\"><Setter Property=\"Template\"><ControlTemplate><Border><Border.DataTemplates>"
-        + "<DataTemplate><TextBlock Text=\"x\" /></DataTemplate></Border.DataTemplates><ContentPresenter /></Border></ControlTemplate></Setter></ControlTheme>",
+        + "<DataTemplate><TextBlock Text=\"x\" /></DataTemplate></Border.DataTemplates>"
+        + "<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" /></Border></ControlTemplate></Setter></ControlTheme>",
         "declares data templates at View.axaml:1")]
     public void WhatTheRowsThemeGivesThemToPresent_IsSkipped(string theme, string why)
     {
@@ -1445,6 +1446,492 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         Assert.Contains("so it may be searched before the UserControl's own", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
     }
 
+    // ── What the rows' own template shows their peer ───────────────────────────
+
+    private const string TakesBoth = "Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\"";
+
+    private const string TakesContent = "Content=\"{TemplateBinding Content}\"";
+
+    private const string TakesTheHeader = "Content=\"{TemplateBinding Header}\" ContentTemplate=\"{TemplateBinding HeaderTemplate}\"";
+
+    /// <summary>The presenter a row's peer reads, with <paramref name="attributes"/>, holding <paramref name="held"/>.</summary>
+    private static string Presenter(string attributes = TakesBoth, string held = "") =>
+        $"<ContentPresenter Name=\"PART_ContentPresenter\" {attributes}>{held}</ContentPresenter>";
+
+    private static string TemplateSetter(string content) =>
+        $"<Setter Property=\"Template\"><ControlTemplate>{content}</ControlTemplate></Setter>";
+
+    /// <summary>An <c>ItemContainerTheme</c> that gives the rows <paramref name="content"/> as their template.</summary>
+    private static string RowTemplate(string content, string setters = "", string host = "ListBox", string row = "ListBoxItem") =>
+        $"<{host}.ItemContainerTheme><ControlTheme TargetType=\"{row}\">{setters}{TemplateSetter(content)}</ControlTheme></{host}.ItemContainerTheme>";
+
+    /// <summary>A list of typed items whose item template's <c>TextBlock</c> root names the rows wherever their peer reads it.</summary>
+    private static string NamedBy(string inner, string host = "ListBox") =>
+        TypedView(Bound("{Binding Plain}", Template(TextRoot, host: host) + inner, host: host));
+
+    /// <summary>The peer reads the presenter named <c>PART_ContentPresenter</c>, wherever the rows' own template holds it.</summary>
+    [Theory]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" />")]
+    [InlineData("<Border><ContentPresenter x:Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" /></Border>")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{Binding Content, RelativeSource={RelativeSource TemplatedParent}}\" ContentTemplate=\"{TemplateBinding ContentControl.ContentTemplate}\" />")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\"><ContentPresenter.Content><TemplateBinding Property=\"Content\" /></ContentPresenter.Content>"
+                + "<ContentPresenter.ContentTemplate><TemplateBinding Property=\"ContentTemplate\" /></ContentPresenter.ContentTemplate></ContentPresenter>")]
+    public void ARowTemplateThatShowsItsPeerTheItemTemplate_IsRead(string template)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(template)));
+
+        AssertNamed(Run());
+    }
+
+    /// <summary>
+    /// ⛔ Rows whose own template shows their peer nothing are named by <c>ToString()</c>, whatever their item template
+    /// shows. Measured: each was named by its type's full name.
+    /// </summary>
+    [Theory]
+    [InlineData("<ContentPresenter Name=\"Other\" Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" />", "is named PART_ContentPresenter")]
+    [InlineData("<ContentPresenter Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" />", "is named PART_ContentPresenter")]
+    [InlineData("<ContentControl Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" />", "is named PART_ContentPresenter")]
+    [InlineData("<ContentControl><ContentControl.Template><ControlTemplate><ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" />"
+                + "</ControlTemplate></ContentControl.Template></ContentControl>", "is named PART_ContentPresenter")]
+    [InlineData("<ContentPresenter><ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" /></ContentPresenter>", "is named PART_ContentPresenter")]
+    [InlineData("<Border Name=\"PART_ContentPresenter\" />", "is named PART_ContentPresenter")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" />", "sets no Content, so it shows nothing")]
+    public void ARowTemplateThatShowsItsPeerNothing_LeavesTheRowsToToString(string template, string because)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(template)));
+
+        string message = AssertUnnamed(Run()).Message;
+        Assert.Contains(because, message, StringComparison.Ordinal);
+        Assert.Contains("Set AutomationProperties.Name, bound to what each item shows, in the ItemContainerTheme", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A null template presents nothing. Measured.</summary>
+    [Fact]
+    public void ANullRowTemplate_LeavesTheRowsToToString()
+    {
+        Write("View.axaml", NamedBy("<ListBox.ItemContainerTheme><ControlTheme TargetType=\"ListBoxItem\"><Setter Property=\"Template\" Value=\"{x:Null}\" />"
+                                    + "</ControlTheme></ListBox.ItemContainerTheme>"));
+
+        Assert.Contains("is null, so they present nothing", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An item whose type writes a <c>ToString()</c> names its row by it, wherever the row falls to it.</summary>
+    [Fact]
+    public void ARowTemplateThatShowsItsPeerNothing_LeavesAToStringToNameTheRows()
+    {
+        Write("View.axaml", View(Items(Template(PanelRoot, "m:NamedItem") + RowTemplate("<Border />"))));
+
+        AssertNamed(Run());
+    }
+
+    /// <summary>A <c>DisplayMemberBinding</c> names the rows only through the presenter their peer reads. Measured.</summary>
+    [Theory]
+    [InlineData("PART_ContentPresenter", true)]
+    [InlineData("Other", false)]
+    public void ADisplayMemberBinding_NamesTheRowsOnlyWhereTheirPeerReadsIt(string name, bool named)
+    {
+        Write("View.axaml", TypedView(Bound("{Binding Plain}", RowTemplate($"<ContentPresenter Name=\"{name}\" {TakesBoth} />"),
+            "DisplayMemberBinding=\"{Binding Label}\"")));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            AssertUnnamed(Run());
+        }
+    }
+
+    /// <summary>
+    /// A presenter with no <c>ContentTemplate</c> shows the item through a data template chosen by its type, not through the
+    /// item template. Measured, with and without one.
+    /// </summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(TextRoot, true)]
+    [InlineData(PanelRoot, false)]
+    public void APresenterWithNoContentTemplate_ShowsADataTemplateChosenByType(string root, bool named)
+    {
+        string templates = root.Length == 0 ? "" : $"<ListBox.DataTemplates>{DataTemplate("DataType=\"m:PlainItem\"", root)}</ListBox.DataTemplates>";
+        Write("View.axaml", NamedBy(RowTemplate(Presenter(TakesContent)) + templates));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("takes no ContentTemplate, so no item template", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Where the source does not give the items' type, the item template's own declares it, shown or not.</summary>
+    [Fact]
+    public void AnItemTemplateTheRowsDoNotShow_StillDeclaresTheItemsType()
+    {
+        Write("View.axaml", View(Items(Template(TextRoot) + RowTemplate(Presenter(TakesContent)))));
+
+        AssertUnnamed(Run());
+    }
+
+    /// <summary>A template the rows' own template gives its presenter is what names them. Measured, each root.</summary>
+    [Theory]
+    [InlineData(TextRoot, true)]
+    [InlineData(PanelRoot, false)]
+    public void APresentersOwnContentTemplate_IsReadInPlaceOfTheItemTemplate(string root, bool named)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(Presenter(TakesContent,
+            $"<ContentPresenter.ContentTemplate><DataTemplate>{root}</DataTemplate></ContentPresenter.ContentTemplate>"))));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("the template the rows' own template gives its presenter", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>What the presenter holds as markup content is what it shows. Measured: a text named the rows, a Border did not.</summary>
+    [Theory]
+    [InlineData("<TextBlock Text=\"Held\" />", true)]
+    [InlineData("<Border AutomationProperties.Name=\"Held\" />", true)]
+    [InlineData("<Border Height=\"10\" />", false)]
+    [InlineData("<ContentPresenter.Content><Border Height=\"10\" /></ContentPresenter.Content>", false)]
+    public void WhatAPresenterHoldsAsMarkupContent_NamesTheRows(string held, bool named)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(Presenter(string.Empty, held))));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("what the presenter of the rows' own template holds", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>What a row's own template shows its peer in a way the rule does not follow is named, not guessed.</summary>
+    [Theory]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding Tag}\" />", "from the rows' Tag")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Tag}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" />", "shows {TemplateBinding Tag}")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{Binding Label}\" />", "shows {Binding Label}")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content, Converter={StaticResource C}}\" />", "which this rule does not follow")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" ContentTemplate=\"{StaticResource Missing}\" />", "Missing")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\"><TextBlock Text=\"{TemplateBinding Tag}\" /></ContentPresenter>", "bound to a templated parent it does not have")]
+    [InlineData("<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\"><TextBlock Text=\"x\" /></ContentPresenter>", "gives its Content two ways")]
+    [InlineData("<Unheard Name=\"PART_ContentPresenter\" />", "does not resolve to one type")]
+    [InlineData("<Panel><ContentPresenter Name=\"PART_ContentPresenter\" /><ContentPresenter Name=\"PART_ContentPresenter\" /></Panel>", "names 2 presenters")]
+    [InlineData("<Border><Border.Styles><Style Selector=\"ContentPresenter\"><Setter Property=\"ContentTemplate\" Value=\"{StaticResource T}\" /></Style></Border.Styles>"
+                + "<ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Content}\" /></Border>", "sets ContentTemplate on a presenter in the rows' template")]
+    public void WhatTheRuleDoesNotFollowInARowTemplate_IsSkipped(string template, string why)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(template)));
+
+        Assert.Contains(why, AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A style that gives every row its template is read as a theme's is. Measured with one whose presenter is named <c>Other</c>.</summary>
+    [Theory]
+    [InlineData("PART_ContentPresenter", true)]
+    [InlineData("Other", false)]
+    public void ARowTemplateAStyleGivesEveryRow_IsRead(string name, bool named)
+    {
+        Write("View.axaml", NamedBy(
+            $"<ListBox.Styles><Style Selector=\"ListBoxItem\">{TemplateSetter($"<ContentPresenter Name=\"{name}\" {TakesBoth} />")}</Style></ListBox.Styles>"));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            AssertUnnamed(Run());
+        }
+    }
+
+    /// <summary>A style that may give some rows another template, in some state or from another file, is named; one beside the list is not.</summary>
+    [Theory]
+    [InlineData("<ListBox.Styles><Style Selector=\"ListBoxItem:selected\"><Setter Property=\"Template\" Value=\"{x:Null}\" /></Style></ListBox.Styles>", "", true)]
+    [InlineData("", "<Styles xmlns=\"https://github.com/avaloniaui\"><Style Selector=\"ListBoxItem\"><Setter Property=\"Template\" Value=\"{x:Null}\" /></Style></Styles>", true)]
+    [InlineData("", "", false)]
+    public void ARowTemplateAStyleMayGive_IsSkipped(string inner, string elsewhere, bool skipped)
+    {
+        Write("View.axaml", TypedView(
+            Bound("{Binding Plain}", Template(TextRoot) + inner),
+            "<Border><Border.Styles><Style Selector=\"ListBoxItem\"><Setter Property=\"Template\" Value=\"{x:Null}\" /></Style></Border.Styles></Border>"));
+        if (elsewhere.Length > 0)
+        {
+            Write("Elsewhere.axaml", elsewhere);
+        }
+
+        if (skipped)
+        {
+            Assert.Contains("sets Template on a selector naming the ListBoxItem containers", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+        }
+        else
+        {
+            AssertNamed(Run());
+        }
+    }
+
+    /// <summary>A style that gives the rows' presenter something else to show is not evaluated; one for another part is nothing to it.</summary>
+    [Theory]
+    [InlineData("ContentPresenter#PART_ContentPresenter", "ContentTemplate", true)]
+    [InlineData("ContentPresenter", "Content", true)]
+    [InlineData("Border#PART_Root", "Content", false)]
+    [InlineData("ContentPresenter#PART_ContentPresenter", "Padding", false)]
+    public void AStyleThatReachesTheRowsPresenter_IsSkippedWhereItGivesItSomethingToShow(string part, string property, bool skipped)
+    {
+        string setter = $"<Setter Property=\"{property}\" Value=\"{{StaticResource Other}}\" />";
+        string nested = RowTemplate(Presenter()).Replace("</ControlTheme>", $"<Style Selector=\"^:not(.nope) /template/ {part}\">{setter}</Style></ControlTheme>", StringComparison.Ordinal);
+        string outside = $"<ListBox.Styles><Style Selector=\"ListBoxItem:not(.nope) /template/ {part}\">{setter}</Style></ListBox.Styles>";
+        foreach (string styled in (string[])[nested, outside])
+        {
+            Write("View.axaml", NamedBy(styled));
+
+            if (skipped)
+            {
+                Assert.Contains($"sets {property} on a presenter in the rows' template", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+            }
+            else
+            {
+                AssertNamed(Run());
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a style or the rows' theme gives them to present stands in place of what the list gives them, an item template
+    /// among it. Measured: each named the rows.
+    /// </summary>
+    [Theory]
+    [InlineData("ListBox", "ListBoxItem", "Content")]
+    [InlineData("ListBox", "ListBoxItem", "ContentTemplate")]
+    [InlineData("TabControl", "TabItem", "Header")]
+    [InlineData("TabControl", "TabItem", "HeaderTemplate")]
+    public void WhatTheRowsAreGivenToPresent_OutranksTheItemTemplate(string host, string row, string property)
+    {
+        string setter = $"<Setter Property=\"{property}\" Value=\"{{StaticResource Other}}\" />";
+        Write("View.axaml", NamedBy($"<{host}.Styles><Style Selector=\"{row}\">{setter}</Style></{host}.Styles>", host));
+
+        Assert.Contains($"sets {property} on a selector naming the {row} containers", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+
+        Write("View.axaml", NamedBy($"<{host}.ItemContainerTheme><ControlTheme TargetType=\"{row}\" BasedOn=\"{{StaticResource {{x:Type {row}}}}}\">{setter}"
+                                    + $"</ControlTheme></{host}.ItemContainerTheme>", host));
+
+        Assert.Contains($"gives them a {property} at View.axaml:1", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A style for something a row holds gives the row nothing, whatever its selector passes through.</summary>
+    [Theory]
+    [InlineData("ListBoxItem ContentControl", "Content")]
+    [InlineData("ListBoxItem > ContentControl", "Template")]
+    public void AStyleForWhatARowHolds_GivesTheRowNothing(string selector, string property)
+    {
+        Write("View.axaml", NamedBy($"<ListBox.Styles><Style Selector=\"{selector}\"><Setter Property=\"{property}\" Value=\"{{x:Null}}\" /></Style></ListBox.Styles>"));
+
+        AssertNamed(Run());
+    }
+
+    /// <summary>An item template for another type is passed over for a data template that matches the items. Measured.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(TextRoot, true)]
+    public void AnItemTemplateForAnotherType_IsPassedOver(string root, bool named)
+    {
+        string templates = root.Length == 0 ? "" : $"<ListBox.DataTemplates>{DataTemplate("DataType=\"m:PlainItem\"", root)}</ListBox.DataTemplates>";
+        Write("View.axaml", TypedView(Bound("{Binding Plain}",
+            $"<ListBox.ItemTemplate>{DataTemplate("DataType=\"m:NamedItem\"")}</ListBox.ItemTemplate>{templates}")));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("is for NamedItem, which its items, PlainItem, are not", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The default template every content control has names its presenter, and takes the content: a list's rows are named by
+    /// their item template, and a tab, whose item template is its header's, is not. Measured.
+    /// </summary>
+    [Theory]
+    [InlineData("ListBox", "ListBoxItem", true)]
+    [InlineData("TabControl", "TabItem", false)]
+    public void ARowThemeBasedOnNothingWithNoTemplate_LeavesTheDefaultTemplate(string host, string row, bool named)
+    {
+        Write("View.axaml", NamedBy($"<{host}.ItemContainerTheme><ControlTheme TargetType=\"{row}\"><Setter Property=\"Padding\" Value=\"0\" /></ControlTheme></{host}.ItemContainerTheme>", host));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("ContentControl's default template, which shows no header", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>A tab is given its item template as its header's, so only a presenter that takes the header shows it. Measured, each.</summary>
+    [Theory]
+    [InlineData(TakesTheHeader, true)]
+    [InlineData(TakesBoth, false)]
+    public void ATabsOwnTemplate_ShowsTheItemTemplateByItsHeader(string takes, bool named)
+    {
+        Write("View.axaml", NamedBy(RowTemplate(Presenter(takes), host: "TabControl", row: "TabItem"), "TabControl"));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("where a tab is given its item template as its HeaderTemplate", AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>A row that registers a presenter of its own choosing may hand its peer any.</summary>
+    [Fact]
+    public void RowsThatRegisterTheirOwnPresenter_AreSkipped()
+    {
+        Write("View.axaml", NamedBy(string.Empty, "m:OwnPresenterList"));
+
+        Assert.Contains("overrides RegisterContentPresenter", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    // ── A tab under each theme ─────────────────────────────────────────────────
+
+    private XamlRuleResult RunUnder(AvaloniaTheme theme) =>
+        new ItemContainerNameRule { Theme = theme }.Analyze(XamlScanContext.Load(_root).WithAssemblies(typeof(FocusFakes.ListBox).Assembly));
+
+    private static string Application(string styles) => $"<Application {Header}><Application.Styles>{styles}</Application.Styles></Application>";
+
+    /// <summary>
+    /// ⛔ Semi's tab template hides the header from the tab's peer, and Fluent's and Simple's do not: the theme the
+    /// application loads decides, the last it names. Measured: tabs named by their labels under Fluent and Simple, and by their
+    /// items' <c>ToString()</c> under Semi.
+    /// </summary>
+    [Theory]
+    [InlineData("<FluentTheme />", true)]
+    [InlineData("<SimpleTheme />", true)]
+    [InlineData("<semi:SemiTheme xmlns:semi=\"https://irihi.tech/semi\" Locale=\"en-US\" />", false)]
+    [InlineData("<StyleInclude Source=\"avares://Avalonia.Themes.Fluent/FluentTheme.xaml\" />", true)]
+    [InlineData("<StyleInclude Source=\"avares://Avalonia.Themes.Simple/SimpleTheme.xaml\" />", true)]
+    [InlineData("<StyleInclude Source=\"avares://Semi.Avalonia/Themes/Index.axaml\" />", false)]
+    [InlineData("<FluentTheme /><Styles><SemiTheme /></Styles><StyleInclude Source=\"avares://Other/Bundle.axaml\" />", false)]
+    [InlineData("<SemiTheme /><FluentTheme />", true)]
+    [InlineData("<StyleInclude Source=\"Bundle.axaml\" />", false)]
+    public void ATabThatKeepsItsThemesTemplate_IsReadByTheThemeTheApplicationLoads(string styles, bool named)
+    {
+        Write("App.axaml", Application(styles));
+        Write("Bundle.axaml", "<Styles xmlns=\"https://github.com/avaloniaui\"><SemiTheme /></Styles>");
+        Write("View.axaml", NamedBy(string.Empty, "TabControl"));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            Assert.Contains("Semi's TabItem template names the presenter of a tab's header PART_HeaderPresenter",
+                AssertUnnamed(Run()).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Where the scan does not show the theme, or shows applications that differ, such a tab is skipped, and says what to set.</summary>
+    [Theory]
+    [InlineData("<StyleInclude Source=\"avares://Other/Bundle.axaml\" />", null)]
+    [InlineData("<FluentTheme />", "<SemiTheme />")]
+    [InlineData("<FluentTheme />", "")]
+    public void ATabWhoseThemeIsNotShown_IsSkipped(string styles, string? others)
+    {
+        Write("App.axaml", Application(styles));
+        if (others is not null)
+        {
+            Write("Other/App.axaml", Application(others));
+        }
+
+        Write("View.axaml", NamedBy(string.Empty, "TabControl"));
+
+        Assert.Contains("Set ItemContainerNameRule.Theme to it.", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>The theme a consumer states is the one read, whatever the scan shows.</summary>
+    [Theory]
+    [InlineData("", AvaloniaTheme.Fluent, true)]
+    [InlineData("", AvaloniaTheme.Simple, true)]
+    [InlineData("", AvaloniaTheme.Semi, false)]
+    [InlineData("<FluentTheme />", AvaloniaTheme.Semi, false)]
+    public void TheThemeAConsumerStates_Decides(string styles, AvaloniaTheme theme, bool named)
+    {
+        Write("App.axaml", Application(styles));
+        Write("View.axaml", NamedBy(string.Empty, "TabControl"));
+
+        if (named)
+        {
+            AssertNamed(RunUnder(theme));
+        }
+        else
+        {
+            AssertUnnamed(RunUnder(theme));
+        }
+    }
+
+    /// <summary>A theme the view's own styles load is nearer than the application's.</summary>
+    [Fact]
+    public void ANearerTheme_IsReadBeforeTheApplications()
+    {
+        Write("App.axaml", Application("<FluentTheme />"));
+        Write("View.axaml", TypedView(Bound("{Binding Plain}", Template(TextRoot, host: "TabControl"), host: "TabControl"),
+            "<UserControl.Styles><SemiTheme /></UserControl.Styles>"));
+
+        AssertUnnamed(Run());
+    }
+
+    /// <summary>Where every theme names a tab alike, or none does, no theme need be shown; nor does a list's row depend on one.</summary>
+    [Theory]
+    [InlineData("TabControl", PanelRoot, "m:PlainItem", false)]
+    [InlineData("TabControl", TextRoot, "m:NamedItem", true)]
+    [InlineData("ListBox", TextRoot, "m:PlainItem", true)]
+    public void ATabEveryThemeNamesAlike_NeedsNoTheme(string host, string root, string dataType, bool named)
+    {
+        Write("View.axaml", View(Items(Template(root, dataType, host), host: host)));
+
+        if (named)
+        {
+            AssertNamed(Run());
+        }
+        else
+        {
+            AssertUnnamed(Run());
+        }
+    }
+
+    /// <summary>A tab theme <c>BasedOn</c> the framework's keeps its template; one with a template of its own depends on no theme. Measured, each.</summary>
+    [Theory]
+    [InlineData(" BasedOn=\"{StaticResource {x:Type TabItem}}\"", "", false)]
+    [InlineData("", "<Setter Property=\"Template\"><ControlTemplate><ContentPresenter Name=\"PART_ContentPresenter\" Content=\"{TemplateBinding Header}\" "
+                    + "ContentTemplate=\"{TemplateBinding HeaderTemplate}\" /></ControlTemplate></Setter>", true)]
+    public void ATabTheme_KeepsTheThemesTemplateOnlyWhereItSetsNone(string basedOn, string setter, bool named)
+    {
+        Write("View.axaml", NamedBy($"<TabControl.ItemContainerTheme><ControlTheme TargetType=\"TabItem\"{basedOn}>{setter}</ControlTheme></TabControl.ItemContainerTheme>", "TabControl"));
+
+        if (named)
+        {
+            AssertNamed(RunUnder(AvaloniaTheme.Semi));
+        }
+        else
+        {
+            AssertUnnamed(RunUnder(AvaloniaTheme.Semi));
+        }
+    }
+
     // ── Trees and tabs ─────────────────────────────────────────────────────────
 
     /// <summary>
@@ -1473,7 +1960,10 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         AssertNamed(Run());
     }
 
-    /// <summary>A tab control's item template presents each tab's header, and names it as a list's does. Measured.</summary>
+    /// <summary>
+    /// A tab control's item template presents each tab's header, and names it as a list's does, under Fluent and Simple.
+    /// Measured.
+    /// </summary>
     [Theory]
     [InlineData(PanelRoot, false)]
     [InlineData(TextRoot, true)]
@@ -1481,7 +1971,7 @@ public sealed class ItemContainerNameRuleTests : IDisposable
     {
         Write("View.axaml", View(List(root, host: "TabControl")));
 
-        XamlRuleResult result = Run();
+        XamlRuleResult result = RunUnder(AvaloniaTheme.Fluent);
 
         if (named)
         {

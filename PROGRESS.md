@@ -397,6 +397,27 @@ Headless on Avalonia 12.1.3 under Fluent, Simple and Semi, 2026-12-15, the same 
 | A control whose `StyleKeyOverride` returns its base through a field | Takes the base's implicit theme, and a style for the base |
 | A template's `Border` whose `Theme` is for `Panel` | Draws nothing |
 
+#### What a row's peer reads of its template, measured (PR #204)
+
+Headless on Avalonia 12.1.3 under Fluent, Simple and Semi, 2026-12-15, the same under all three: the probe's cases
+`RP01` to `RP19`. Each list's item template has a `TextBlock` of the label as its root, and its items write no
+`ToString()`. *Named* is by the label, *by type* is by the type's full name.
+
+| The row's template | Measured |
+|---|---|
+| Its presenter is `PART_ContentPresenter` and takes `Content` and `ContentTemplate`, in either kind of binding, at its root or in a `Border` | Named |
+| The same presenter named `Other`; the named one inside a `ContentControl`'s own template, or held by another presenter; or a named one with no `Content` | By type |
+| The named presenter takes no `ContentTemplate` | By type; named where the list's `DataTemplates` hold one for the items with a `TextBlock` root |
+| The named presenter has a `ContentTemplate` of its own | By that template's root: named with a `TextBlock`, by type with a `StackPanel` |
+| The named presenter holds markup content | A `TextBlock`'s text names every row; a `Border` leaves them by type |
+| A row theme `BasedOn` nothing that sets no template | A list's rows named; a `TabControl`'s tabs by type, the default template showing no header |
+| A tab template whose named presenter takes `Header` and `HeaderTemplate` | Named |
+| A style sets the rows' `Content`, or their `ContentTemplate`, beside the item template | The style's is shown |
+| The item template's `DataType` is not the items' | By type |
+
+A tab that keeps its theme's template is the one thing the three themes differ on: `TB01` to `TB03` and `ZJ04`, named under
+Fluent and Simple, and by type under Semi, whose `TabItem` template names its presenter `PART_HeaderPresenter`.
+
 #### On `main`, not yet released
 
 Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
@@ -410,6 +431,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #201 | `BNXQ1004` and `BNXQ1008` read a grid as the framework does, the five readings the follow-ups listed: a shorthand split at whitespace as well as at commas; `Grid.Row`, `Grid.Column`, the spans and every size written as a property element; a control's `Width` within its `MinWidth` and `MaxWidth`; WPF's units, in WPF's markup; and, in `BNXQ1004`, a definition's own bounds. Measured headless on Avalonia 12.1.3 in a window and in a `StackPanel`, below | **Stricter** in `BNXQ1004`: a control that overflows a slot of `"Auto 16 *"`, one placed or sized by a property element, one whose larger `Width` its smaller `MinWidth` hid, one in a slot its own `MaxHeight` or `MaxWidth` cuts, an `Auto` or `*` slot included, and one in a slot or of a size in WPF's units are now reported. In `BNXQ1008`, one in an empty slot of such a shorthand, or placed there by a property element. **Laxer**: a control whose `MaxWidth` cuts it to fit, or in a slot its own `MinHeight` gives room, is no longer reported. **Moved to `Skipped`**: one in a slot of `0*`, which `BNXQ1008` reported, and one whose bound `MinWidth` or `MaxWidth` could change the answer. No line moves on the pinned real code |
 | PR #202 | Every rule reads a file without its design-time and ignorable markup, which `XamlFile.Document` now leaves out: what is in a namespace `mc:Ignorable` names, or in the designer's own, and Avalonia's `Design.*` properties, each with what it holds. Measured above | **Either way**, in any rule: a WPF control's `d:` value no longer stands for its own, so one it hid is now checked. **Laxer**: a control in a `Design.PreviewWith`, or in an ignorable namespace, is neither reported nor counted in `Inspected`, so a floor on it may need lowering. `BNXQ1009` no longer skips a list for a `d:DataContext`. A consumer's own rule that reads such markup from `XamlFile.Document` must read `XamlFile.Text`. No line moves on the pinned real code |
 | PR #203 | `BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a theme where the framework applies it: each theme in a `BasedOn` chain by its own `TargetType`, nested styles and all; the implicit theme for rows that an `ItemContainerTheme` does not apply to; and, where a `StyleKeyOverride` returns its key other than by a `typeof`, every theme and style that may be that control's named in `Skipped`. Measured above. `tests/XamlQuality.Tests/Mutations/theme-applies.json`, 15 mutations, all as declared | **Either way**: a property that only a theme for another type sets no longer counts, so a key binding nothing can take, or a row nothing names, is now reported, and a null `Background` the rows never take no longer is. **Out of `Skipped`**: a list whose rows or whose own theme is for another type is now decided by what applies instead, unless nothing gives the list a template. **Into `Skipped`**: a control whose style key is not read, where an implicit theme or a style for one of its bases sets what the rule reads. No line moves on the pinned real code |
+| PR #204 | `BNXQ1009` reads what names a list or tab row through the one presenter its automation peer reads, the `ContentPresenter` named `PART_ContentPresenter` in the template the row has, where it read the item template whatever the row showed; and a generated tab by the theme the application loads, since Semi's tab template names that presenter otherwise, as the developer decided on 2026-12-15. New API, permanent: the enum `AvaloniaTheme` and `ItemContainerNameRule.Theme`, which states the theme where the scan does not show it. Measured above. `tests/XamlQuality.Tests/Mutations/row-presenters.json`, 21 mutations, all as declared | **Stricter**: rows whose own template shows their peer no item template, rows whose item template is for another type, and, in an application seen to load Semi, tabs whose items write no `ToString()`, are now reported; write a `ToString()`, or set `AutomationProperties.Name` in the `ItemContainerTheme`. **Laxer**: rows that their own template names by a text or a template of its own are no longer reported. **Into `Skipped`**: a tab that the themes would name differently, where the scan shows no theme, until the test sets `Theme`; rows that a style or their theme gives a content, a header or a template for either beside an item template; rows that a style may give another template, in some state or for some rows; and rows whose template shows their peer no item template, where markup does not give the items' type. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -750,16 +772,14 @@ None open.
   two packages would reference each other, so a consumer of those rules adds the package. With or
   without it, an explicit check that a scan is Avalonia's would let those rules say so in `Skipped`
   rather than match nothing. Revisit when a second framework's nuances arrive.
-- **The probe's run over every case flags 18 `BNXQ1009` verdicts nobody has read.** `tools/probe.cs`
-  judges all three rules on every case it runs, and over all 655 it flags 21 verdicts. One is `ZJ05`,
-  a limit of `BNXQ1009` listed below. Two are limits `BNXQ1010` declares:
-  `K11c`, whose rows' code sets their `Background` through `SetValue`, which
-  `ElementTypes.CodeSetsPaint` does not see, and `S11b`, whose style asks for a property the rows'
-  theme binds to each item and so is taken to paint only some rows. The other 18 are `BNXQ1009` clean
-  verdicts on cases written to measure `BNXQ1010`, where every row's peer reports its item's
-  `ToString()`: `J08`, `J08b`, `J08c`, `K24`, `Q05`, `Q05c`, `Q15`, `Q16`, `R03`, `R04`, `R20`,
-  `R20b`, `V908`, `V911`, `V911b`, `X9`, `Z17` and `Z32`. None has been read against the rule;
-  reading them is a change of its own, since a fix can add findings.
+- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 678
+  they are `BNXQ1010`'s `K11c`, whose rows' code sets their `Background` through `SetValue`, which
+  `ElementTypes.CodeSetsPaint` does not see; its `S11b`, whose style asks for a property the rows'
+  theme binds to each item and so is taken to paint only some rows; and `BNXQ1009`'s `R04`, whose item
+  template is for a type its items are not, where nothing in the markup gives the items' type. An
+  item template with a `DataType` is taken to be for its list's items wherever that type is not read:
+  doubting it there would skip most lists that name one. A change that should leave the rules as they
+  were leaves that list as it is.
 - **One case reads differently now that every case shares one assembly.** `W03b`, a row template
   whose `ContentControl` holds a `Border` bound to the `ListBoxItem` ancestor in the logical tree, was
   a `BNXQ1010` finding when the scan was given judge 12's build of the probe, and is a skip in
@@ -780,39 +800,15 @@ None open.
   restore graph, transitive ones included, carries `IsTrimmable` metadata, read from
   `project.assets.json` without loading anything. Templates lands it in a plan of its own after its
   `00006`, which also decides whether `"trimming": "required"` stays.
-- **Under Semi, a tab is named by its item's `ToString()` whatever its header shows.** Semi's
-  `TabItem` template names its header presenter `PART_HeaderPresenter`, where Fluent's and Simple's
-  name it `PART_ContentPresenter`, and a tab's peer reads the presenter registered under the second
-  name, so under Semi it finds none and falls to `Content.ToString()`. Measured with the probe's tab
-  cases: `TB01` to `TB03`, whose item template's root is a `TextBlock` with the label, were named
-  `Alpha` under Fluent and Simple and `FpProbe6.Row`, the type's full name, under Semi; `TB04` and
-  `TB05`, whose tab theme's template names a `PART_ContentPresenter`, were named `Alpha` under all
-  three. `BNXQ1009` takes such tabs as named, so it misses them under Semi, and the probe flags
-  nothing, since it judges a clean verdict missed only where every theme shows the defect. Since PR
-  #81 the same holds of a tab with no item template that a data template chosen by type presents:
-  `ZJ04`, measured alike. The developer decided on 2026-12-15 how the rule reads it: such a tab is
-  reported where the scan sees the application load Semi, passes where it sees Fluent or Simple, and is
-  named in `Skipped` where it cannot tell, and a consumer's test can say which theme it runs under. That
-  setting is there because ClaudeForge, whose two generated tab strips both had the defect until their
-  items wrote `ToString()`, loads Semi through a bundle in another assembly, which a scan of its markup
-  does not see.
+- **ClaudeForge's test should state its theme once it takes the release that carries PR #204.** It loads
+  Semi through a bundle in another assembly, which a scan of its markup does not see. Its two generated
+  tab strips are clean under every theme, since their items write `ToString()`, so nothing is in
+  `Skipped` for them today; with `ItemContainerNameRule.Theme` set to `Semi`, a tab strip added later
+  without one is reported rather than skipped.
 - **Avalonia 12.1.6 names a row or a tab whose content is a control by the first text it shows**, where
   12.1.3 falls to `ToString()`, the control's type name (`ContentControlAutomationPeer`, read in the
   source on 2026-12-15). A row whose content is data is named as before. The rules' claims, and the pins,
   are 12.1.3's; a move to it re-measures `BNXQ1009`'s.
-- **A row's own template whose presenter is not `PART_ContentPresenter` names the rows by
-  `Content.ToString()`, which `BNXQ1009` does not read.** A style or a row theme that gives the rows
-  such a template leaves their peer no presenter to read: `ZJ05`, a list whose rows a style gives a
-  template with a presenter named `Other`, and a data template for the items with a `TextBlock` root,
-  measured `FpProbe6.Row` under all three themes, where the rule says clean. The probe flags it as
-  `MISSED`. It holds of an item template as much, and so predates PR #81. Reading the presenter's name
-  in the rows' template is a change of its own.
-- **With an item template, what a style or a row theme gives the rows to present is not read.**
-  `PrepareContainerForItemOverride` sets a row's content, a tab's header and the template for either
-  only where nothing has set them, by `SetIfUnset` at 12.1.3, so a style or a theme that sets one keeps
-  it. Since PR #81, `BNXQ1009` names such a list in `Skipped` where it has no item template, as its
-  review measured four of them naming the rows (`ZJ06` to `ZJ09`); with an item template it still
-  reads the template's root. Asking there too would turn verdicts into skips, a change of its own.
 - **`BNXQ1009` reads a type only through a `using:` or `clr-namespace:` prefix, or the XAML
   language's own.** A type written through a URI an assembly's `XmlnsDefinition` maps, or through the
   default namespace a consumer maps its own into, is a type the scan may hold. Since PR #81 the new

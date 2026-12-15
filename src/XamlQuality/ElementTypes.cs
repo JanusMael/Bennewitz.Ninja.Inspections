@@ -533,6 +533,15 @@ internal sealed class ElementTypes
         return known;
     }
 
+    /// <summary>
+    /// Whether <paramref name="type"/>, or a base of it outside the framework, declares a
+    /// <c>RegisterContentPresenter</c> of its own, which decides the presenter <c>ContentControl.Presenter</c> is.
+    /// </summary>
+    internal static bool RegistersItsOwnPresenter(Type type) =>
+        Chain(type).Any(link => !IsFramework(link.Assembly)
+                                && link.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                                    .Any(method => method.Name == "RegisterContentPresenter"));
+
     /// <summary>Whether an assembly is the framework's: named <c>Avalonia</c>, or <c>Avalonia.</c> anything.</summary>
     private static bool IsFramework(Assembly assembly) =>
         assembly.GetName().Name is { } name && (name == "Avalonia" || name.StartsWith("Avalonia.", StringComparison.Ordinal));

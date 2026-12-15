@@ -661,7 +661,21 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         protected override Control CreateContainerForItemOverride() => new FieldKeyRow();
     }
 
-    /// <summary>A consumer's list of those rows, which borrows ListBox's style key in turn.</summary>
+    /// <summary>A consumer's row that registers its presenter by a rule of its own, as an override of the framework's method does.</summary>
+    public class OwnPresenterRow : ListBoxItem
+    {
+        /// <summary>Takes any presenter.</summary>
+        protected virtual bool RegisterContentPresenter(ContentPresenter presenter) => presenter is not null;
+    }
+
+    /// <summary>A consumer's list of those rows.</summary>
+    public class OwnPresenterList : ListBox
+    {
+        /// <inheritdoc />
+        protected override Control CreateContainerForItemOverride() => new OwnPresenterRow();
+    }
+
+    /// <summary>A consumer's list of <see cref="KeyedRow"/> rows, which borrows ListBox's style key in turn.</summary>
     public class KeyedRowList : ListBox
     {
         /// <inheritdoc />

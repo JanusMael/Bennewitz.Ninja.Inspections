@@ -45,4 +45,6 @@
 // UnseenRedefinition, a key a consumer redefines that its theme's own reads never see, holding strings
 // and numbers only, and the init properties ConsumerThemeFindings.Unseen and
 // ConsumerThemeFindings.UnseenNotDecided; a member added to UnseenRedefinition later is an init
-// property, never a new positional parameter.
+// property, never a new positional parameter. BNXQ1009 adds, as permanent, the enum AvaloniaTheme and
+// the init property ItemContainerNameRule.Theme, by which a consumer's test states the theme its
+// application loads where the scan does not show it.

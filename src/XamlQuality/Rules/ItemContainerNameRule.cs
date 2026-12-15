@@ -43,6 +43,23 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// record.
 /// </para>
 /// <para>
+/// ⭐ <b>A row's peer reads one presenter of the template the row has, so that template decides.</b> It is the
+/// <c>ContentPresenter</c> named <c>PART_ContentPresenter</c>, and what it shows is what names the row: the item
+/// through the item template, where it takes both the row's <c>Content</c> and its <c>ContentTemplate</c>; the item
+/// through a data template chosen by its type, where it takes no template; or the template or the content the row's own
+/// template gives it. Where there is no such presenter, or it shows nothing, the row is named by its item's
+/// <c>ToString()</c>, whatever its item template shows. Measured under Fluent, Simple and Semi, each, with an item
+/// template whose root is a <c>TextBlock</c>. An item template whose <c>DataType</c> no item can be is passed over for
+/// the data templates, as <c>FindDataTemplate</c> passes it over.
+/// </para>
+/// <para>
+/// ⛔ <b>So a tab's name depends on the theme.</b> Semi's <c>TabItem</c> template names the presenter of a tab's header
+/// <c>PART_HeaderPresenter</c>, which the peer does not read: measured, generated tabs whose item template's root is a
+/// <c>TextBlock</c> were named by its text under Fluent and Simple, and by their items' <c>ToString()</c> under Semi. The
+/// rule takes the theme from <see cref="Theme"/>, else from the nearest <c>Styles</c> that loads one, the application's
+/// last; where neither says, a tab those themes would name differently is named in <see cref="XamlRuleResult.Skipped"/>.
+/// </para>
+/// <para>
 /// ⭐ <b>With no item template, a data template chosen by the items' type presents each row, else their
 /// <c>ToString()</c>.</b> A row's presenter takes the first data template that matches its item: its own
 /// <c>ContentTemplate</c>, then each logical ancestor's <c>DataTemplates</c> in turn, nearest first and each in
@@ -83,8 +100,9 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// ⛔ <b>What markup cannot decide is named, not guessed.</b> A selector with a state, a class, a
 /// name or a context; a naming style in another file; a style that sets the host's template or the
 /// container's theme; an item template, or a data template chosen by type, whose root names the rows
-/// through a peer of its own; with no item template, a content, a header or a template for either that the
-/// containers' theme or a style gives them, a data template that may match only some of the items, and one with no
+/// through a peer of its own; a content, a header or a template for either that the containers' theme or a style
+/// gives them, which the framework leaves in place of what the list would; a row template that shows its peer something
+/// the rule does not follow; with no item template, a data template that may match only some of the items, and one with no
 /// data type, which stops the markup loading; an items' type that neither an
 /// item template's <c>x:DataType</c> nor the <c>ItemsSource</c> binding reads, because the binding is a
 /// reflection one, takes a converter or a source of its own, follows a <c>DataContext</c> set on its way,
@@ -110,6 +128,19 @@ public sealed class ItemContainerNameRule : IXamlRule
 
     /// <inheritdoc />
     public string Summary => "Every item container generated from ItemsSource is named by what it shows, not by its item's type.";
+
+    /// <summary>
+    /// The theme the application loads, for a scan whose markup does not show it; <c>null</c>, the default, to read it
+    /// from the application's styles.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>It matters to tabs alone.</b> Under Semi, a generated <c>TabItem</c> is named by its item's <c>ToString()</c>
+    /// whatever its item template shows, since Semi's template gives a tab's header to a presenter its automation peer does
+    /// not read; under Fluent and Simple the item template names it. Where this is <c>null</c>, the rule takes the theme
+    /// the application's styles name, and where they name none, as where another package's styles load it, a tab the themes
+    /// would name differently is in <see cref="XamlRuleResult.Skipped"/>.
+    /// </remarks>
+    public AvaloniaTheme? Theme { get; init; }
 
     /// <inheritdoc />
     public XamlRuleResult Analyze(XamlScanContext context)
@@ -138,7 +169,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             };
         }
 
-        Analysis analysis = new(context);
+        Analysis analysis = new(context, Theme);
         List<XamlFinding> findings = [];
         List<XamlSkip> skipped = [];
         int inspected = 0;
@@ -287,26 +318,22 @@ public sealed class ItemContainerNameRule : IXamlRule
             "Styles", "ResourceDictionary",
         };
 
-        /// <summary>
-        /// What a row presents, which <c>PrepareContainerForItemOverride</c> sets only where nothing has set it: its content,
-        /// a tab's header, and a template for either.
-        /// </summary>
-        private static readonly string[] Presented = ["ContentTemplate", "Content", "Header", "HeaderTemplate"];
-
         private readonly XamlScanContext _context;
         private readonly ElementTypes _types;
         private readonly ResourceScope _scope;
         private readonly ThemeReader _themes;
+        private readonly RowPresenters _presenters;
         private readonly Dictionary<Type, (RowKind Kind, string? Why)> _kinds = [];
         private List<Type>? _supplied;
         private List<(XamlFile File, XElement Collection)>? _collections;
 
-        public Analysis(XamlScanContext context)
+        public Analysis(XamlScanContext context, AvaloniaTheme? theme)
         {
             _context = context;
             _types = new ElementTypes(context.Assemblies);
             _scope = new ResourceScope(context);
             _themes = new ThemeReader(_scope, _types);
+            _presenters = new RowPresenters(_scope, _types, _themes, theme);
         }
 
         /// <summary>Every <c>DataTemplates</c> collection in the scan, in file and document order.</summary>
@@ -508,7 +535,11 @@ public sealed class ItemContainerNameRule : IXamlRule
             return ByContent(file, host, hostName, type, hostTheme, container);
         }
 
-        /// <summary>A list or tab row that nothing names itself: named by what it presents, else its item's <c>ToString()</c>.</summary>
+        /// <summary>A list or tab row that nothing names itself: named by what its peer's presenter shows, else its item's <c>ToString()</c>.</summary>
+        /// <remarks>
+        /// ⚠ <b>The item template counts only where the rows' own template shows it</b> through the one presenter their
+        /// peer reads, as <see cref="RowPresenters"/> reads that template.
+        /// </remarks>
         private Verdict ByContent(XamlFile file, XElement host, string hostName, Type type, Definition? hostTheme, Type container)
         {
             string rows = $"its {container.Name} containers";
@@ -522,12 +553,6 @@ public sealed class ItemContainerNameRule : IXamlRule
             if (display.IsUnknown)
             {
                 return Verdict.Undecided(display.Unknown!);
-            }
-
-            if (display.IsSet && Names(display.Setting!))
-            {
-                // Each row presents a TextBlock bound to the member.
-                return Verdict.Named;
             }
 
             Found itemTemplate = _themes.Local(host, file, "ItemTemplate");
@@ -547,105 +572,174 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return Verdict.Undecided(unknownTemplate);
             }
 
-            if (content.Count == 0)
+            RowPresenting presenting = _presenters.Of(host, file, hostTheme, container);
+            Definition? template = content.Count == 0 ? null : new Definition(content[0].File, content[0].Root);
+            Subject subject = new(file, host, hostName, type, container, template?.Element, presenting.Template);
+            switch (presenting.Shows)
             {
-                return ByDataTemplates(file, host, hostName, type, hostTheme, container);
+                case RowShows.Unknown:
+                    return Verdict.Undecided(presenting.Why!);
+
+                case RowShows.Nothing:
+                    return ByItems(subject, Falls(container, hostName, presenting.Why!), OwnTemplateRemedy);
+
+                case RowShows.ByTheme:
+                {
+                    Verdict shown = AsGiven(subject, template, display);
+                    Verdict hidden = ByItems(subject, Falls(container, hostName, presenting.Why!), OwnTemplateRemedy);
+                    return shown.Outcome is Outcome.Undecided || shown.Outcome == hidden.Outcome
+                        ? shown
+                        : Verdict.Undecided(
+                            $"What names {rows} depends on the theme the application loads: {presenting.Why}, so under Semi their "
+                            + "items' ToString() names them, and under Fluent and Simple what their header shows does. No "
+                            + $"application in the scan shows which it loads. Set {nameof(ItemContainerNameRule)}.{nameof(Theme)} to it.");
+                }
+
+                case RowShows.TheItemAlone:
+                    return ByDataTemplates(subject, presenting.Why!, OwnTemplateRemedy);
+
+                case RowShows.MarkupContent:
+                {
+                    (Verdict? shown, string? why) = ByShown(
+                        presenting.File!, presenting.Element!, rows, "what the presenter of the rows' own template holds");
+                    return shown ?? ByItems(subject, Falls(container, hostName, why!), OwnTemplateRemedy);
+                }
+
+                case RowShows.TheItemThroughAnother:
+                    return ByTemplate(subject, new Definition(presenting.File!, presenting.Element!),
+                        "the template the rows' own template gives its presenter", OwnTemplateRemedy);
             }
 
-            (XamlFile templateFile, XElement template) = content[0];
-            if (!template.Name.LocalName.EndsWith("DataTemplate", StringComparison.Ordinal))
+            return AsGiven(subject, template, display);
+        }
+
+        /// <summary>Rows whose peer's presenter shows their item through what their list gives them.</summary>
+        private Verdict AsGiven(Subject subject, Definition? template, Found display)
+        {
+            if (display.IsSet && Names(display.Setting!))
             {
-                return Verdict.Undecided(
-                    $"The ItemTemplate at {Where(templateFile, template)} is {A(template.Name.LocalName)}, which "
-                    + "this rule cannot follow.");
+                // Each row presents a TextBlock bound to the member.
+                return Verdict.Named;
             }
 
-            (Verdict? decided, string? because) = ByRoot(templateFile, template, rows, "the item template");
-            if (decided is { } verdict)
+            if (template is null)
             {
-                return verdict;
+                return ByDataTemplates(subject, "no ItemTemplate is declared", null);
             }
 
-            string falls = Falls(container, hostName, because!);
-            XAttribute? declared = template.Attribute(Xaml + "DataType") ?? template.Attribute("DataType");
-            if (declared is not null)
+            return template.Element.Name.LocalName.EndsWith("DataTemplate", StringComparison.Ordinal)
+                ? ByTemplate(subject, template, "the item template", TemplateRemedy)
+                : Verdict.Undecided(
+                    $"The ItemTemplate at {template.Where} is {A(template.Element.Name.LocalName)}, which this rule cannot follow.");
+        }
+
+        /// <summary>A list whose rows are being decided, the item template it gives them, and the rows' own template, where the scan holds them.</summary>
+        private sealed record Subject(
+            XamlFile File, XElement Host, string HostName, Type Type, Type Container, XElement? ItemTemplate, Definition? RowTemplate);
+
+        /// <summary>Rows that present their items through one template: by its root, else by their items' <c>ToString()</c>.</summary>
+        /// <param name="subject">The list.</param>
+        /// <param name="template">The template.</param>
+        /// <param name="what">The template, as a reason names it.</param>
+        /// <param name="remedy">What would name the rows, given their items' type.</param>
+        /// <remarks>
+        /// ⚠ <b>A template presents only the items its data type matches</b>, by <c>DataTemplateExtensions.FindDataTemplate</c>
+        /// at 12.1.3, which asks it before it takes it and searches on past one that does not: measured, rows whose item
+        /// template was for another type were presented by the data template for theirs.
+        /// </remarks>
+        private Verdict ByTemplate(Subject subject, Definition template, string what, Func<Type, string> remedy)
+        {
+            XAttribute? declared = template.Element.Attribute("DataType") ?? template.Element.Attribute(Xaml + "DataType");
+            if (declared is not null
+                && TypeOf(declared.Value, template.Element) is { } dataType
+                && TypeOfItems(subject).Type is { } items
+                && !MayPresent(dataType, items))
             {
-                return TypeOf(declared.Value, template) is { } declaredType
-                    ? ByItemType(falls, declaredType, null, "and its x:DataType is", TemplateRemedy(declaredType))
-                    : Verdict.Undecided(
-                        $"{falls}, and its x:DataType, {declared.Value}, is not a type in the scanned assemblies or the "
+                return ByDataTemplates(
+                    subject, $"{what} at {template.Where} is for {dataType.Name}, which its items, {items.Name}, are not", remedy);
+            }
+
+            (Verdict? decided, string? because) = ByRoot(template.File, template.Element, $"its {subject.Container.Name} containers", what);
+            return decided ?? ByItems(subject with { ItemTemplate = template.Element }, Falls(subject.Container, subject.HostName, because!), remedy);
+        }
+
+        /// <summary>Rows named by their items' <c>ToString()</c>.</summary>
+        private Verdict ByItems(Subject subject, string falls, Func<Type, string> remedy)
+        {
+            Typed items = TypeOfItems(subject);
+            return items.Type is { } itemType
+                ? ByItemType(falls, itemType, items.Source, items.TypedAs, remedy(itemType))
+                : Verdict.Undecided($"{falls}, and {items.Unknown}");
+        }
+
+        /// <summary>The items' type, and where it was read, as a sentence and as a clause; or why it is not read.</summary>
+        private sealed record Typed(Type? Type, string? Source, string TypedAs, string? Unknown);
+
+        /// <summary>
+        /// The type of a list's items: the one its item template's <c>x:DataType</c> declares, but where the items its
+        /// <c>ItemsSource</c> gives it cannot be that, else the one that source gives.
+        /// </summary>
+        private Typed TypeOfItems(Subject subject)
+        {
+            Items items = ItemsOf(subject.Host, subject.File, subject.Type);
+            XElement? template = subject.ItemTemplate;
+            if (template is not null && (template.Attribute(Xaml + "DataType") ?? template.Attribute("DataType")) is { } declared)
+            {
+                if (TypeOf(declared.Value, template) is not { } declaredType)
+                {
+                    return new Typed(null, null, string.Empty,
+                        $"its x:DataType, {declared.Value}, is not a type in the scanned assemblies or the "
                         + "assemblies they reference.");
+                }
+
+                if (items.Type is not { } read || MayPresent(declaredType, read))
+                {
+                    return new Typed(declaredType, null, "and its x:DataType is", null);
+                }
             }
 
             // An item template that declares no data type presents the items its control's ItemsSource gives it, as the
             // XAML compiler infers the template's data type from them.
-            Items items = ItemsOf(host, file, type);
             return items.Type is { } itemType
-                ? ByItemType(falls, itemType, items.Source, items.TypedAs, TemplateRemedy(itemType))
-                : Verdict.Undecided(
-                    $"{falls}, and the item template declares no x:DataType, nor is its items' type read from its "
-                    + $"ItemsSource binding: {items.Unknown}. Declare its x:DataType for it to be checked.");
+                ? new Typed(itemType, items.Source, items.TypedAs, null)
+                : new Typed(null, null, string.Empty,
+                    $"{(template is null ? "no item template declares an x:DataType" : "the item template declares no x:DataType")}, "
+                    + $"nor is its items' type read from its ItemsSource binding: {items.Unknown}. Declare its x:DataType for it to be checked.");
         }
 
+        /// <summary>Whether a template for a <paramref name="dataType"/> matches any item declared as <paramref name="itemType"/>.</summary>
+        private static bool MayPresent(Type dataType, Type itemType) =>
+            ElementTypes.IsAssignable(dataType, itemType) || MayBe(dataType, itemType);
+
         /// <summary>
-        /// A list or tab row with no item template: presented by the first data template the search for one finds that
-        /// matches its item, else by a text block of the item's <c>ToString()</c>.
+        /// A list or tab row presented through no template given it: by the first data template the search for one finds
+        /// that matches its item, else by a text block of the item's <c>ToString()</c>.
         /// </summary>
-        private Verdict ByDataTemplates(XamlFile file, XElement host, string hostName, Type type, Definition? hostTheme, Type container)
+        /// <param name="subject">The list.</param>
+        /// <param name="why">Why no template given the rows presents them, as a clause.</param>
+        /// <param name="remedy">What would name the rows, given their items' type; <c>null</c> where an item template would.</param>
+        private Verdict ByDataTemplates(Subject subject, string why, Func<Type, string>? remedy)
         {
+            (XamlFile file, XElement host, string hostName, Type type, Type container, _, _) = subject;
             string rows = $"its {container.Name} containers";
-            string none = $"No ItemTemplate is declared, so {rows} present what a data template chosen by each item's type "
+            string none = $"{ThemeReader.Capitalised(why)}, so {rows} present what a data template chosen by each item's type "
                           + "shows, or else its ToString()";
 
-            // What the containers' theme or a style gives them to present, a content, a header or a template for either, the
-            // framework leaves where it finds it set (SetIfUnset), so it is what they present, and it is not followed.
-            if (Styled(ElementTypes.NamesOf(container), $"the {container.Name} containers", Presented) is { } styled)
+            if (subject.RowTemplate is { } own && own.Element.Descendants().FirstOrDefault(IsDataTemplates) is { } held)
             {
-                return Verdict.Undecided(styled);
+                return Verdict.Undecided(
+                    $"{none}, and the rows' own template at {own.Where} declares data templates at {Where(own.File, held)}, "
+                    + "which their presenter may search first, and this rule does not follow.");
             }
 
-            (Definition? theme, string? themeUnknown) = _themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, Presented);
-            if (themeUnknown is not null)
-            {
-                return Verdict.Undecided(themeUnknown);
-            }
-
-            if (theme is not null)
-            {
-                foreach (string property in Presented)
-                {
-                    Found given = _themes.InTheme(theme, property);
-                    if (given.IsUnknown)
-                    {
-                        return Verdict.Undecided(given.Unknown!);
-                    }
-
-                    if (given.IsSet && !(given.Setting!.Text is { } text && ThemeReader.IsNull(text.Trim())))
-                    {
-                        return Verdict.Undecided(
-                            $"{none}, and the ControlTheme at {theme.Where} gives them a {property} at {given.Setting.Where}, "
-                            + "which this rule does not follow.");
-                    }
-                }
-
-                // A data template the rows' own template declares is searched before any around the list.
-                foreach (Definition link in _themes.ChainOf(theme, "Template").Themes)
-                {
-                    if (link.Element.Descendants().FirstOrDefault(IsDataTemplates) is { } held)
-                    {
-                        return Verdict.Undecided(
-                            $"{none}, and the ControlTheme at {link.Where} declares data templates at {Where(link.File, held)}, "
-                            + "which the rows' presenters search first, and this rule does not follow.");
-                    }
-                }
-            }
-
-            Items items = ItemsOf(host, file, type);
+            Typed items = TypeOfItems(subject);
             if (items.Type is not { } itemType)
             {
                 return Verdict.Undecided(
-                    $"{none}, and its items' type is not read from its ItemsSource binding: {items.Unknown}. Declare an "
-                    + "ItemTemplate with an x:DataType for it to be checked.");
+                    subject.ItemTemplate is null
+                        ? $"{none}, and its items' type is not read from its ItemsSource binding: {ItemsOf(host, file, type).Unknown}. Declare an "
+                          + "ItemTemplate with an x:DataType for it to be checked."
+                        : $"{none}, and {items.Unknown}");
             }
 
             if (ElementTypes.IsInputElement(itemType))
@@ -665,17 +759,18 @@ public sealed class ItemContainerNameRule : IXamlRule
                 (Verdict? decided, string? because) = ByRoot(chosen.File, chosen.Element, rows, "the data template");
                 return decided ?? ByItemType(
                     Falls(container, hostName,
-                        $"no ItemTemplate is declared, so the data template at {chosen.Where} is chosen for its items by "
+                        $"{why}, so the data template at {chosen.Where} is chosen for its items by "
                         + $"their type, and {because}"),
-                    itemType, items.Source, items.TypedAs, TemplateRemedy(itemType));
+                    itemType, items.Source, items.TypedAs, (remedy ?? TemplateRemedy)(itemType));
             }
 
             return ByItemType(
                 Falls(container, hostName,
-                    "no ItemTemplate is declared and no data template in reach is chosen for its items, so each row shows "
+                    $"{why} and no data template in reach is chosen for its items, so each row shows "
                     + "its item's ToString() in a TextBlock"),
                 itemType, items.Source, items.TypedAs,
-                $"Declare an ItemTemplate whose root is a TextBlock bound to what each item shows, set "
+                remedy?.Invoke(itemType)
+                ?? $"Declare an ItemTemplate whose root is a TextBlock bound to what each item shows, set "
                 + $"AutomationProperties.Name in the ItemContainerTheme, or give {itemType.Name} a ToString() of its own.");
         }
 
@@ -690,11 +785,14 @@ public sealed class ItemContainerNameRule : IXamlRule
         private (Verdict? Decided, string? Because) ByRoot(XamlFile file, XElement template, string rows, string what)
         {
             XElement? root = template.Elements().FirstOrDefault(child => !child.Name.LocalName.Contains('.', StringComparison.Ordinal));
-            if (root is null)
-            {
-                return (null, $"{what} at {Where(file, template)} is empty");
-            }
+            return root is null
+                ? (null, $"{what} at {Where(file, template)} is empty")
+                : ByShown(file, root, rows, $"the root of {what}");
+        }
 
+        /// <summary>What the element a row's presenter shows says of the row, as <see cref="ByRoot"/> does of a template's root.</summary>
+        private (Verdict? Decided, string? Because) ByShown(XamlFile file, XElement root, string rows, string what)
+        {
             if (root.Name.LocalName is "TextBlock" or "SelectableTextBlock")
             {
                 // A TextBlock's peer reads its text alone, so a name declared on it does not count.
@@ -706,7 +804,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                         return (Verdict.Undecided(unknown), null);
                 }
 
-                return (null, $"the root of {what} at {Where(file, root)} is {A(root.Name.LocalName)} with no text");
+                return (null, $"{what} at {Where(file, root)} is {A(root.Name.LocalName)} with no text");
             }
 
             if (AutomationName.IsDeclaredOn(root) || DeclaresLabeledBy(root))
@@ -716,11 +814,11 @@ public sealed class ItemContainerNameRule : IXamlRule
 
             if (Layout.Contains(root.Name.LocalName))
             {
-                return (null, $"the root of {what} at {Where(file, root)}, {A(root.Name.LocalName)}, declares no name");
+                return (null, $"{what} at {Where(file, root)}, {A(root.Name.LocalName)}, declares no name");
             }
 
             return (Verdict.Undecided(
-                $"The root of {what} at {Where(file, root)} is {A(root.Name.LocalName)}, "
+                $"{ThemeReader.Capitalised(what)} at {Where(file, root)} is {A(root.Name.LocalName)}, "
                 + $"whose own automation peer may name {rows} from what it holds, and that is not decided "
                 + "from markup."), null);
         }
@@ -737,6 +835,11 @@ public sealed class ItemContainerNameRule : IXamlRule
         private static string TemplateRemedy(Type itemType) =>
             "Bind AutomationProperties.Name to what each item shows, on the template's root or in "
             + $"the ItemContainerTheme, or give {itemType.Name} a ToString() of its own.";
+
+        /// <summary>The remedy where the rows' own template, not their item template, decides what their peer reads.</summary>
+        private static string OwnTemplateRemedy(Type itemType) =>
+            "Set AutomationProperties.Name, bound to what each item shows, in the ItemContainerTheme, or give "
+            + $"{itemType.Name} a ToString() of its own.";
 
         /// <summary>A row named by its item's <c>ToString()</c>, on the type its items are declared as.</summary>
         /// <param name="falls">Why the rows fall to their items' <c>ToString()</c>.</param>

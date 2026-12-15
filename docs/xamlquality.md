@@ -160,7 +160,10 @@ template, else a name that root declares, else `ToString()` on its item: a view 
 none names every row with its type's full name, and a record with its type and every property. A
 `TextBlock`'s own `AutomationProperties.Name` does not count, because its peer reads its text alone.
 A `TreeViewItem` has no fallback, so whatever its template shows, it stays unnamed until a `Style`
-for it or its `ItemContainerTheme` sets `AutomationProperties.Name`. With no item template, a row
+for it or its `ItemContainerTheme` sets `AutomationProperties.Name`. All of that is read through one
+presenter of the row's own template, the `ContentPresenter` named `PART_ContentPresenter`: where a
+style or a row theme gives the rows a template without one, or one that shows something else, that
+decides in place of the item template. With no item template, a row
 shows what the data template chosen by its item's type presents, from the list's `DataTemplates`,
 an ancestor's or the application's, else its item's `ToString()` in a `TextBlock`. The rule reads
 the items' type from the item template's `x:DataType`, else from the `ItemsSource` binding's path,
@@ -169,6 +172,17 @@ generates, and which peer names it, from compiled types: pass the application's 
 `WithAssemblies`. It checks
 Avalonia's list, tab and tree rows, whose naming was measured on 12.1.3, and leaves another
 framework's alone.
+
+**A generated tab's name depends on the theme.** Semi's `TabItem` template names the presenter of a
+tab's header `PART_HeaderPresenter`, which the tab's peer does not read, so under Semi a tab is named
+by its item's `ToString()` whatever its item template shows. `BNXQ1009` reads the theme from the
+application's styles, as `FluentTheme`, `SimpleTheme` or `SemiTheme` or a `StyleInclude` of one's own
+files. Where they load it another way, as through another package's styles, a tab those themes would
+name differently is named in `Skipped`, and the test says which theme it is:
+
+```csharp
+new ItemContainerNameRule { Theme = AvaloniaTheme.Semi }
+```
 
 **`BNXQ1010` asks whether a list's rows draw a background of their own.** A control is hit-tested
 where it draws, and a null `Background` draws nothing, so a row whose background is null takes a
@@ -285,7 +299,9 @@ item type that is abstract, an interface or a
 control, or has a subclass that writes its own `ToString()`; a template root that names the row
 through a peer of its own, and a row whose own peer names it; a style that names the rows only in
 some state or some places, or from another view, and one that sets the list's template or the rows'
-theme; and, when the scan was given no assemblies, every `ItemsSource`. For `BNXQ1010` it is a list
+theme; a content, a header or a template for either that a style or the rows' theme gives the rows; a
+row template that shows its peer something the rule does not follow; a tab whose name depends on a
+theme the scan does not show; and, when the scan was given no assemblies, every `ItemsSource`. For `BNXQ1010` it is a list
 whose rows' background markup does not decide: a row theme or template the scan does not hold,
 styles that disagree, a style that sets the rows' theme or template, or that may paint every row, a
 row theme's nested style that may give rows another template, rows whose own code, or their list's,

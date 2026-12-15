@@ -367,6 +367,71 @@ internal sealed partial class ResourceScope
         }
     }
 
+    /// <summary>
+    /// The theme markup shows <paramref name="from"/>'s controls taking their templates from: the last one the nearest
+    /// <c>Styles</c> that loads any loads, its own, an ancestor's, or the application's; <c>null</c> where none does, or
+    /// the scan holds applications that differ.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Only a theme written where the scan reads it.</b> It is a <c>FluentTheme</c>, <c>SimpleTheme</c> or
+    /// <c>SemiTheme</c> element, or a <c>StyleInclude</c> of one of their assemblies, in those styles or in a file of the
+    /// scan they include. A theme another package's styles load, or code adds, is not seen. The last one counts, since
+    /// <c>Styles.TryGetResource</c> at 12.1.3 searches from the last.
+    /// </remarks>
+    internal AvaloniaTheme? ThemeReaching(XElement from)
+    {
+        if (FileOf(from) is { } file)
+        {
+            for (XElement? scope = from; scope is not null; scope = scope.Parent)
+            {
+                if (LoadedBy(scope, file) is { } theme)
+                {
+                    return theme;
+                }
+            }
+        }
+
+        List<AvaloniaTheme?> loaded = [.. _applications.Select(application => LoadedBy(application.Document!.Root!, application)).Distinct()];
+        return loaded is [var only] ? only : null;
+
+        AvaloniaTheme? LoadedBy(XElement element, XamlFile home) =>
+            element.Elements()
+                .Where(child => child.Name.LocalName.EndsWith(".Styles", StringComparison.Ordinal))
+                .Select(slot => LastThemeIn(slot, home, []))
+                .LastOrDefault(theme => theme is not null);
+    }
+
+    /// <summary>The last theme a styles collection loads, following includes to files in the scan.</summary>
+    private AvaloniaTheme? LastThemeIn(XElement holder, XamlFile file, HashSet<XamlFile> visited)
+    {
+        foreach (XElement child in holder.Elements().Reverse())
+        {
+            AvaloniaTheme? theme = child.Name.LocalName switch
+            {
+                "FluentTheme" => AvaloniaTheme.Fluent,
+                "SimpleTheme" => AvaloniaTheme.Simple,
+                "SemiTheme" => AvaloniaTheme.Semi,
+                "Styles" => LastThemeIn(child, file, visited),
+                "StyleInclude" when child.Attribute("Source")?.Value.Trim() is { } source =>
+                    From(source, "Avalonia.Themes.Fluent") ? AvaloniaTheme.Fluent
+                    : From(source, "Avalonia.Themes.Simple") ? AvaloniaTheme.Simple
+                    : From(source, "Semi.Avalonia") ? AvaloniaTheme.Semi
+                    : ResolveSource(source, file) is { } target && visited.Add(target) ? LastThemeIn(target.Document!.Root!, target, visited)
+                    : null,
+                _ => null,
+            };
+            if (theme is not null)
+            {
+                return theme;
+            }
+        }
+
+        return null;
+
+        static bool From(string source, string assembly) =>
+            source.StartsWith("avares://" + assembly + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Where <paramref name="key"/> resolves from <paramref name="from"/>.</summary>
     /// <param name="key">A normalised key.</param>
     /// <param name="from">The element the lookup starts at.</param>
