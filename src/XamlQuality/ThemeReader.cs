@@ -134,9 +134,19 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
     private readonly ResourceScope _scope = scope;
     private readonly ElementTypes _types = types;
 
-    /// <summary>The theme the control itself uses: the one it names, else its implicit one.</summary>
+    /// <summary>
+    /// The theme the control itself uses: the one it names, else its implicit one, as the framework applies it to the
+    /// control (<see cref="AppliedTo"/>); or why that is not decided.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>A control that names a theme takes that one or none.</b> <c>StyledElement.GetEffectiveTheme</c> at 12.1.3
+    /// answers the <c>Theme</c> a control names whether or not it applies, so where it does not, only what it is
+    /// <c>BasedOn</c> may, and never the implicit theme. A control that is left with no template this way shows nothing,
+    /// its rows included, so it is named in <c>Skipped</c>.
+    /// </remarks>
     internal (Definition? Theme, string? Unknown) ThemeOfHost(XElement host, XamlFile file, Type type, params string[] relevant)
     {
+        string subject = $"this {host.Name.LocalName}";
         Found named = Local(host, file, "Theme", type);
         if (named.IsUnknown)
         {
@@ -148,20 +158,31 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
             (Definition? theme, string? unknown, bool cleared) = ThemeOf(named.Setting!, "its Theme");
             if (!cleared)
             {
-                return Applied((theme, unknown), type, $"this {host.Name.LocalName}");
+                return theme is null ? (null, unknown) : WithATemplate(AppliedTo(theme, type, subject), subject);
             }
         }
 
-        return Applied(ImplicitTheme(_types.StyleKeyOf(type).Name, host, $"this {host.Name.LocalName}", relevant), type,
-            $"this {host.Name.LocalName}");
+        return WithATemplate(ImplicitThemeOf(type, host, subject, relevant), subject);
     }
 
     /// <summary>
     /// The theme the generated containers use: the <c>ItemContainerTheme</c> the control sets, or its
-    /// theme sets, else the container type's implicit theme.
+    /// theme sets, where it applies to them, else the container type's implicit theme.
     /// </summary>
+    /// <remarks>
+    /// ⚠ <b>An <c>ItemContainerTheme</c> that does not apply to a container leaves it its implicit theme.</b>
+    /// <c>ItemsControl.PrepareItemContainer</c> at 12.1.3 gives a container the theme only where the theme's
+    /// <c>TargetType</c> is assignable from the container's style key, and clears the container's own otherwise, so none
+    /// of it applies, nor what it is <c>BasedOn</c>.
+    /// </remarks>
+    /// <param name="host">The control.</param>
+    /// <param name="file">The file it is in.</param>
+    /// <param name="hostTheme">Its own theme, which may set the containers'.</param>
+    /// <param name="container">The container's type.</param>
+    /// <param name="item">The item the markup writes as its own container, from which an implicit theme is looked up; else <c>null</c>.</param>
+    /// <param name="relevant">The properties an implicit theme whose reach is in doubt matters for.</param>
     internal (Definition? Theme, string? Unknown) ItemContainerThemeOf(
-        XElement host, XamlFile file, Definition? hostTheme, Type container, params string[] relevant)
+        XElement host, XamlFile file, Definition? hostTheme, Type container, XElement? item, params string[] relevant)
     {
         Found named = Local(host, file, "ItemContainerTheme");
         if (!named.IsSet && !named.IsUnknown && hostTheme is not null)
@@ -174,17 +195,83 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
             return (null, named.Unknown);
         }
 
+        string subject = item is null
+            ? $"the {container.Name} containers of this {host.Name.LocalName}"
+            : $"the {container.Name} at line {LineOf(item)}";
         if (named.IsSet)
         {
             (Definition? theme, string? unknown, bool cleared) = ThemeOf(named.Setting!, "its ItemContainerTheme");
-            if (!cleared)
+            if (theme is null && !cleared)
             {
-                return Applied((theme, unknown), container, $"the {container.Name} containers");
+                return (null, unknown);
+            }
+
+            if (theme is not null)
+            {
+                (Definition? applied, string? undecided) = AppliedTo(theme, container, subject);
+                if (applied is null || Applies(applied) is not false)
+                {
+                    return (applied, undecided);
+                }
             }
         }
 
-        string subject = $"the {container.Name} containers of this {host.Name.LocalName}";
-        return Applied(ImplicitTheme(_types.StyleKeyOf(container).Name, host, subject, relevant), container, subject);
+        return ImplicitThemeOf(container, item ?? host, subject, relevant);
+    }
+
+    /// <summary>
+    /// The implicit theme of a control of <paramref name="type"/> at <paramref name="from"/>, found by its style key, as
+    /// the framework applies it (<see cref="AppliedTo"/>); or why that is not decided.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Where the style key is not read, a theme keyed by the type or any base may be the one</b>, since a
+    /// <c>StyleKeyOverride</c> borrows a base's key. Measured, a list whose override returned <c>ListBox</c> through a
+    /// static field took the implicit theme keyed <c>ListBox</c>.
+    /// </remarks>
+    internal (Definition? Theme, string? Unknown) ImplicitThemeOf(Type type, XElement from, string subject, params string[] relevant)
+    {
+        if (_types.StyleKeyKnown(type))
+        {
+            (Definition? theme, string? unknown) = ImplicitTheme(_types.StyleKeyOf(type).Name, from, subject, relevant);
+            return theme is null ? (null, unknown) : AppliedTo(theme, type, subject);
+        }
+
+        foreach (string name in ElementTypes.NamesOf(type))
+        {
+            (Definition? theme, string? unknown) = ImplicitTheme(name, from, subject, relevant);
+            if (unknown is not null)
+            {
+                return (null, unknown);
+            }
+
+            if (theme is not null)
+            {
+                return (null, $"The style key of {subject} is what its StyleKeyOverride returns other than by a typeof, which "
+                              + $"is not read, so whether the implicit ControlTheme for {name} at {theme.Where} is its own is not "
+                              + "decided from markup.");
+            }
+        }
+
+        return (null, null);
+    }
+
+    /// <summary>
+    /// A control's theme, unless it does not apply to the control and nothing down its <c>BasedOn</c> chain that does
+    /// gives the control a template.
+    /// </summary>
+    private (Definition? Theme, string? Unknown) WithATemplate((Definition? Theme, string? Unknown) found, string subject)
+    {
+        if (found.Theme is not { } theme || Applies(theme) is not false)
+        {
+            return found;
+        }
+
+        (Found template, ChainEnd end) = InBaseState(theme, "Template");
+        return template.IsUnknown ? (null, template.Unknown)
+            : template.IsSet || end == ChainEnd.Framework ? found
+            : (null, $"The ControlTheme at {theme.Where} targets {ControlThemes.TargetTypeOf(theme.Element)}, which the style key "
+                     + $"of {subject}, {theme.StyleKey!.Name}, is not, so the framework does not apply it, and nothing it is "
+                     + "BasedOn gives the control a template, so what it shows is not decided from markup.");
     }
 
     /// <summary>
@@ -221,44 +308,59 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
     }
 
     /// <summary>
-    /// A theme as the framework applies it to a control of <paramref name="type"/>: not at all where its
-    /// <c>TargetType</c> is not assignable from the control's style key, which is then named as not decided.
+    /// A theme given to a control of <paramref name="type"/>, carrying the control's style key, by which each theme down
+    /// its <c>BasedOn</c> chain is read or passed over; or why whether it applies is not decided.
     /// </summary>
     /// <remarks>
-    /// ⚠ At 12.1.3 a <c>ControlTheme</c> applies only where its <c>TargetType</c> is assignable from the control's
-    /// <c>StyleKey</c>, by its own check: measured, a list whose <c>StyleKeyOverride</c> is <c>ListBox</c>, given a theme
-    /// whose <c>TargetType</c> is the list's own type, took none of its setters. What applies instead is not read, so
-    /// such a theme is named rather than followed. A <c>TargetType</c> is the type its prefix names, as an owner is
-    /// (<see cref="Owner"/>): measured, a list's rows took nothing from a theme whose <c>TargetType</c> named, through a
-    /// <c>clr-namespace:</c> prefix, a row type whose name another scanned type carries. One that does not resolve to one
-    /// type, and a control whose style key its code returns other than by a <c>typeof</c>, are named too.
+    /// <para>
+    /// ⭐ <b>The framework asks each theme in a <c>BasedOn</c> chain on its own whether it applies.</b>
+    /// <c>StyledElement.ApplyControlTheme</c> at 12.1.3 applies what a theme is based on first, then the theme, and
+    /// <c>ControlTheme.TryAttach</c> leaves one out where its <c>TargetType</c> is not assignable from the control's
+    /// <c>StyleKey</c>, its nested styles with it, by <c>NestingSelector</c>. Measured under Fluent, Simple and Semi:
+    /// themes for the list, and for its rows, each <c>BasedOn</c> one for another type, took nothing from that one and
+    /// kept what lay beyond it.
+    /// </para>
+    /// <para>
+    /// ⚠ A <c>TargetType</c> is the type its prefix names, as an owner is (<see cref="Owner"/>): measured, a list's rows
+    /// took nothing from a theme whose <c>TargetType</c> named, through a <c>clr-namespace:</c> prefix, a row type whose
+    /// name another scanned type carries. One that does not resolve to one type, and a control whose style key its code
+    /// returns other than by a <c>typeof</c>, are named as not decided.
+    /// </para>
     /// </remarks>
-    private (Definition? Theme, string? Unknown) Applied((Definition? Theme, string? Unknown) found, Type type, string subject)
+    internal (Definition? Theme, string? Unknown) AppliedTo(Definition theme, Type type, string subject)
     {
-        if (found.Theme is not { } theme || ControlThemes.TargetTypeOf(theme.Element) is not { } target)
+        if (ControlThemes.TargetTypeOf(theme.Element) is not { } target)
         {
-            return found;
+            return (theme, null);
         }
 
-        if (TargetTypeOf(theme, target) is not { } targetType)
+        if (TargetTypeOf(theme, target) is null)
         {
             return (null, $"The ControlTheme at {theme.Where} targets {target}, which does not resolve to one type in the scan, "
                           + $"so whether the framework applies it to {subject} is not decided from markup.");
         }
 
-        if (!_types.StyleKeyKnown(type))
-        {
-            return (null, $"The style key of {subject} is what its StyleKeyOverride returns other than by a typeof, which "
-                          + $"is not read, so whether the framework applies the ControlTheme at {theme.Where} is not decided "
-                          + "from markup.");
-        }
-
-        Type key = _types.StyleKeyOf(type);
-        return ElementTypes.IsAssignable(targetType, key)
-            ? found
-            : (null, $"The ControlTheme at {theme.Where} targets {targetType.Name}, which the style key of {subject}, {key.Name}, "
-                     + "is not, so the framework does not apply it, and what applies instead is not decided from markup.");
+        return _types.StyleKeyKnown(type)
+            ? (theme with { StyleKey = _types.StyleKeyOf(type) }, null)
+            : (null, $"The style key of {subject} is what its StyleKeyOverride returns other than by a typeof, which "
+                     + $"is not read, so whether the framework applies the ControlTheme at {theme.Where} is not decided "
+                     + "from markup.");
     }
+
+    /// <summary>
+    /// Whether the framework applies a theme to the control whose style key it carries; <c>null</c> where its
+    /// <c>TargetType</c> does not resolve to one type. One that carries none is read as it is written.
+    /// </summary>
+    private bool? Applies(Definition theme) =>
+        theme.StyleKey is not { } key || ControlThemes.TargetTypeOf(theme.Element) is not { } target ? true
+        : TargetTypeOf(theme, target) is { } type ? ElementTypes.IsAssignable(type, key)
+        : null;
+
+    /// <summary>Why a theme down a chain, whose <c>TargetType</c> does not resolve, leaves <paramref name="property"/> undecided.</summary>
+    private static string MayApply(Definition link, string property) =>
+        $"The ControlTheme at {link.Where}, which another is BasedOn, sets {property} and targets "
+        + $"{ControlThemes.TargetTypeOf(link.Element)}, which does not resolve to one type in the scan, so whether the framework "
+        + "applies it is not decided from markup.";
 
     /// <summary>
     /// The type a theme's <c>TargetType</c> names: through its prefix's namespace where that is a <c>using:</c> or
@@ -332,8 +434,16 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
             return Found.Nothing;
         }
 
+        bool? applies = Applies(theme);
+        if (applies is null && theme.Element.Descendants().Any(setter => SetsProperty(setter, property)))
+        {
+            return Found.Undecidable(MayApply(theme, property));
+        }
+
+        IReadOnlyList<XElement> own = applies is true ? [.. theme.Element.Elements()] : [];
+
         // A nested style that sets it changes it in some state only, which markup cannot decide.
-        if (theme.Element.Elements()
+        if (own
                 .Where(child => child.Name.LocalName == "Style")
                 .SelectMany(style => style.DescendantsAndSelf().Where(nested => nested.Name.LocalName == "Style"))
                 .Where(style => style.Attribute("Selector")?.Value.Contains("/template/", StringComparison.Ordinal) != true)
@@ -346,8 +456,8 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
         }
 
         (XElement? setter, string? unknown) = which is not null
-            ? (theme.Element.Elements().LastOrDefault(child => SetsProperty(child, property) && which(child)), null)
-            : LastSetting(theme.Element.Elements(), theme, property);
+            ? (own.LastOrDefault(child => SetsProperty(child, property) && which(child)), null)
+            : LastSetting(own, theme, property);
         if (unknown is not null)
         {
             return Found.Undecidable(unknown);
@@ -372,7 +482,7 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
         switch (lookup.Reach)
         {
             case Reach.Found:
-                return InTheme(lookup.Definition!, property, which, seen);
+                return InTheme(lookup.Definition! with { StyleKey = theme.StyleKey }, property, which, seen);
             case Reach.NotInScan when ResourceScope.IsImplicit(key):
                 // The framework's own theme for the type, which sets nothing this rule reads.
                 return Found.Nothing;
@@ -382,7 +492,7 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
             case Reach.MayReach:
                 foreach (Definition candidate in lookup.Others)
                 {
-                    if (InTheme(candidate, property, which, [.. seen]) is { IsSet: true } or { IsUnknown: true })
+                    if (InTheme(candidate with { StyleKey = theme.StyleKey }, property, which, [.. seen]) is { IsSet: true } or { IsUnknown: true })
                     {
                         return Found.Undecidable(
                             $"The ControlTheme at {theme.Where} is BasedOn {key}, and the implicit theme at "
@@ -399,7 +509,8 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
 
     /// <summary>
     /// The themes <paramref name="theme"/>'s <c>BasedOn</c> chain passes through, itself first, as far
-    /// as the scan holds them; where the chain ends; or why it cannot be followed further.
+    /// as the scan holds them, without those the framework does not apply to the control whose style key it carries;
+    /// where the chain ends; or why it cannot be followed further.
     /// </summary>
     /// <remarks>
     /// ⚠ An implicit theme in another file, which may reach the chain from where a view is placed, is
@@ -417,7 +528,16 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
                 return (themes, ChainEnd.Nothing, $"The ControlTheme at {link.Where} is BasedOn a chain that comes back to it.");
             }
 
-            themes.Add(link);
+            switch (Applies(link))
+            {
+                case true:
+                    themes.Add(link);
+                    break;
+                case null when relevant.FirstOrDefault(property =>
+                    link.Element.Descendants().Any(setter => SetsProperty(setter, property))) is { } set:
+                    return (themes, ChainEnd.Nothing, MayApply(link, set));
+            }
+
             if (link.Element.Attribute("BasedOn")?.Value is not { } basedOn)
             {
                 return (themes, ChainEnd.Nothing, null);
@@ -432,10 +552,15 @@ internal sealed class ThemeReader(ResourceScope scope, ElementTypes types)
             switch (lookup.Reach)
             {
                 case Reach.Found:
-                    link = lookup.Definition!;
+                    link = lookup.Definition! with { StyleKey = theme.StyleKey };
                     continue;
                 case Reach.NotInScan when ResourceScope.IsImplicit(key):
-                    return (themes, ChainEnd.Framework, null);
+                    return theme.StyleKey is { } styleKey && _types.Resolve(ResourceScope.ImplicitType(key)).Type is { } themed
+                           && !ElementTypes.IsAssignable(themed, styleKey)
+                        ? (themes, ChainEnd.Nothing,
+                            $"The ControlTheme at {link.Where} is BasedOn the framework's theme for {themed.Name}, which the style key "
+                            + $"{styleKey.Name} is not, so what that gives it is not decided from markup.")
+                        : (themes, ChainEnd.Framework, null);
                 case Reach.NotInScan:
                     return (themes, ChainEnd.Nothing,
                         $"The ControlTheme at {link.Where} is BasedOn {key}, which is not defined in the scanned markup.");

@@ -380,6 +380,17 @@ public sealed class ItemContainerNameRule : IXamlRule
             string styleKey = _types.StyleKeyOf(container).Name;
             string rows = $"its {container.Name} containers";
 
+            // A type selector matches the style key, so where that is not read, a style that names the rows' type, or a
+            // base of it, may or may not pick them.
+            if (!_types.StyleKeyKnown(container)
+                && _scope.StylesSetting(ElementTypes.NamesOf(container), "Name", "LabeledBy") is [{ } unmatched, ..])
+            {
+                return Verdict.Undecided(
+                    $"The style key of {rows} is what the StyleKeyOverride of {container.Name} returns other than by a typeof, "
+                    + $"which is not read, so whether the Style at {unmatched.Where}, which sets {unmatched.Property}, picks them "
+                    + "is not decided from markup.");
+            }
+
             // A style whose selector is the container type alone names every row, whatever else applies, by Avalonia's
             // AutomationProperties; where that owner may or may not be Avalonia's, nothing is decided.
             IReadOnlyList<(XamlFile File, XElement Style)> reaching = _scope.StylesReaching(host);
@@ -424,7 +435,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             }
 
             (Definition? containerTheme, string? containerThemeUnknown) =
-                _themes.ItemContainerThemeOf(host, file, hostTheme, container, "Name", "LabeledBy");
+                _themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, "Name", "LabeledBy");
             if (containerThemeUnknown is not null)
             {
                 return Verdict.Undecided(containerThemeUnknown);
@@ -593,7 +604,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                 return Verdict.Undecided(styled);
             }
 
-            (Definition? theme, string? themeUnknown) = _themes.ItemContainerThemeOf(host, file, hostTheme, container, Presented);
+            (Definition? theme, string? themeUnknown) = _themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, Presented);
             if (themeUnknown is not null)
             {
                 return Verdict.Undecided(themeUnknown);

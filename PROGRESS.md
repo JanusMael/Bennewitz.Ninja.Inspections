@@ -383,6 +383,20 @@ So the follow-up this closes was wrong that Avalonia ignores a `d:Background`: i
 as one it knows, and its compiler takes out `d:DataContext`, `d:DesignWidth`, `d:DesignHeight` and `d:PreviewWith` alone,
 by `AvaloniaXamlIlDesignPropertiesTransformer`. The `Design.*` properties go the same way.
 
+#### Where a theme applies, measured (PR #203)
+
+Headless on Avalonia 12.1.3 under Fluent, Simple and Semi, 2026-12-15, the same under all three: the probe's cases
+`TA01` to `TA11c`, beside judge 16's `U6C`, `U6E` and `U6F`.
+
+| Markup | Measured |
+|---|---|
+| A `ListBox` whose `Theme`, for another list type, sets `Focusable` and is `BasedOn` the framework's | Takes the framework's alone: F5 ran 0 times, and once with the theme for `ListBox` |
+| A list theme, or a row theme, `BasedOn` one for another type, whose setters or nested `^` style set the property | Takes nothing from that one, and what lies beyond it |
+| An `ItemContainerTheme` for another row type, beside an implicit `ListBoxItem` theme | The rows take the implicit theme: its null `Background`, and its name |
+| The theme keyed `ListBoxItem`, its own `TargetType` another row type | The rows take the framework's |
+| A control whose `StyleKeyOverride` returns its base through a field | Takes the base's implicit theme, and a style for the base |
+| A template's `Border` whose `Theme` is for `Panel` | Draws nothing |
+
 #### On `main`, not yet released
 
 Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
@@ -395,6 +409,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #200 | The theme audit's digest roots each file at its own source, a theme's own files, each link, each merged file and each of a consumer's directories, where it rooted every file at the one directory the whole row shares, so a row of two sources no longer moves with where one of them is checked out. Asked for by DiffView (the requests row of 2026-12-15). Measured 2026-12-15 over the files DiffView's audit reads, laid out with its checkouts under `reference/src/` and under `reference/`: every row has one digest in both layouts, and the rest of the report is unchanged. `tests/XamlQuality.Tests/Mutations/digest-sources.json`, 8 mutations, all as declared | The digest of a theme with `links` or `merge`, and of a consumer with more than one entry in `paths`, moves once, so a committed report with such a row is regenerated on the upgrade. A row with one source keeps its digest. In DiffView's report, `Simple`, `Semi + compat` and `ClaudeForge` move and the other seven rows do not |
 | PR #201 | `BNXQ1004` and `BNXQ1008` read a grid as the framework does, the five readings the follow-ups listed: a shorthand split at whitespace as well as at commas; `Grid.Row`, `Grid.Column`, the spans and every size written as a property element; a control's `Width` within its `MinWidth` and `MaxWidth`; WPF's units, in WPF's markup; and, in `BNXQ1004`, a definition's own bounds. Measured headless on Avalonia 12.1.3 in a window and in a `StackPanel`, below | **Stricter** in `BNXQ1004`: a control that overflows a slot of `"Auto 16 *"`, one placed or sized by a property element, one whose larger `Width` its smaller `MinWidth` hid, one in a slot its own `MaxHeight` or `MaxWidth` cuts, an `Auto` or `*` slot included, and one in a slot or of a size in WPF's units are now reported. In `BNXQ1008`, one in an empty slot of such a shorthand, or placed there by a property element. **Laxer**: a control whose `MaxWidth` cuts it to fit, or in a slot its own `MinHeight` gives room, is no longer reported. **Moved to `Skipped`**: one in a slot of `0*`, which `BNXQ1008` reported, and one whose bound `MinWidth` or `MaxWidth` could change the answer. No line moves on the pinned real code |
 | PR #202 | Every rule reads a file without its design-time and ignorable markup, which `XamlFile.Document` now leaves out: what is in a namespace `mc:Ignorable` names, or in the designer's own, and Avalonia's `Design.*` properties, each with what it holds. Measured above | **Either way**, in any rule: a WPF control's `d:` value no longer stands for its own, so one it hid is now checked. **Laxer**: a control in a `Design.PreviewWith`, or in an ignorable namespace, is neither reported nor counted in `Inspected`, so a floor on it may need lowering. `BNXQ1009` no longer skips a list for a `d:DataContext`. A consumer's own rule that reads such markup from `XamlFile.Document` must read `XamlFile.Text`. No line moves on the pinned real code |
+| PR #203 | `BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a theme where the framework applies it: each theme in a `BasedOn` chain by its own `TargetType`, nested styles and all; the implicit theme for rows that an `ItemContainerTheme` does not apply to; and, where a `StyleKeyOverride` returns its key other than by a `typeof`, every theme and style that may be that control's named in `Skipped`. Measured above. `tests/XamlQuality.Tests/Mutations/theme-applies.json`, 15 mutations, all as declared | **Either way**: a property that only a theme for another type sets no longer counts, so a key binding nothing can take, or a row nothing names, is now reported, and a null `Background` the rows never take no longer is. **Out of `Skipped`**: a list whose rows or whose own theme is for another type is now decided by what applies instead, unless nothing gives the list a template. **Into `Skipped`**: a control whose style key is not read, where an implicit theme or a style for one of its bases sets what the rule reads. No line moves on the pinned real code |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -736,8 +751,8 @@ None open.
   without it, an explicit check that a scan is Avalonia's would let those rules say so in `Skipped`
   rather than match nothing. Revisit when a second framework's nuances arrive.
 - **The probe's run over every case flags 18 `BNXQ1009` verdicts nobody has read.** `tools/probe.cs`
-  judges all three rules on every case it runs, and over all 603 it flags 23 verdicts. Three are
-  `U6F1`, `U6F2` and `U6F3`, which judge 16 flagged and declared. Two are limits `BNXQ1010` declares:
+  judges all three rules on every case it runs, and over all 655 it flags 21 verdicts. One is `ZJ05`,
+  a limit of `BNXQ1009` listed below. Two are limits `BNXQ1010` declares:
   `K11c`, whose rows' code sets their `Background` through `SetValue`, which
   `ElementTypes.CodeSetsPaint` does not see, and `S11b`, whose style asks for a property the rows'
   theme binds to each item and so is taken to paint only some rows. The other 18 are `BNXQ1009` clean
@@ -847,21 +862,6 @@ None open.
   takes the nearest ancestor whatever the level and drops a search of the logical tree, by
   `AvaloniaXamlIlBindingPathParser` at 12.1.3; and rows no markup in the scan disables or selects
   start enabled and unselected. Each could be read or measured in a change of its own.
-- **A theme `BasedOn` one the framework does not apply to the control is read with that base.**
-  `ThemeReader.Applied` checks the theme it finds, where the framework checks each link of a `BasedOn`
-  chain on its own, by `StyledElement.ApplyControlTheme` and `ControlTheme.TryAttach` at 12.1.3:
-  measured under Fluent, Simple and Semi, a list theme `BasedOn` one for another list type that set
-  `Focusable` to `True`, and row themes `BasedOn` ones for another row type that cleared the rows'
-  `Background` or named them, took nothing from those bases, while `BNXQ1005`, `BNXQ1010` and `BNXQ1009`
-  read them. Applying the check to each link is a change of its own.
-- **Where a theme does not apply, the rules skip rather than read what applies instead.** In the last
-  review's cases the last fixes turned thirteen true verdicts into skips this way, and in the review
-  before, a true `BNXQ1005` finding. Reading the theme the framework falls back to would recover them,
-  in a change of its own.
-- **A control whose `StyleKeyOverride` returns its key other than by a `typeof` is keyed by its own
-  type outside `ThemeReader.Applied`.** `Applied` names such a control's themes in `Skipped`, but the
-  type selectors `BNXQ1009` and `BNXQ1010` match, and the implicit theme `BNXQ1005` looks up for an item
-  written as its own container, still take the control's own type for its key.
 - **An owner with no prefix that only a consumer's type in the control's chain is named after is read
   as that type**, although the XAML compiler takes the framework's type of the name, outside the
   chain. It decides wrongly only where the consumer's type hides the property's field with another.

@@ -9,6 +9,12 @@ namespace Bennewitz.Ninja.XamlQuality;
 /// <param name="Element">The element carrying the <c>x:Key</c>.</param>
 internal sealed record Definition(XamlFile File, XElement Element)
 {
+    /// <summary>
+    /// For a <c>ControlTheme</c>, the style key of the control it is given to, where that is read, which
+    /// <see cref="ThemeReader"/> carries down its <c>BasedOn</c> chain; else <c>null</c>.
+    /// </summary>
+    internal Type? StyleKey { get; init; }
+
     /// <summary>1-based line of the definition, or <c>null</c>.</summary>
     internal int? Line => (Element as IXmlLineInfo).HasLineInfo() ? ((IXmlLineInfo)Element).LineNumber : null;
 
@@ -139,6 +145,9 @@ internal sealed partial class ResourceScope
 
     /// <summary>The key an implicit theme for <paramref name="typeName"/> is stored under, normalised.</summary>
     internal static string ImplicitKey(string typeName) => "{x:Type " + typeName + "}";
+
+    /// <summary>The name of the type an implicit <paramref name="key"/>, normalised, is for.</summary>
+    internal static string ImplicitType(string key) => key["{x:Type ".Length..^1];
 
     /// <summary>Whether <paramref name="key"/> is an implicit, type-keyed one.</summary>
     internal static bool IsImplicit(string key) => key.StartsWith("{x:Type ", StringComparison.Ordinal);

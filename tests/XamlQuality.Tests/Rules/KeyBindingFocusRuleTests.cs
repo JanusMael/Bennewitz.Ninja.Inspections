@@ -396,9 +396,9 @@ public sealed class KeyBindingFocusRuleTests : IDisposable
     /// <summary>
     /// A theme applies only where its <c>TargetType</c> is assignable from the control's style key: measured, a list whose
     /// <c>StyleKeyOverride</c> is <c>ListBox</c>, given a theme whose <c>TargetType</c> is the list's own type, took none of
-    /// its setters, as did one whose <c>StyleKeyOverride</c> returned <c>ListBox</c> through a field. What applies instead
-    /// is not read, and a key returned other than by a <c>typeof</c> is not either, so the binding is named in
-    /// <c>Skipped</c>.
+    /// its setters, as did one whose <c>StyleKeyOverride</c> returned <c>ListBox</c> through a field. A list left with no
+    /// template this way shows nothing, so it is named in <c>Skipped</c>, as is one whose key is returned other than by a
+    /// <c>typeof</c>. Rows an <c>ItemContainerTheme</c> does not apply to take their implicit theme.
     /// </summary>
     [Fact]
     public void AThemeThatIsNotTheStyleKeys_IsNotFollowed()
@@ -411,10 +411,14 @@ public sealed class KeyBindingFocusRuleTests : IDisposable
             + $"{TextRows}</local:BorrowingListBox>"));
         Assert.Contains("does not apply it", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
 
-        // So it is for the rows: a list's ListBoxItem containers take nothing from a theme for ComboBoxItem.
-        Write("View.axaml", View("", List("<ListBox.ItemContainerTheme><ControlTheme TargetType=\"ComboBoxItem\">"
-                                          + "<Setter Property=\"Focusable\" Value=\"True\" /></ControlTheme></ListBox.ItemContainerTheme>" + TextRows)));
-        Assert.Contains("does not apply it", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+        // A list's ListBoxItem containers take nothing from a theme for ComboBoxItem, and their implicit theme applies.
+        const string ForAnother = "<ListBox.ItemContainerTheme><ControlTheme TargetType=\"ComboBoxItem\">"
+                                  + "<Setter Property=\"Focusable\" Value=\"FOCUSABLE\" /></ControlTheme></ListBox.ItemContainerTheme>" + TextRows;
+        Write("View.axaml", View("", List(ForAnother.Replace("FOCUSABLE", "False", StringComparison.Ordinal))));
+        AssertLive(Run());
+        Write("View.axaml", View($"<UserControl.Resources>{ImplicitUnfocusableRow}</UserControl.Resources>",
+            List(ForAnother.Replace("FOCUSABLE", "True", StringComparison.Ordinal))));
+        AssertDead(Run());
 
         // A key its StyleKeyOverride returns through a field is not one its getter shows, so no theme for it is followed.
         Write("View.axaml", View(
@@ -424,6 +428,78 @@ public sealed class KeyBindingFocusRuleTests : IDisposable
             + $"</local:FieldKeyListBox.KeyBindings><local:FieldKeyListBox.ItemContainerTheme>{UnfocusableRow}</local:FieldKeyListBox.ItemContainerTheme>"
             + $"{TextRows}</local:FieldKeyListBox>"));
         Assert.Contains("StyleKeyOverride", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Each theme in a <c>BasedOn</c> chain applies on its own, where its <c>TargetType</c> is the control's style key or a
+    /// base of it. Measured: a list whose theme was for it and <c>BasedOn</c> one for another list type, or was itself for
+    /// another and <c>BasedOn</c> the framework's, took no <c>Focusable</c> from that one, and its binding ran 0 times.
+    /// </summary>
+    [Theory]
+    [InlineData("ListBox", "BorrowingListBox", "<Setter Property=\"Focusable\" Value=\"True\" />")]
+    [InlineData("ListBox", "BorrowingListBox", "<Style Selector=\"^:pointerover\"><Setter Property=\"Focusable\" Value=\"True\" /></Style>")]
+    [InlineData("BorrowingListBox", "BorrowingListBox", "<Setter Property=\"Focusable\" Value=\"True\" />")]
+    [InlineData("ListBox", "Nowhere", "<Setter Property=\"Padding\" Value=\"0\" />")]
+    public void AThemeInAChainThatIsNotTheStyleKeys_IsPassedOver(string target, string based, string setters)
+    {
+        Write("View.axaml", Chained(target, based, setters));
+
+        AssertDead(Run());
+    }
+
+    /// <summary>A theme in a chain that applies is read, and one whose <c>TargetType</c> does not resolve leaves what it sets undecided.</summary>
+    [Fact]
+    public void AThemeInAChainThatApplies_IsRead_AndOneThatMay_IsNamed()
+    {
+        const string Focusable = "<Setter Property=\"Focusable\" Value=\"True\" />";
+        Write("View.axaml", Chained("ListBox", "ItemsControl", Focusable));
+        AssertLive(Run());
+
+        Write("View.axaml", Chained("ListBox", "Nowhere", Focusable));
+        Assert.Contains("which does not resolve to one type", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    private static string Chained(string target, string based, string setters) =>
+        View(
+            $"<UserControl.Resources><ControlTheme x:Key=\"Base\" TargetType=\"{based}\" BasedOn=\"{{StaticResource {{x:Type ListBox}}}}\">{setters}</ControlTheme>"
+            + $"<ControlTheme x:Key=\"Mine\" TargetType=\"{target}\" BasedOn=\"{{StaticResource Base}}\" /></UserControl.Resources>",
+            UnfocusableRows(attributes: "Theme=\"{StaticResource Mine}\""));
+
+    /// <summary>
+    /// A list whose style key is not read may take the implicit theme of any type it derives from. Measured: one whose
+    /// <c>StyleKeyOverride</c> returned <c>ListBox</c> through a field took <c>Focusable</c> from the theme keyed <c>ListBox</c>.
+    /// </summary>
+    [Fact]
+    public void AnImplicitThemeForABase_OfAListWhoseStyleKeyIsNotRead_IsNamed()
+    {
+        Write("View.axaml", View(
+            "<UserControl.Resources><ControlTheme x:Key=\"{x:Type ListBox}\" TargetType=\"ListBox\">"
+            + "<Setter Property=\"Focusable\" Value=\"True\" /></ControlTheme></UserControl.Resources>",
+            $"<FieldKeyListBox ItemsSource=\"{{Binding Rows}}\"><FieldKeyListBox.KeyBindings>{Binding}</FieldKeyListBox.KeyBindings>"
+            + $"<FieldKeyListBox.ItemContainerTheme>{UnfocusableRow}</FieldKeyListBox.ItemContainerTheme></FieldKeyListBox>"));
+
+        Assert.Contains("implicit ControlTheme for ListBox", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An item written as its own container takes the list's <c>ItemContainerTheme</c> only where that applies to the item,
+    /// by <c>ItemsControl.PrepareItemContainer</c> at 12.1.3, and else its own implicit theme.
+    /// </summary>
+    [Fact]
+    public void AnItemWrittenAsItsOwnContainer_TakesTheContainerThemeThatAppliesToIt()
+    {
+        static string Declared(string target, string focusable, string item) =>
+            $"<ListBox><ListBox.KeyBindings>{Binding}</ListBox.KeyBindings><ListBox.ItemContainerTheme><ControlTheme TargetType=\"{target}\">"
+            + $"<Setter Property=\"Focusable\" Value=\"{focusable}\" /></ControlTheme></ListBox.ItemContainerTheme><{item} /></ListBox>";
+
+        Write("View.axaml", View("", Declared("ListBoxItem", "False", "ComboBoxItem")));
+        AssertDead(Run());
+        Write("View.axaml", View("", Declared("ComboBoxItem", "False", "ComboBoxItem")));
+        AssertDead(Run());
+        Write("View.axaml", View("", Declared("ComboBoxItem", "False", "ListBoxItem")));
+        AssertLive(Run());
+        Write("View.axaml", View($"<UserControl.Resources>{ImplicitUnfocusableRow}</UserControl.Resources>", Declared("ComboBoxItem", "True", "ListBoxItem")));
+        AssertDead(Run());
     }
 
     /// <summary>A container theme that a list's theme writes as a setter's content is followed like one it names.</summary>

@@ -560,6 +560,44 @@ public sealed class ItemContainerNameRuleTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A theme for another row type names nothing, whether the list gives it to its rows or their theme is <c>BasedOn</c> it,
+    /// and rows it does not apply to take their implicit theme. Measured under Fluent, Simple and Semi.
+    /// </summary>
+    [Fact]
+    public void ARowThemeForAnotherType_NamesNothing()
+    {
+        const string Naming = "<Setter Property=\"AutomationProperties.Name\" Value=\"{Binding Label}\" />";
+        const string ForAnother = "<ControlTheme KEY TargetType=\"ComboBoxItem\">" + Naming + "</ControlTheme>";
+        static string Themed(string theme) => Items(Template(PanelRoot) + $"<ListBox.ItemContainerTheme>{theme}</ListBox.ItemContainerTheme>");
+
+        Write("View.axaml", View(Themed(ForAnother.Replace("KEY ", "", StringComparison.Ordinal))));
+        AssertUnnamed(Run());
+
+        Write("View.axaml", View(Themed(ForAnother.Replace("KEY ", "", StringComparison.Ordinal)),
+            $"<UserControl.Resources><ControlTheme x:Key=\"{{x:Type ListBoxItem}}\" TargetType=\"ListBoxItem\">{Naming}</ControlTheme></UserControl.Resources>"));
+        AssertNamed(Run());
+
+        Write("View.axaml", View(Themed("<ControlTheme TargetType=\"ListBoxItem\" BasedOn=\"{StaticResource Base}\" />"),
+            $"<UserControl.Resources>{ForAnother.Replace("KEY", "x:Key=\"Base\"", StringComparison.Ordinal)}</UserControl.Resources>"));
+        AssertUnnamed(Run());
+    }
+
+    /// <summary>
+    /// A style for the rows' base may or may not name rows whose style key is returned other than by a <c>typeof</c>. Measured:
+    /// one for <c>ListBoxItem</c> named rows whose <c>StyleKeyOverride</c> returned it through a field.
+    /// </summary>
+    [Fact]
+    public void AStyleForABase_OfRowsWhoseStyleKeyIsNotRead_IsSkipped()
+    {
+        const string Host = "m:FieldKeyRowList";
+        Write("View.axaml", View(Items(Template(PanelRoot, host: Host), host: Host)));
+        AssertUnnamed(Run());
+
+        Write("View.axaml", View(Items(Template(PanelRoot, host: Host) + $"<{Host}.Styles>{NamingStyle("ListBoxItem")}</{Host}.Styles>", host: Host)));
+        Assert.Contains("which is not read", AssertSkipped(Run()).Reason, StringComparison.Ordinal);
+    }
+
     /// <summary>A selector with a state, a class or a context may name some rows, or rows in some places. Measured: ":selected" named only the selected row.</summary>
     [Theory]
     [InlineData("ListBoxItem:selected")]

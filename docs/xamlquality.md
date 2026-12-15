@@ -249,8 +249,11 @@ hide its base's field with another property, and where two types in the control'
 owner's name, it is decided only where they hold one property. An attached property of the same name,
 such as a consumer's `Paint.Background`, is another property, and only Avalonia's
 `AutomationProperties` names a row. A theme applies only where its `TargetType`, the type its prefix
-names, is the control's style key or a base of it, and a style key a `StyleKeyOverride` returns other
-than by a `typeof` is not read. Where an owner or its fields cannot be read, a value after another
+names, is the control's style key or a base of it, and each theme in a `BasedOn` chain is asked on its
+own, so a row theme `BasedOn` one for another row type takes nothing from that one. Rows that an
+`ItemContainerTheme` does not apply to take their implicit theme. A style key a `StyleKeyOverride`
+returns other than by a `typeof` is not read, so a theme or a style that may be that control's is not
+decided. Where an owner or its fields cannot be read, a value after another
 owner may or may not be a binding, or an owner or a theme is not decided, the rule says so in
 `Skipped`.
 

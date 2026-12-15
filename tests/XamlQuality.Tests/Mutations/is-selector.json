@@ -40,8 +40,8 @@
     {
       "name": "BNXQ1010 picks a template element by its own chain",
       "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
-      "old": "elementName, _types.SelectorChainOf(type))",
-      "new": "elementName, ElementTypes.NamesOf(type))",
+      "old": "elementName, _types.SelectorChainOf(type),",
+      "new": "elementName, ElementTypes.NamesOf(type),",
       "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
       "killer": "ATypeSelector_MatchesTheStyleKey"
     },

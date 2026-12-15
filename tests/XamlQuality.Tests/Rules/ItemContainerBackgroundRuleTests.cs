@@ -1321,24 +1321,83 @@ public sealed class ItemContainerBackgroundRuleTests : IDisposable
     /// <summary>
     /// A theme's <c>TargetType</c> is the type its prefix names, as an owner is: measured, a list's rows took nothing from
     /// a theme whose <c>TargetType</c> named, through a <c>clr-namespace:</c> prefix, a <c>ListBoxItem</c> subclass whose name
-    /// another scanned type carries, since the framework applies no theme its rows' style key is not. A name that resolves
-    /// to no one type is not followed either.
+    /// another scanned type carries, since the framework applies no theme its rows' style key is not, and gives them their
+    /// implicit theme instead. A name that resolves to no one type is named in <c>Skipped</c>.
     /// </summary>
     [Fact]
     public void ATargetTypeIsTheTypeItsPrefixNames()
     {
-        static string Targeting(string target) =>
-            View(List(Themed), "<ControlTheme x:Key=\"RowTheme\" xmlns:m=\"using:XamlQuality.Tests.Rules.ItemFakes\" TargetType=\""
+        static string Targeting(string target, string resources = "") =>
+            View(List(Themed), resources + "<ControlTheme x:Key=\"RowTheme\" xmlns:m=\"using:XamlQuality.Tests.Rules.ItemFakes\" TargetType=\""
                 + target + "\">" + Background("{x:Null}")
                 + "<Setter Property=\"Template\"><ControlTemplate>" + DrawingTemplate + "</ControlTemplate></Setter></ControlTheme>");
 
         foreach (string target in (string[])["m:AmbiguousRow", "{x:Type m:AmbiguousRow}"])
         {
-            Assert.Contains("does not apply it", AssertSkipped(Test(Targeting(target))).Reason, StringComparison.Ordinal);
+            AssertClean(Test(Targeting(target)));
+            AssertNullWhereDrawn(Test(Targeting(target, Theme(Background("{x:Null}")).Replace("\"RowTheme\"", "\"{x:Type ListBoxItem}\"", StringComparison.Ordinal))));
         }
 
         Assert.Contains("does not resolve to one type", AssertSkipped(Test(Targeting("AmbiguousRow"))).Reason, StringComparison.Ordinal);
         AssertNullWhereDrawn(Test(Targeting("ListBoxItem")));
+    }
+
+    /// <summary>
+    /// Each theme in a row theme's <c>BasedOn</c> chain applies on its own. Measured: rows whose theme was <c>BasedOn</c> one
+    /// for another row type that cleared their <c>Background</c> kept the framework's, under Fluent, Simple and Semi. What a
+    /// framework's theme for another type gives them is not read.
+    /// </summary>
+    [Fact]
+    public void ARowThemeBasedOnOneForAnotherType_TakesNothingFromIt()
+    {
+        static string Based(string target, string setters, string basedOn) =>
+            View(List(Themed),
+                "<ControlTheme x:Key=\"Base\" TargetType=\"" + target + "\" BasedOn=\"" + basedOn + "\">" + setters
+                + "<Setter Property=\"Template\"><ControlTemplate>" + DrawingTemplate + "</ControlTemplate></Setter></ControlTheme>"
+                + Theme(basedOn: "{StaticResource Base}", template: ""));
+
+        AssertClean(Test(Based("ComboBoxItem", Background("{x:Null}"), FrameworkRow)));
+        AssertClean(Test(Based("ComboBoxItem", Style("^.compact", Background("{x:Null}")), FrameworkRow)));
+        AssertNullWhereDrawn(Test(Based("ContentControl", Background("{x:Null}"), FrameworkRow)));
+        Assert.Contains("the framework's theme for ComboBoxItem",
+            AssertSkipped(Test(Based("ComboBoxItem", Background("{x:Null}"), "{StaticResource {x:Type ComboBoxItem}}"))).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A theme a template's element names paints it only where it applies to the element.</summary>
+    [Fact]
+    public void ATemplateElementsThemeForAnotherType_DoesNotPaintIt()
+    {
+        static string Painted(string target) =>
+            Rows("<Border Theme=\"{StaticResource Paint}\">" + Presenter + "</Border>",
+                resources: "<ControlTheme x:Key=\"Paint\" TargetType=\"" + target + "\">" + Background("Transparent") + "</ControlTheme>");
+
+        AssertNoBackground(Test(Painted("Panel")));
+        AssertSkipped(Test(Painted("Border")));
+    }
+
+    /// <summary>
+    /// Where a style key is returned other than by a <c>typeof</c>, a type selector, and an implicit theme, for the type or a
+    /// base of it may or may not be the rows' or the element's. Measured: rows whose <c>StyleKeyOverride</c> returned
+    /// <c>ListBoxItem</c> through a field took both a style and an implicit theme for <c>ListBoxItem</c>.
+    /// </summary>
+    [Fact]
+    public void AStyleOrAnImplicitThemeForABase_WhereTheStyleKeyIsNotRead_IsSkipped()
+    {
+        const string Host = "m:FieldKeyRowList xmlns:m=\"using:XamlQuality.Tests.Rules.ItemFakes\"";
+        static string Keyed(string resources, string styles = "") =>
+            View("<" + Host + " ItemsSource=\"{Binding Rows}\" />", resources, styles);
+
+        AssertClean(Test(Keyed("")));
+        Assert.Contains("which is not read", AssertSkipped(Test(Keyed("", Style("ListBoxItem", Background("{x:Null}"))))).Reason, StringComparison.Ordinal);
+        string implicitNull = Theme(Background("{x:Null}")).Replace("\"RowTheme\"", "\"{x:Type ListBoxItem}\"", StringComparison.Ordinal);
+        Assert.Contains("implicit ControlTheme for ListBoxItem", AssertSkipped(Test(Keyed(implicitNull))).Reason, StringComparison.Ordinal);
+
+        // An element of the rows' template, styled and themed by the base whose key it may borrow.
+        const string Element = "<Panel>STYLES<m:FieldKeyBorder xmlns:m=\"using:XamlQuality.Tests.Rules.ItemFakes\" />" + Presenter + "</Panel>";
+        AssertNoBackground(Test(Rows(Element.Replace("STYLES", "", StringComparison.Ordinal))));
+        AssertSkipped(Test(Rows(Element.Replace("STYLES", "<Panel.Styles>" + Style("Border", Background("Transparent")) + "</Panel.Styles>", StringComparison.Ordinal))));
+        AssertSkipped(Test(Rows(Element.Replace("STYLES", "", StringComparison.Ordinal),
+            resources: "<ControlTheme x:Key=\"{x:Type Border}\" TargetType=\"Border\">" + Background("Transparent") + "</ControlTheme>")));
     }
 
     // ── The row template ───────────────────────────────────────────────────────

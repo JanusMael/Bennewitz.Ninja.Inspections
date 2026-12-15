@@ -537,11 +537,12 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
 
     /// <summary>
     /// How a style or a theme picks an element: its name, its type when it resolves, its style key, its type chain, its
-    /// classes and its name, and the chain of its style key, which alone an <c>:is()</c> in a selector matches.
+    /// classes and its name, the chain of its style key, which alone an <c>:is()</c> in a selector matches, and the keys a
+    /// type selector may match: its style key, or any type of its chain where that is not read.
     /// </summary>
     private readonly record struct Identity(
         string Name, Type? Type, string StyleKey, IReadOnlyCollection<string> Chain, IReadOnlyCollection<string> Classes, string? ElementName,
-        IReadOnlyCollection<string> KeyChain);
+        IReadOnlyCollection<string> KeyChain, IReadOnlyCollection<string> Keys);
 
     /// <summary>One scan's worth of resolved types, resources and styles, shared by every control it decides.</summary>
     private sealed class Analysis
@@ -699,6 +700,20 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                     + $"whether {them} draw across their width is not decided.");
             }
 
+            // A type selector matches the style key, so where the rows' or the list's is not read, a style that names
+            // the type, or a base of it, may or may not pick them.
+            foreach ((Type keyed, string subject) in ((Type, string)[])[(container, them), (type, $"this {hostName}")])
+            {
+                if (!_types.StyleKeyKnown(keyed)
+                    && _scope.StylesSetting(ElementTypes.NamesOf(keyed), PaintingProperties) is [{ } unmatched, ..])
+                {
+                    return Verdict.Undecided(
+                        $"The style key of {subject} is what the StyleKeyOverride of {keyed.Name} returns other than by a typeof, "
+                        + $"which is not read, so whether the selector of the Style at {unmatched.Where}, which sets "
+                        + $"{unmatched.Property}, holds is not decided from markup.");
+                }
+            }
+
             // A style that changes which theme or template applies is not evaluated.
             if (Styled(ElementTypes.NamesOf(type), $"the {hostName}", "ItemContainerTheme", "Theme") is { } hostStyled)
             {
@@ -717,7 +732,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             }
 
             (Definition? containerTheme, string? containerThemeUnknown) =
-                _themes.ItemContainerThemeOf(host, file, hostTheme, container, "Background", "Template");
+                _themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, "Background", "Template");
             if (containerThemeUnknown is not null)
             {
                 return Verdict.Undecided(containerThemeUnknown);
@@ -1616,6 +1631,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             (Definition? theme, string? unknown, bool noTheme) = named is null ? (null, null, true) : _themes.ThemeOf(named, "its Theme");
             if (!noTheme)
             {
+                (theme, unknown) = AppliedTo(theme, unknown, id, $"{A(name)} at {at}");
                 if (unknown is not null || theme is null || Paints(theme))
                 {
                     return (ElementPaint.Unknown, $"{whose} gives {A(name)} at {at} a Theme, {named!.Shown}, which may paint it");
@@ -1624,7 +1640,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             else
             {
                 (Definition? implicitTheme, string? implicitUnknown) =
-                    _themes.ImplicitTheme(id.StyleKey, element, $"{A(name)} at {at}", PaintingProperties);
+                    ImplicitThemeOf(element, id, $"{A(name)} at {at}", PaintingProperties);
                 if (implicitUnknown is not null)
                 {
                     return (ElementPaint.Unknown, $"{whose} holds {A(name)} at {at}, and {Lowered(implicitUnknown)}");
@@ -1716,8 +1732,9 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             string name = element.Name.LocalName;
             (IReadOnlyCollection<string> classes, string? elementName) = ClassesAndName(element);
             return _types.Resolve(name).Type is { } type
-                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName, _types.SelectorChainOf(type))
-                : new Identity(name, null, name, [name], classes, elementName, [name]);
+                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName, _types.SelectorChainOf(type),
+                    _types.StyleKeyKnown(type) ? [_types.StyleKeyOf(type).Name] : ElementTypes.NamesOf(type))
+                : new Identity(name, null, name, [name], classes, elementName, [name], [name]);
         }
 
         /// <summary>
@@ -1726,7 +1743,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         /// </summary>
         private IEnumerable<(XamlFile File, XElement Style)> StylesPicking(XamlFile file, XElement element, Identity id) =>
             _scope.Styles.Concat(StylesDeclaredAround(file, element))
-                .Where(entry => MayPick(entry.Item2, id.StyleKey, id.KeyChain, id.Classes, id.ElementName, _starting.States));
+                .Where(entry => id.Keys.Any(key => MayPick(entry.Item2, key, id.KeyChain, id.Classes, id.ElementName, _starting.States)));
 
         /// <summary>
         /// The theme an element takes, as the framework finds it: the one its <c>Theme</c> names, else, with
@@ -1751,12 +1768,25 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 (Definition? theme, string? unknown, bool cleared) = _themes.ThemeOf(named, "its Theme");
                 if (!cleared)
                 {
-                    return (theme, unknown);
+                    return AppliedTo(theme, unknown, id, $"{A(id.Name)} at {Where(file, element)}");
                 }
             }
 
-            return _themes.ImplicitTheme(id.StyleKey, element, $"{A(id.Name)} at {Where(file, element)}", relevant);
+            return ImplicitThemeOf(element, id, $"{A(id.Name)} at {Where(file, element)}", relevant);
         }
+
+        /// <summary>
+        /// A theme an element names, as the framework applies it to one of its type, or why that is not decided; as it
+        /// is written where the element's type does not resolve.
+        /// </summary>
+        private (Definition? Theme, string? Unknown) AppliedTo(Definition? theme, string? unknown, Identity id, string subject) =>
+            theme is null || id.Type is not { } type ? (theme, unknown) : _themes.AppliedTo(theme, type, subject);
+
+        /// <summary>The implicit theme an element takes, by its type, or by its name where that does not resolve.</summary>
+        private (Definition? Theme, string? Unknown) ImplicitThemeOf(XElement element, Identity id, string subject, params string[] relevant) =>
+            id.Type is { } type
+                ? _themes.ImplicitThemeOf(type, element, subject, relevant)
+                : _themes.ImplicitTheme(id.StyleKey, element, subject, relevant);
 
         /// <summary>
         /// Whether a setter sets one of <paramref name="properties"/>, named without its owner, so that
@@ -1951,7 +1981,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             // A style that reaches into its template may change what a part of it draws.
             foreach ((XamlFile styleFile, XElement style) in _scope.Styles)
             {
-                if (PicksTemplateOf(style, id.StyleKey, id.KeyChain) != Pick.No && !RequiresState(style, _starting.States)
+                if (id.Keys.Any(key => PicksTemplateOf(style, key, id.KeyChain) != Pick.No) && !RequiresState(style, _starting.States)
                     && style.Elements().FirstOrDefault(setter => Sets(setter, PaintingProperties)) is { } setter)
                 {
                     return (new Drawing(Drawn.Unknown,

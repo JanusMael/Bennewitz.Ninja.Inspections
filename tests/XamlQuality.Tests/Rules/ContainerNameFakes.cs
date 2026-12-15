@@ -626,6 +626,41 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         protected override Type StyleKeyOverride => typeof(ListBoxItem);
     }
 
+    /// <summary>A Border with the framework's root declaration of the style key, which is its own type.</summary>
+    public class StyledBorder : Border
+    {
+        /// <summary>The key its styles and implicit theme are found under, shaped like the framework's.</summary>
+        protected virtual Type StyleKeyOverride => GetType();
+    }
+
+    /// <summary>A consumer's Border that borrows Border's style key through a field, so that its getter holds no typeof.</summary>
+    public class FieldKeyBorder : StyledBorder
+    {
+        private static readonly Type Key = typeof(Border);
+
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => Key;
+    }
+
+    /// <summary>A consumer's row that borrows ListBoxItem's style key through a field, so that its getter holds no typeof.</summary>
+    public class FieldKeyRow : ListBoxItem
+    {
+        private static readonly Type Key = typeof(ListBoxItem);
+
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => Key;
+    }
+
+    /// <summary>A consumer's list of those rows, which borrows ListBox's style key with a typeof.</summary>
+    public class FieldKeyRowList : ListBox
+    {
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => typeof(ListBox);
+
+        /// <inheritdoc />
+        protected override Control CreateContainerForItemOverride() => new FieldKeyRow();
+    }
+
     /// <summary>A consumer's list of those rows, which borrows ListBox's style key in turn.</summary>
     public class KeyedRowList : ListBox
     {
