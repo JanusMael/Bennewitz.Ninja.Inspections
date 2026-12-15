@@ -1,0 +1,87 @@
+{
+  // The set for what a file's parsed document leaves out: each reading put wrong, killed by the test that holds it,
+  // and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/design-time.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.DesignTimeMarkupTests",
+  "mutations": [
+    {
+      "name": "the designer's namespace goes only where it is ignorable",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "Clean(root, [DesignerUri],",
+      "new": "Clean(root, [],",
+      "killer": "AnAttributeOfTheDesigners_IsLeftOut"
+    },
+    {
+      "name": "mc:Ignorable is not read",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "if (element.Attribute(Ignorable) is { } ignorable)",
+      "new": "if (element.Attribute(\"Ignorable\") is { } ignorable)",
+      "killer": "WhatAnIgnorableNamespaceHolds_IsLeftOut"
+    },
+    {
+      "name": "an ignorable namespace is ignorable on its element alone",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "Clean(child, ignored, wpf);",
+      "new": "Clean(child, [DesignerUri], wpf);",
+      "killer": "IgnorableHolds_OnItsElementAndBeneath"
+    },
+    {
+      "name": "WPF drops a namespace it knows",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "uri => !wpf || !KnownToWpf(uri)",
+      "new": "uri => uri.Length > 0 || !KnownToWpf(uri)",
+      "killer": "AnIgnorableNamespaceWpfKnows_StaysInWpfsMarkup"
+    },
+    {
+      "name": "Avalonia keeps a namespace WPF would know",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "uri => !wpf || !KnownToWpf(uri)",
+      "new": "uri => !KnownToWpf(uri)",
+      "killer": "AnIgnorableNamespaceWpfKnows_StaysInWpfsMarkup"
+    },
+    {
+      "name": "a Design attribute with no prefix is kept",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "uri.Length == 0 ? element.GetDefaultNamespace().NamespaceName : uri",
+      "new": "uri",
+      "killer": "AvaloniasDesignProperties_AreLeftOut"
+    },
+    {
+      "name": "any class named Design is Avalonia's",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "uri == Owner.AvaloniaUri && name",
+      "new": "uri.Length > 0 && name",
+      "killer": "AnotherDesignClass_IsKept"
+    },
+    {
+      "name": "a preview is kept",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": " || IsDesignProperty(child.Name.LocalName, child.Name.NamespaceName)",
+      "new": "",
+      "killer": "ARule_DoesNotInspectAPreview"
+    },
+    {
+      "name": "nothing is left out",
+      "file": "src/XamlQuality/XamlFile.cs",
+      "old": "            DesignTimeMarkup.RemoveFrom(Document);",
+      "new": "",
+      "killer": "ARule_ReadsTheElementsOwnValue"
+    },
+    {
+      "name": "lines are not kept",
+      "file": "src/XamlQuality/XamlFile.cs",
+      "old": "LoadOptions.SetLineInfo",
+      "new": "LoadOptions.None",
+      "killer": "LinesAndText_AreTheFiles"
+    },
+    {
+      "name": "a summary reworded",
+      "file": "src/XamlQuality/DesignTimeMarkup.cs",
+      "old": "leaving its root whatever that is.</summary>",
+      "new": "leaving its root, whatever that is.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

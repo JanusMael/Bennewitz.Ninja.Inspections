@@ -75,7 +75,7 @@ internal enum Ownership
 internal sealed record Owner(string Local, XNamespace? Namespace, XNamespace? Markup = null)
 {
     /// <summary>Avalonia's URI, whose types are found by name in any markup.</summary>
-    private const string AvaloniaUri = "https://github.com/avaloniaui";
+    internal const string AvaloniaUri = "https://github.com/avaloniaui";
 
     /// <summary>WPF's URI.</summary>
     internal const string WpfUri = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
