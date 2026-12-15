@@ -162,12 +162,13 @@ public sealed class ThemeInventory
     private readonly VariantInventory? _baseOnly;
 
     private ThemeInventory(IReadOnlyList<VariantInventory> variants, VariantInventory? baseOnly,
-                           IReadOnlyList<UnresolvedInclude> unresolved, IReadOnlyList<string> files,
+                           IReadOnlyList<UnresolvedInclude> unresolved, IReadOnlyList<SourcedFile> files,
                            IReadOnlyDictionary<string, string>? inheritance, ResourceApplication application, ThemeReading reading)
     {
         Variants = variants;
         Unresolved = unresolved;
-        Files = files;
+        Files = [.. files.Select(file => file.File)];
+        SourcedFiles = files;
         Application = application;
         Reading = reading;
         _inheritance = inheritance;
@@ -188,6 +189,9 @@ public sealed class ThemeInventory
 
     /// <summary>Every file the walker read, in walk order — the material a digest is taken over.</summary>
     public IReadOnlyList<string> Files { get; }
+
+    /// <summary><see cref="Files"/>, each with the source it was reached through, which the digest roots it at.</summary>
+    internal IReadOnlyList<SourcedFile> SourcedFiles { get; }
 
     /// <summary>The application holding the theme, and the files merged into it, as its lookup searches them.</summary>
     internal ResourceApplication Application { get; }

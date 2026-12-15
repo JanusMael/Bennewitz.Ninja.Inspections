@@ -1,0 +1,66 @@
+{
+  // The set for the theme audit's digest rooting each file at its own source: each place the fix says which source a
+  // file came from, put wrong, killed by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/digest-sources.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.ThemeAudit.DigestSourcesTests",
+  "mutations": [
+    {
+      "name": "a consumer's directories are one source",
+      "file": "src/XamlQuality/ThemeAudit/AuditRunner.cs",
+      "old": "new SourcedFile(file, $\"path {index}\")",
+      "new": "new SourcedFile(file, \"path\")",
+      "killer": "AConsumerOfTwoDirectories_HashesTheSameWhereverEachSits"
+    },
+    {
+      "name": "the merged files are one source",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "$\"merge {i}\"",
+      "new": "$\"merge{i * 0}\"",
+      "killer": "TwoMergedFiles_AreTwoSources"
+    },
+    {
+      "name": "the linked files are one source",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "return $\"link {linked}\";",
+      "new": "return linked.Length > 0 ? \"link\" : linked;",
+      "killer": "ALinkedFile_HashesTheSameWhereverItSits"
+    },
+    {
+      "name": "a merged file's relative include is the theme's",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "return rooted ? OwnSource : _sources[includingFile];",
+      "new": "return rooted || includingFile.Length > 0 ? OwnSource : _sources[includingFile];",
+      "killer": "AMergedFilesRelativeInclude_BelongsToTheMergedFilesTree"
+    },
+    {
+      "name": "a merged file's rooted include is the merged file's",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "return rooted ? OwnSource : _sources[includingFile];",
+      "new": "return rooted && includingFile.Length == 0 ? OwnSource : _sources[includingFile];",
+      "killer": "AMergedFilesRootedInclude_BelongsToTheTheme"
+    },
+    {
+      "name": "a theme's class is the merged file's that holds it",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "_sources.TryAdd(file, OwnSource);",
+      "new": "_sources.TryAdd(file, _sources[includingFile]);",
+      "killer": "AThemesClassAMergedFileHolds_BelongsToTheTheme"
+    },
+    {
+      "name": "a source's files are hashed by their names alone",
+      "file": "src/XamlQuality/ThemeAudit/AuditRunner.cs",
+      "old": "return Digest(files.Select(file => (roots[file.Source], file.File)));",
+      "new": "return Digest(files.Select(file => (Path.GetDirectoryName(file.File) ?? roots[file.Source], file.File)));",
+      "killer": "ARowWithOneSource_KeepsItsDigest"
+    },
+    {
+      "name": "a summary reworded",
+      "file": "src/XamlQuality/ThemeAudit/AuditRunner.cs",
+      "old": "/// <summary>Runs the whole configuration.</summary>",
+      "new": "/// <summary>Runs all of the configuration.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

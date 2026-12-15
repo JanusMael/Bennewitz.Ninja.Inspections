@@ -13,19 +13,29 @@ internal sealed record VariantId(string Key, string DisplayName, IReadOnlyDictio
 /// <summary>
 /// The raw material a <see cref="ThemeInventory"/> is built from: the variants the theme declares, the
 /// dictionary its entry is and each one the configuration merges after it, any include or code-behind
-/// reference that could not be resolved, and every file walked; and, by plans/00007, the theme's own reading:
-/// every reference the entry's walk met outside a preview, what that walk left unresolved, and the definitions a
-/// control theme, a style or a template holds.
+/// reference that could not be resolved, and every file walked with the source it was reached through; and, by
+/// plans/00007, the theme's own reading: every reference the entry's walk met outside a preview, what that walk left
+/// unresolved, and the definitions a control theme, a style or a template holds.
 /// </summary>
 internal sealed record WalkResult(
     IReadOnlyList<VariantId> Variants,
     ResourceNode Entry,
     IReadOnlyList<ResourceNode> Merges,
     IReadOnlyList<UnresolvedInclude> Unresolved,
-    IReadOnlyList<string> Files,
+    IReadOnlyList<SourcedFile> Files,
     IReadOnlyList<ThemeRead> Reads,
     IReadOnlyList<UnresolvedInclude> EntryUnresolved,
     IReadOnlySet<ResourceDefinition> Scoped);
+
+/// <summary>
+/// One file a row of the audit reads, and the source of the row's configuration it came from: the theme itself, one of
+/// its links or its merged files, or one of a consumer's directories.
+/// </summary>
+/// <remarks>
+/// ⭐ <b>A file's source is how it was reached, never where it sits.</b> Each source may be checked out apart from the
+/// others, so a source read off the paths would change with the checkout, which the digest must not.
+/// </remarks>
+internal readonly record struct SourcedFile(string File, string Source);
 
 /// <summary>
 /// One dictionary as Avalonia 12.1.3 holds it, which its lookup, <c>ResourceDictionary.TryGetResource</c>,
@@ -133,16 +143,20 @@ internal static class ThemeGraphWalker
         XClassIndex classIndex = XClassIndex.Build(root);
 
         Walker walker = new(root, source, classIndex);
-        ResourceNode entry = walker.WalkRoot(Path.GetFullPath(source.EntryFile), "entry");
-        List<ResourceNode> merges = [.. (source.Merge ?? []).Select(merged => walker.WalkRoot(Path.GetFullPath(merged), "merge"))];
+        ResourceNode entry = walker.WalkRoot(Path.GetFullPath(source.EntryFile), "entry", Walker.OwnSource);
+        List<ResourceNode> merges = [.. (source.Merge ?? []).Select((merged, i) => walker.WalkRoot(Path.GetFullPath(merged), "merge", $"merge {i}"))];
         return walker.ToResult(entry, merges);
     }
 
     private sealed class Walker(string root, ThemeSource source, XClassIndex classIndex)
     {
+        /// <summary>The source of the theme's own files: its entry, and whatever is reached through its base directory.</summary>
+        public const string OwnSource = "theme";
+
         private readonly Dictionary<string, VariantId> _variants = new(StringComparer.Ordinal);
         private readonly List<UnresolvedInclude> _unresolved = [];
         private readonly List<string> _files = [];
+        private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (XDocument? Document, string? Failure)> _documents = new(StringComparer.Ordinal);
         private readonly Dictionary<(XElement Element, string Context), ResourceDefinition> _definitions = [];
         private readonly HashSet<string> _walked = new(StringComparer.Ordinal);
@@ -157,9 +171,10 @@ internal static class ThemeGraphWalker
         /// A file walked as a root of its own, as an application holds a theme or a dictionary it loads; the theme's own
         /// reading is taken from the <c>entry</c>'s walk alone, since a merged file is the configuration's.
         /// </summary>
-        public ResourceNode WalkRoot(string file, string route)
+        public ResourceNode WalkRoot(string file, string route, string from)
         {
             ResourceNode node = new(parent: null, variant: null, builtAtOnce: false) { Route = route };
+            _sources.TryAdd(file, from);
             _inEntry = route == "entry";
             WalkFile(file, node, context: null);
             _inEntry = false;
@@ -349,7 +364,8 @@ internal static class ThemeGraphWalker
             if (classIndex.TryResolve(localName, out string file, out string reason))
             {
                 // A code-behind dictionary element (e.g. <semi:Light/>), by x:Class: constructed with new, it is a root
-                // of its own, and a dictionary built at once.
+                // of its own, and a dictionary built at once. The index is of the theme's base directory.
+                _sources.TryAdd(file, OwnSource);
                 bool dictionary = Load(file).Document?.Root?.Name.LocalName == "ResourceDictionary";
                 ResourceNode own = new(parent: null, variant: null, builtAtOnce: dictionary) { Route = parent.Route + ">" + slot + "class" };
                 WalkFile(file, own, context);
@@ -384,12 +400,28 @@ internal static class ThemeGraphWalker
                                                          out string resolved, out string reason, source.Links))
             {
                 ResourceNode included = new(parent, variant, builtAtOnce: false) { Route = parent.Route + ">" + hop };
+                _sources.TryAdd(resolved, SourceOf(includeSource.Trim(), includingFile, resolved));
                 WalkFile(resolved, included, context);
                 return included;
             }
 
             Report(new UnresolvedInclude(includingFile, includeSource.Trim(), reason));
             return null;
+        }
+
+        /// <summary>
+        /// The source an include's file comes from: a link where a link supplied it, the theme's own where the include is
+        /// rooted at its base directory, else that of the file it is written in, which it is relative to.
+        /// </summary>
+        private string SourceOf(string include, string includingFile, string resolved)
+        {
+            if (source.Links?.FirstOrDefault(link => Path.GetFullPath(link.Value) == resolved).Key is { } linked)
+            {
+                return $"link {linked}";
+            }
+
+            bool rooted = include.StartsWith('/') || include.StartsWith("avares://", StringComparison.OrdinalIgnoreCase);
+            return rooted ? OwnSource : _sources[includingFile];
         }
 
         /// <summary>
@@ -481,7 +513,8 @@ internal static class ThemeGraphWalker
 
         public WalkResult ToResult(ResourceNode entry, IReadOnlyList<ResourceNode> merges)
         {
-            return new WalkResult([.. _variants.Values], entry, merges, _unresolved, _files, _reads, _entryUnresolved, _scoped);
+            return new WalkResult([.. _variants.Values], entry, merges, _unresolved,
+                                  [.. _files.Select(file => new SourcedFile(file, _sources[file]))], _reads, _entryUnresolved, _scoped);
         }
     }
 }
