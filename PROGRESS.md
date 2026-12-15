@@ -383,6 +383,41 @@ So the follow-up this closes was wrong that Avalonia ignores a `d:Background`: i
 as one it knows, and its compiler takes out `d:DataContext`, `d:DesignWidth`, `d:DesignHeight` and `d:PreviewWith` alone,
 by `AvaloniaXamlIlDesignPropertiesTransformer`. The `Design.*` properties go the same way.
 
+#### Where a theme applies, measured (PR #203)
+
+Headless on Avalonia 12.1.3 under Fluent, Simple and Semi, 2026-12-15, the same under all three: the probe's cases
+`TA01` to `TA11c`, beside judge 16's `U6C`, `U6E` and `U6F`.
+
+| Markup | Measured |
+|---|---|
+| A `ListBox` whose `Theme`, for another list type, sets `Focusable` and is `BasedOn` the framework's | Takes the framework's alone: F5 ran 0 times, and once with the theme for `ListBox` |
+| A list theme, or a row theme, `BasedOn` one for another type, whose setters or nested `^` style set the property | Takes nothing from that one, and what lies beyond it |
+| An `ItemContainerTheme` for another row type, beside an implicit `ListBoxItem` theme | The rows take the implicit theme: its null `Background`, and its name |
+| The theme keyed `ListBoxItem`, its own `TargetType` another row type | The rows take the framework's |
+| A control whose `StyleKeyOverride` returns its base through a field | Takes the base's implicit theme, and a style for the base |
+| A template's `Border` whose `Theme` is for `Panel` | Draws nothing |
+
+#### What a row's peer reads of its template, measured (PR #203)
+
+Headless on Avalonia 12.1.3 under Fluent, Simple and Semi, 2026-12-15, the same under all three: the probe's cases
+`RP01` to `RP19`. Each list's item template has a `TextBlock` of the label as its root, and its items write no
+`ToString()`. *Named* is by the label, *by type* is by the type's full name.
+
+| The row's template | Measured |
+|---|---|
+| Its presenter is `PART_ContentPresenter` and takes `Content` and `ContentTemplate`, in either kind of binding, at its root or in a `Border` | Named |
+| The same presenter named `Other`; the named one inside a `ContentControl`'s own template, or held by another presenter; or a named one with no `Content` | By type |
+| The named presenter takes no `ContentTemplate` | By type; named where the list's `DataTemplates` hold one for the items with a `TextBlock` root |
+| The named presenter has a `ContentTemplate` of its own | By that template's root: named with a `TextBlock`, by type with a `StackPanel` |
+| The named presenter holds markup content | A `TextBlock`'s text names every row; a `Border` leaves them by type |
+| A row theme `BasedOn` nothing that sets no template | A list's rows named; a `TabControl`'s tabs by type, the default template showing no header |
+| A tab template whose named presenter takes `Header` and `HeaderTemplate` | Named |
+| A style sets the rows' `Content`, or their `ContentTemplate`, beside the item template | The style's is shown |
+| The item template's `DataType` is not the items' | By type |
+
+A tab that keeps its theme's template is the one thing the three themes differ on: `TB01` to `TB03` and `ZJ04`, named under
+Fluent and Simple, and by type under Semi, whose `TabItem` template names its presenter `PART_HeaderPresenter`.
+
 #### On `main`, not yet released
 
 Every change after the `xamlquality/v2026.4.1204` tag (`0e91486`) that a consumer can see; this
@@ -395,6 +430,12 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #200 | The theme audit's digest roots each file at its own source, a theme's own files, each link, each merged file and each of a consumer's directories, where it rooted every file at the one directory the whole row shares, so a row of two sources no longer moves with where one of them is checked out. Asked for by DiffView (the requests row of 2026-12-15). Measured 2026-12-15 over the files DiffView's audit reads, laid out with its checkouts under `reference/src/` and under `reference/`: every row has one digest in both layouts, and the rest of the report is unchanged. `tests/XamlQuality.Tests/Mutations/digest-sources.json`, 8 mutations, all as declared | The digest of a theme with `links` or `merge`, and of a consumer with more than one entry in `paths`, moves once, so a committed report with such a row is regenerated on the upgrade. A row with one source keeps its digest. In DiffView's report, `Simple`, `Semi + compat` and `ClaudeForge` move and the other seven rows do not |
 | PR #201 | `BNXQ1004` and `BNXQ1008` read a grid as the framework does, the five readings the follow-ups listed: a shorthand split at whitespace as well as at commas; `Grid.Row`, `Grid.Column`, the spans and every size written as a property element; a control's `Width` within its `MinWidth` and `MaxWidth`; WPF's units, in WPF's markup; and, in `BNXQ1004`, a definition's own bounds. Measured headless on Avalonia 12.1.3 in a window and in a `StackPanel`, below | **Stricter** in `BNXQ1004`: a control that overflows a slot of `"Auto 16 *"`, one placed or sized by a property element, one whose larger `Width` its smaller `MinWidth` hid, one in a slot its own `MaxHeight` or `MaxWidth` cuts, an `Auto` or `*` slot included, and one in a slot or of a size in WPF's units are now reported. In `BNXQ1008`, one in an empty slot of such a shorthand, or placed there by a property element. **Laxer**: a control whose `MaxWidth` cuts it to fit, or in a slot its own `MinHeight` gives room, is no longer reported. **Moved to `Skipped`**: one in a slot of `0*`, which `BNXQ1008` reported, and one whose bound `MinWidth` or `MaxWidth` could change the answer. No line moves on the pinned real code |
 | PR #202 | Every rule reads a file without its design-time and ignorable markup, which `XamlFile.Document` now leaves out: what is in a namespace `mc:Ignorable` names, or in the designer's own, and Avalonia's `Design.*` properties, each with what it holds. Measured above | **Either way**, in any rule: a WPF control's `d:` value no longer stands for its own, so one it hid is now checked. **Laxer**: a control in a `Design.PreviewWith`, or in an ignorable namespace, is neither reported nor counted in `Inspected`, so a floor on it may need lowering. `BNXQ1009` no longer skips a list for a `d:DataContext`. A consumer's own rule that reads such markup from `XamlFile.Document` must read `XamlFile.Text`. No line moves on the pinned real code |
+| PR #203 | `BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a theme where the framework applies it: each theme in a `BasedOn` chain by its own `TargetType`, nested styles and all; the implicit theme for rows that an `ItemContainerTheme` does not apply to; and, where a `StyleKeyOverride` returns its key other than by a `typeof`, every theme and style that may be that control's named in `Skipped`. Measured above. `tests/XamlQuality.Tests/Mutations/theme-applies.json`, 15 mutations, all as declared | **Either way**: a property that only a theme for another type sets no longer counts, so a key binding nothing can take, or a row nothing names, is now reported, and a null `Background` the rows never take no longer is. **Out of `Skipped`**: a list whose rows or whose own theme is for another type is now decided by what applies instead, unless nothing gives the list a template. **Into `Skipped`**: a control whose style key is not read, where an implicit theme or a style for one of its bases sets what the rule reads. No line moves on the pinned real code |
+| PR #203 | `BNXQ1009` reads what names a list or tab row through the one presenter its automation peer reads, the `ContentPresenter` named `PART_ContentPresenter` in the template the row has, where it read the item template whatever the row showed; and a generated tab by the theme the application loads, since Semi's tab template names that presenter otherwise, as the developer decided on 2026-12-15. New API, permanent: the enum `AvaloniaTheme` and `ItemContainerNameRule.Theme`, which states the theme where the scan does not show it. Measured above. `tests/XamlQuality.Tests/Mutations/row-presenters.json`, 21 mutations, all as declared | **Stricter**: rows whose own template shows their peer no item template, rows whose item template is for another type, and, in an application seen to load Semi, tabs whose items write no `ToString()`, are now reported; write a `ToString()`, or set `AutomationProperties.Name` in the `ItemContainerTheme`. **Laxer**: rows that their own template names by a text or a template of its own are no longer reported. **Into `Skipped`**: a tab that the themes would name differently, where the scan shows no theme, until the test sets `Theme`; rows that a style or their theme gives a content, a header or a template for either beside an item template; rows that a style may give another template, in some state or for some rows; and rows whose template shows their peer no item template, where markup does not give the items' type. No line moves on the pinned real code |
+| PR #203 | Two readings the rules left undecided. A type written through a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they reference, maps: an owner, a theme's target and a data type, in `BNXQ1005`, `BNXQ1009` and `BNXQ1010`. And, in `BNXQ1009`, a `DataContext` set on the way to a list: the list's binding starts at the type the `DataContext`'s own compiled binding reads. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `MT01`, `MT02` and `DC01` to `DC12`; `tests/XamlQuality.Tests/Mutations/mapped-types.json` is the set. | **Stricter**: lists, rows and properties that were in `Skipped` for either reason are now decided, so a finding may appear where a skip was, and a consumer that counts its skips sees fewer. No line moves on the pinned real code |
+| PR #203 | `BNXQ1010` reads two things by what they are and not by their name: the property a style's selector asks about, by the field its owner holds, where the rows' theme binds one of that name to each item; and a `Command`, which counts as disabling only on a control, or on an element whose type does not resolve, so a `KeyBinding`'s disables nothing. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `PS01` to `PS04c`; `tests/XamlQuality.Tests/Mutations/selector-owner.json` is the set. | **Either way**: rows whose style asks for another owner's property of the name leave the findings for `Skipped`; rows a `:disabled` style paints, that were in `Skipped` only for a `KeyBinding`'s `Command`, are now reported. No line moves on the pinned real code |
+| PR #203 | `BNXQ1003` and `BNXQ1006` take a theme's target as the scanned type its namespace names, by a `using:` or `clr-namespace:` prefix or a mapped URI, where they read its name alone, kept for later by the developer on 2026-10-14. Two scanned types of one name are two controls, each by its full name in findings, skips and the parts reading, where neither was checked; a theme that does not say which is still named in `Skipped`; and a theme for another namespace's type is no longer checked against a scanned one of its name. Where a scanned type of that namespace did not load and one of its name in another did, in the same assembly, such a theme is passed over without a skip, since what did not load is known by name alone. `tests/XamlQuality.Tests/Mutations/theme-targets.json` is the set. | **Either way**: themes of a name two scanned types carry may be reported, where they were skipped; a finding for another namespace's type goes. A committed parts report gains an entry for each type of a shared name, by its full name, and loses the skip. No line moves on the pinned real code |
+| PR #203 | The theme audit puts what a `MergeResourceInclude`'s file holds where the XAML compiler puts it, in the including dictionary itself, where it searched the file as a merged dictionary. Of two theme dictionaries for one variant the first is kept: a later inline one's entries are added to it, and a later include is dropped with its keys. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, held to the pixels by three facts of `DrawnColourTests`, and compared with Avalonia's own answers over random dictionaries: of about 71,000 lookups one differed, an alias cycle, where `main`'s library answered 598 of 12,090 wrong. `tests/XamlQuality.Tests/Mutations/merged-includes.json` is the set. | **Either way**, only for a theme, a merged file or a tokens file that uses `MergeResourceInclude`: a key may take another colour, or be undefined where the compiler drops its dictionary, and a digest moves where the files are read in another order. DiffView's report, over Fluent, Simple and Semi, is the same byte for byte; the first two use it |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -682,21 +723,20 @@ None open.
   00006; plan 00007, the check, approved on 2026-10-22, is PR #131: its reading and check, its step 2, and its step 3,
   which draws each verdict and each kind of read headless, Semi's `Button` among them. Both released in
   `2026.4.1111`.
-- **A `MergeResourceInclude` whose file has a theme dictionary keyed as one the including dictionary includes replaces
-  it (step 3 of plan 00007's measurement).** Headless on Avalonia 12.1.3, an entry whose `ThemeDictionaries` held
-  `<ResourceInclude x:Key="Dark" Source="Dark.axaml" />` and whose merged `MergeResourceInclude` file held an inline
-  `<ResourceDictionary x:Key="Dark">` kept only the merged file's Dark dictionary: none of `Dark.axaml`'s keys was
-  found. Fluent merges several such files whose inline theme dictionaries share their keys, and they all hold, so the
-  replacement seems to be of an include by an inline dictionary, not measured further. Plan 00006's model searches both,
-  so the audit would give a key of the replaced include a colour Avalonia never draws. Fluent, Simple and Semi never
-  mix the two in one dictionary, so no report the family commits moves; a fix is a correction of plan 00006's model.
-- **A `<DynamicResource>` alias element that a control takes by `{DynamicResource}` draws nothing (PR
-  #130's measurement).** Headless on Avalonia 12.1.3, a theme dictionary's
-  `<DynamicResource x:Key="B" ResourceKey="T" />`, painted with `{DynamicResource B}`, throws an
-  `InvalidCastException`: the dictionary holds the `DynamicResourceExtension` itself, which is no brush.
-  Taken by `{StaticResource B}` it draws `T`, as `DrawnColourTests` holds. The audit resolves both as an
-  alias, since a key's definition does not say how it is taken; a consumer's reference does, so plan
-  00007's reading of references could tell them apart.
+- **What the audit's reading of merged includes leaves (PR #203).** An alias cycle through two dictionaries answers by which key was
+  asked first, since Avalonia keeps what it resolved, and the audit answers one way; it did before that change too. A key one
+  dictionary holds twice, or two theme dictionaries a merge brings together both hold, throws where Avalonia loads it, and the audit
+  gives it a colour. Of merges three deep, the compiler's answer rests on the order it compiles the documents in, which markup does
+  not show, and the audit takes each merged file as compiled before the one that merges it. None is in a report the family commits.
+- **A theme dictionary the XAML compiler drops without a word, a candidate nobody has decided on.** An include keyed for a variant that
+  an earlier theme dictionary of the same merge already has is lost with every key it holds, and the build is clean. `MergePlan` knows
+  each one, so the audit could name it, or a rule could report it.
+- **A `<DynamicResource>` entry of a dictionary is documented, not audited (PR #130's measurement).** Taken by
+  `{DynamicResource}` it throws, as the gotchas entry on it says and
+  `DrawnColourTests.A_dynamic_alias_taken_dynamically_is_no_brush` holds; taken by `{StaticResource}` it draws. The
+  audit resolves both as an alias. No markup of Fluent, Simple or Semi, or of the real code the comparison pins, writes
+  one, so telling the two apart would add a finding to the report that nothing has. A rule could report the entry itself
+  from markup alone: a candidate nobody has decided on.
 - **The brand language takes no colour a caller supplies (PR #85's review).** A block replaces a
   placeholder whole, so a figure that composites a colour only a consumer's own code knows, as the
   port's search colours, is worked out by that consumer's program, with its own arithmetic, and its
@@ -708,24 +748,10 @@ None open.
   publishing policy was read on nuget.org before the tag, permitting new packages, and the
   repository's description names the package, by the plan's decision 9. DiffView's test is its first
   adopter, and DiffView was told on 2026-10-14 that the release carries the package.
-- **Two gaps in the runtime check's tests, found by PR #75's review.** Plan 00003's step 2 asks the
-  test project to show an unmapped merge path in `Skipped`; only the library's
-  `RuntimeCheckPlanTests.A_theme_whose_merged_dictionary_the_map_does_not_name_is_not_checked_without_it`
-  does. And no test fails when a shipped file names a type by its namespace without `global::`, as
-  `System.Uri`: that compiles in the test project, whose aliases are named after the Avalonia and
-  library types the files use. A `SourceOnlyPackageTests` fact could read the files for one.
 - **The audit's public `ThemeVariant` shares its name with Avalonia's.** A file that imports both
   `Avalonia.Styling` and `Bennewitz.Ninja.XamlQuality.ThemeAudit` fails with CS0104 until it aliases
   one, as the README's example and DiffView's files do. The shipped source files name every type from
   `global::`. Renaming the audit's type would break its consumers.
-- **`BNXQ1003` reads a theme's target by its name alone (the developer, 2026-10-14).** Since PR #79 a
-  name that two scanned types carry is skipped, so where a `using:` or `clr-namespace:` prefix names
-  the one with parts, a check the prefix would allow is lost: the pull request's review measured a
-  true finding lost so, for a control that shares its name with a type with no parts. Reading the
-  prefix, as `ThemeReader.TargetTypeOf` does for `BNXQ1005`, `BNXQ1009` and `BNXQ1010`, would check
-  the type it names and skip only a theme whose prefix names no one type. The reading would then hold
-  two types of one name, so the parts report's names would change. A change of its own, kept for
-  later by the developer's decision of that day.
 - **Avalonia-specific rules in a package of their own, for later (the developer, 2026-10-13).** The
   library is compile-time and references no framework, and `BNXQ1005`, `BNXQ1009` and `BNXQ1010`
   already read Avalonia's behaviour by reflection. Moving them, with `ThemeReader`, `ResourceScope`,
@@ -735,16 +761,14 @@ None open.
   two packages would reference each other, so a consumer of those rules adds the package. With or
   without it, an explicit check that a scan is Avalonia's would let those rules say so in `Skipped`
   rather than match nothing. Revisit when a second framework's nuances arrive.
-- **The probe's run over every case flags 18 `BNXQ1009` verdicts nobody has read.** `tools/probe.cs`
-  judges all three rules on every case it runs, and over all 603 it flags 23 verdicts. Three are
-  `U6F1`, `U6F2` and `U6F3`, which judge 16 flagged and declared. Two are limits `BNXQ1010` declares:
-  `K11c`, whose rows' code sets their `Background` through `SetValue`, which
-  `ElementTypes.CodeSetsPaint` does not see, and `S11b`, whose style asks for a property the rows'
-  theme binds to each item and so is taken to paint only some rows. The other 18 are `BNXQ1009` clean
-  verdicts on cases written to measure `BNXQ1010`, where every row's peer reports its item's
-  `ToString()`: `J08`, `J08b`, `J08c`, `K24`, `Q05`, `Q05c`, `Q15`, `Q16`, `R03`, `R04`, `R20`,
-  `R20b`, `V908`, `V911`, `V911b`, `X9`, `Z17` and `Z32`. None has been read against the rule;
-  reading them is a change of its own, since a fix can add findings.
+- **The probe's run over every case flags three verdicts, each a limit of its rule.** Over all 700
+  they are `BNXQ1010`'s `K11c`, whose rows' code sets their `Background` through `SetValue`, which
+  `ElementTypes.CodeSetsPaint` does not see; its `S11b`, whose style asks for a property the rows'
+  theme binds to each item and so is taken to paint only some rows; and `BNXQ1009`'s `R04`, whose item
+  template is for a type its items are not, where nothing in the markup gives the items' type. An
+  item template with a `DataType` is taken to be for its list's items wherever that type is not read:
+  doubting it there would skip most lists that name one. A change that should leave the rules as they
+  were leaves that list as it is.
 - **One case reads differently now that every case shares one assembly.** `W03b`, a row template
   whose `ContentControl` holds a `Border` bound to the `ListBoxItem` ancestor in the logical tree, was
   a `BNXQ1010` finding when the scan was given judge 12's build of the probe, and is a skip in
@@ -765,51 +789,18 @@ None open.
   restore graph, transitive ones included, carries `IsTrimmable` metadata, read from
   `project.assets.json` without loading anything. Templates lands it in a plan of its own after its
   `00006`, which also decides whether `"trimming": "required"` stays.
-- **Under Semi, a tab is named by its item's `ToString()` whatever its header shows.** Semi's
-  `TabItem` template names its header presenter `PART_HeaderPresenter`, where Fluent's and Simple's
-  name it `PART_ContentPresenter`, and a tab's peer reads the presenter registered under the second
-  name, so under Semi it finds none and falls to `Content.ToString()`. Measured with the probe's tab
-  cases: `TB01` to `TB03`, whose item template's root is a `TextBlock` with the label, were named
-  `Alpha` under Fluent and Simple and `FpProbe6.Row`, the type's full name, under Semi; `TB04` and
-  `TB05`, whose tab theme's template names a `PART_ContentPresenter`, were named `Alpha` under all
-  three. `BNXQ1009` takes such tabs as named, so it misses them under Semi, and the probe flags
-  nothing, since it judges a clean verdict missed only where every theme shows the defect. Since PR
-  #81 the same holds of a tab with no item template that a data template chosen by type presents:
-  `ZJ04`, measured alike. The developer decided on 2026-12-15 how the rule reads it: such a tab is
-  reported where the scan sees the application load Semi, passes where it sees Fluent or Simple, and is
-  named in `Skipped` where it cannot tell, and a consumer's test can say which theme it runs under. That
-  setting is there because ClaudeForge, whose two generated tab strips both had the defect until their
-  items wrote `ToString()`, loads Semi through a bundle in another assembly, which a scan of its markup
-  does not see.
+- **ClaudeForge's test should state its theme once it takes the release that carries PR #203.** It loads
+  Semi through a bundle in another assembly, which a scan of its markup does not see. Its two generated
+  tab strips are clean under every theme, since their items write `ToString()`, so nothing is in
+  `Skipped` for them today; with `ItemContainerNameRule.Theme` set to `Semi`, a tab strip added later
+  without one is reported rather than skipped.
 - **Avalonia 12.1.6 names a row or a tab whose content is a control by the first text it shows**, where
   12.1.3 falls to `ToString()`, the control's type name (`ContentControlAutomationPeer`, read in the
   source on 2026-12-15). A row whose content is data is named as before. The rules' claims, and the pins,
   are 12.1.3's; a move to it re-measures `BNXQ1009`'s.
-- **A row's own template whose presenter is not `PART_ContentPresenter` names the rows by
-  `Content.ToString()`, which `BNXQ1009` does not read.** A style or a row theme that gives the rows
-  such a template leaves their peer no presenter to read: `ZJ05`, a list whose rows a style gives a
-  template with a presenter named `Other`, and a data template for the items with a `TextBlock` root,
-  measured `FpProbe6.Row` under all three themes, where the rule says clean. The probe flags it as
-  `MISSED`. It holds of an item template as much, and so predates PR #81. Reading the presenter's name
-  in the rows' template is a change of its own.
-- **With an item template, what a style or a row theme gives the rows to present is not read.**
-  `PrepareContainerForItemOverride` sets a row's content, a tab's header and the template for either
-  only where nothing has set them, by `SetIfUnset` at 12.1.3, so a style or a theme that sets one keeps
-  it. Since PR #81, `BNXQ1009` names such a list in `Skipped` where it has no item template, as its
-  review measured four of them naming the rows (`ZJ06` to `ZJ09`); with an item template it still
-  reads the template's root. Asking there too would turn verdicts into skips, a change of its own.
-- **`BNXQ1009` reads a type only through a `using:` or `clr-namespace:` prefix, or the XAML
-  language's own.** A type written through a URI an assembly's `XmlnsDefinition` maps, or through the
-  default namespace a consumer maps its own into, is a type the scan may hold. Since PR #81 the new
-  readings say so, and a data template for such a type is taken to match where it may be the items'
-  own (`ZJ01`, `ZJ01x`, `ZJ02`, now skipped); the item template's `x:DataType` keeps the older
-  reason, "is not a type in the scanned assemblies". Reading `XmlnsDefinition` would decide them, a
-  change of its own.
-- **`BNXQ1009` does not follow a `DataContext` set on the way to an `ItemsSource` binding.** The XAML
-  compiler types a compiled `DataContext` binding by what its path reads, by
-  `AvaloniaXamlIlDataContextTypeTransformer` at 12.1.3, and the bindings beneath it read against that
-  type; the rule names such a list in `Skipped`. Following it would decide more lists, and can add
-  findings, so it is a change of its own.
+- **A type a consumer maps into the framework's own namespace is not read.** The rules find a name with no
+  prefix, or in the framework's URI, by its name, among the scanned assemblies first; a data template for
+  such a type is taken to match where it may be the items' own.
 - **The probe's bound pass realises no combo row.** It does not open a `ComboBox`'s drop-down, so
   under every theme a combo case's rows are not realised, and `BNXQ1009`'s verdict on one agrees for
   want of a measurement: measured over `CB01` to `CB05`. Opening the drop-down, as the facts pass
@@ -823,22 +814,14 @@ None open.
   Fluent's combo and tab rows carry one, the WPF-to-Avalonia port's real finding becomes a skip, and
   the markup that makes `:disabled` a start state there is a `KeyBinding`'s `Command`, which disables
   nothing.
-  Two narrower readings were set aside, each a change of its own since each can add findings:
-  - Count a `Command` only on a control whose type overrides `IsEnabledCore`, as `Button`,
-    `SplitButton` and `MenuItem` do at 12.1.3, or a consumer's own does, and on a type that does not
-    resolve. Still sound, and a skip would no longer cite a `KeyBinding`; it recovers no finding on
-    the port or ClaudeForge, since both bind `IsEnabled` on buttons and panels.
+  Since PR #203 a `Command` counts only on a control, or on an element whose type does not resolve, so a
+  `KeyBinding`'s no longer does. A narrower reading still was set aside, a change of its own since it can
+  add findings:
   - Read `IsEnabled` and `Command` only where markup can be a visual ancestor of the rows or of a part:
     the list and its ancestors, its items panel and template, the rows' template, where its view is
     used by its `x:Class`, and setters anywhere, falling back to anywhere where a view's placement
     cannot be traced. It recovers the port's finding under the plant; a view shown through a data
     template or a view locator is its weak spot.
-- **`BNXQ1010` matches a style's property selector by the property's name, whatever owner it is
-  written after.** So `[(p|Paint.Shade)=True]` is taken for a property the rows' theme binds to each
-  item wherever the theme binds any `Shade`, the row's own or an attached one. Found while fixing the
-  owner reading for the rule's other spellings, and declared in its remarks; reading the selector's
-  owner as the setters' is read, by the property its field holds, is a change of its own, since it can
-  add findings.
 - **`BNXQ1010` takes four readings as true without proving them**, each named in its remarks: a
   `:selected` style picks only some rows, which a list of one row, or one that selects every row,
   makes every row; a type's own markup, or its base's, applies, which it does only where its
@@ -847,21 +830,6 @@ None open.
   takes the nearest ancestor whatever the level and drops a search of the logical tree, by
   `AvaloniaXamlIlBindingPathParser` at 12.1.3; and rows no markup in the scan disables or selects
   start enabled and unselected. Each could be read or measured in a change of its own.
-- **A theme `BasedOn` one the framework does not apply to the control is read with that base.**
-  `ThemeReader.Applied` checks the theme it finds, where the framework checks each link of a `BasedOn`
-  chain on its own, by `StyledElement.ApplyControlTheme` and `ControlTheme.TryAttach` at 12.1.3:
-  measured under Fluent, Simple and Semi, a list theme `BasedOn` one for another list type that set
-  `Focusable` to `True`, and row themes `BasedOn` ones for another row type that cleared the rows'
-  `Background` or named them, took nothing from those bases, while `BNXQ1005`, `BNXQ1010` and `BNXQ1009`
-  read them. Applying the check to each link is a change of its own.
-- **Where a theme does not apply, the rules skip rather than read what applies instead.** In the last
-  review's cases the last fixes turned thirteen true verdicts into skips this way, and in the review
-  before, a true `BNXQ1005` finding. Reading the theme the framework falls back to would recover them,
-  in a change of its own.
-- **A control whose `StyleKeyOverride` returns its key other than by a `typeof` is keyed by its own
-  type outside `ThemeReader.Applied`.** `Applied` names such a control's themes in `Skipped`, but the
-  type selectors `BNXQ1009` and `BNXQ1010` match, and the implicit theme `BNXQ1005` looks up for an item
-  written as its own container, still take the control's own type for its key.
 - **An owner with no prefix that only a consumer's type in the control's chain is named after is read
   as that type**, although the XAML compiler takes the framework's type of the name, outside the
   chain. It decides wrongly only where the consumer's type hides the property's field with another.

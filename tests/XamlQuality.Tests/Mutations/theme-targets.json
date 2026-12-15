@@ -1,0 +1,66 @@
+{
+  // The set for which scanned type a theme's target names, in BNXQ1003 and BNXQ1006: each reading put wrong, killed by the
+  // test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/theme-targets.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.*",
+  "mutations": [
+    {
+      "name": "a prefix's CLR namespace is not read",
+      "file": "src/XamlQuality/ThemeTargets.cs",
+      "old": "if (Owner.ClrOf(written) is { } clr)",
+      "new": "if (Owner.ClrOf(written) is { Length: 0 } clr)",
+      "class": "XamlQuality.Tests.Rules.TemplatePartRuleTests",
+      "killer": "AThemeForATypeOfAnotherNamespace_IsNotTheScannedOnes"
+    },
+    {
+      "name": "a mapped URI says nothing",
+      "file": "src/XamlQuality/ThemeTargets.cs",
+      "old": "is { } mapped\n",
+      "new": "is { IsInterface: true } mapped\n",
+      "class": "XamlQuality.Tests.Rules.TemplatePartRuleTests",
+      "killer": "ANameTwoScannedTypesCarry_IsCheckedAsTheOneItsNamespaceNames"
+    },
+    {
+      "name": "a URI nothing maps names no type",
+      "file": "src/XamlQuality/ThemeTargets.cs",
+      "old": "            : scanned;",
+      "new": "            : [];",
+      "class": "XamlQuality.Tests.Rules.TemplatePartRuleTests",
+      "killer": "AThemeForATypeOfAnotherNamespace_IsNotTheScannedOnes"
+    },
+    {
+      "name": "two types of one name are one entry",
+      "file": "src/XamlQuality/Rules/TemplatePartRule.cs",
+      "old": "string NameOf(Type type) => shared.Contains(type.Name) ?",
+      "new": "string NameOf(Type type) => shared.Contains(type.Name + \" \") ?",
+      "class": "XamlQuality.Tests.Rules.TemplatePartReadingTests",
+      "killer": "ANameTwoScannedTypesCarry_HasAnEntryForEach"
+    },
+    {
+      "name": "a theme that does not say which is in no skip of the reading",
+      "file": "src/XamlQuality/Rules/TemplatePartRule.cs",
+      "old": ".Concat(themes.Where(theme => theme.Named.Length > 1)",
+      "new": ".Concat(themes.Where(theme => theme.Named.Length > 9)",
+      "class": "XamlQuality.Tests.Rules.TemplatePartReadingTests",
+      "killer": "ASharedName_IsNamedWhereAThemeDoesNotSayWhichItTargets"
+    },
+    {
+      "name": "BNXQ1006 takes the first theme of a name for all",
+      "file": "src/XamlQuality/Rules/CustomControlPeerRule.cs",
+      "old": "if (!seen.Add(candidates.Length == 0 ? \"no scanned type: \" + target : target))",
+      "new": "if (!seen.Add(written))",
+      "class": "XamlQuality.Tests.Rules.CustomControlPeerRuleTests",
+      "killer": "AThemeForATypeOfAnotherNamespace_IsNotTheScannedOnes"
+    },
+    {
+      "name": "control: a reason's words do not decide",
+      "file": "src/XamlQuality/Rules/CustomControlPeerRule.cs",
+      "old": "is not known, and none was checked.",
+      "new": "is not known, and neither was checked.",
+      "class": "XamlQuality.Tests.Rules.CustomControlPeerRuleTests",
+      "expect": "green",
+      "because": "the reworded clause of the reason is one no test quotes, so every test must stay green"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  // The set for the property a style's selector asks about, and which Command may disable rows, in BNXQ1010: each reading
+  // put wrong, killed by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/selector-owner.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+  "mutations": [
+    {
+      "name": "a selector's property is matched by its name",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "return Same(Held(one), Held(other));",
+      "new": "return Held(one) is not null || Held(other) is not null;",
+      "killer": "AStyleAskingForAPropertyBoundToEachItem_PicksOnlySomeRows"
+    },
+    {
+      "name": "a selector's property is matched by its owner's name alone",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "return Same(Held(one), Held(other));",
+      "new": "return Held(one) is null && Held(other) is not null && false;",
+      "killer": "AStyleAskingForAPropertyBoundToEachItem_PicksOnlySomeRows"
+    },
+    {
+      "name": "a selector's prefix is left as a selector writes it",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": ".Replace('|', ':');",
+      "new": ".Replace('|', '|');",
+      "killer": "AStyleAskingForAPropertyBoundToEachItem_PicksOnlySomeRows"
+    },
+    {
+      "name": "a Command on anything disables",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "is { Kind: not ElementKind.Other };",
+      "new": "is { Kind: not ElementKind.Other } or { Type: not null };",
+      "killer": "WhateverMarkupDisables_MayStartInDisabled"
+    },
+    {
+      "name": "a Command on a type that does not resolve disables nothing",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "is { Kind: not ElementKind.Other };",
+      "new": "is { Kind: ElementKind.InputElement };",
+      "killer": "WhateverMarkupDisables_MayStartInDisabled"
+    },
+    {
+      "name": "control: a reason's words do not decide",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "button or a menu item while it cannot execute\";",
+      "new": "button or a menu item while it can not execute\";",
+      "expect": "green",
+      "because": "the reworded clause of the reason is one no test quotes, so every test must stay green"
+    }
+  ]
+}

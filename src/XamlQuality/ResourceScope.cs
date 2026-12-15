@@ -9,6 +9,12 @@ namespace Bennewitz.Ninja.XamlQuality;
 /// <param name="Element">The element carrying the <c>x:Key</c>.</param>
 internal sealed record Definition(XamlFile File, XElement Element)
 {
+    /// <summary>
+    /// For a <c>ControlTheme</c>, the style key of the control it is given to, where that is read, which
+    /// <see cref="ThemeReader"/> carries down its <c>BasedOn</c> chain; else <c>null</c>.
+    /// </summary>
+    internal Type? StyleKey { get; init; }
+
     /// <summary>1-based line of the definition, or <c>null</c>.</summary>
     internal int? Line => (Element as IXmlLineInfo).HasLineInfo() ? ((IXmlLineInfo)Element).LineNumber : null;
 
@@ -139,6 +145,9 @@ internal sealed partial class ResourceScope
 
     /// <summary>The key an implicit theme for <paramref name="typeName"/> is stored under, normalised.</summary>
     internal static string ImplicitKey(string typeName) => "{x:Type " + typeName + "}";
+
+    /// <summary>The name of the type an implicit <paramref name="key"/>, normalised, is for.</summary>
+    internal static string ImplicitType(string key) => key["{x:Type ".Length..^1];
 
     /// <summary>Whether <paramref name="key"/> is an implicit, type-keyed one.</summary>
     internal static bool IsImplicit(string key) => key.StartsWith("{x:Type ", StringComparison.Ordinal);
@@ -356,6 +365,71 @@ internal sealed partial class ResourceScope
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The theme markup shows <paramref name="from"/>'s controls taking their templates from: the last one the nearest
+    /// <c>Styles</c> that loads any loads, its own, an ancestor's, or the application's; <c>null</c> where none does, or
+    /// the scan holds applications that differ.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Only a theme written where the scan reads it.</b> It is a <c>FluentTheme</c>, <c>SimpleTheme</c> or
+    /// <c>SemiTheme</c> element, or a <c>StyleInclude</c> of one of their assemblies, in those styles or in a file of the
+    /// scan they include. A theme another package's styles load, or code adds, is not seen. The last one counts, since
+    /// <c>Styles.TryGetResource</c> at 12.1.3 searches from the last.
+    /// </remarks>
+    internal AvaloniaTheme? ThemeReaching(XElement from)
+    {
+        if (FileOf(from) is { } file)
+        {
+            for (XElement? scope = from; scope is not null; scope = scope.Parent)
+            {
+                if (LoadedBy(scope, file) is { } theme)
+                {
+                    return theme;
+                }
+            }
+        }
+
+        List<AvaloniaTheme?> loaded = [.. _applications.Select(application => LoadedBy(application.Document!.Root!, application)).Distinct()];
+        return loaded is [var only] ? only : null;
+
+        AvaloniaTheme? LoadedBy(XElement element, XamlFile home) =>
+            element.Elements()
+                .Where(child => child.Name.LocalName.EndsWith(".Styles", StringComparison.Ordinal))
+                .Select(slot => LastThemeIn(slot, home, []))
+                .LastOrDefault(theme => theme is not null);
+    }
+
+    /// <summary>The last theme a styles collection loads, following includes to files in the scan.</summary>
+    private AvaloniaTheme? LastThemeIn(XElement holder, XamlFile file, HashSet<XamlFile> visited)
+    {
+        foreach (XElement child in holder.Elements().Reverse())
+        {
+            AvaloniaTheme? theme = child.Name.LocalName switch
+            {
+                "FluentTheme" => AvaloniaTheme.Fluent,
+                "SimpleTheme" => AvaloniaTheme.Simple,
+                "SemiTheme" => AvaloniaTheme.Semi,
+                "Styles" => LastThemeIn(child, file, visited),
+                "StyleInclude" when child.Attribute("Source")?.Value.Trim() is { } source =>
+                    From(source, "Avalonia.Themes.Fluent") ? AvaloniaTheme.Fluent
+                    : From(source, "Avalonia.Themes.Simple") ? AvaloniaTheme.Simple
+                    : From(source, "Semi.Avalonia") ? AvaloniaTheme.Semi
+                    : ResolveSource(source, file) is { } target && visited.Add(target) ? LastThemeIn(target.Document!.Root!, target, visited)
+                    : null,
+                _ => null,
+            };
+            if (theme is not null)
+            {
+                return theme;
+            }
+        }
+
+        return null;
+
+        static bool From(string source, string assembly) =>
+            source.StartsWith("avares://" + assembly + "/", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Where <paramref name="key"/> resolves from <paramref name="from"/>.</summary>

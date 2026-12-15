@@ -30,7 +30,8 @@ public sealed class CustomControlPeerRuleTests : IDisposable
     private static string Themes(params string[] targets) =>
         "<ResourceDictionary xmlns=\"https://github.com/avaloniaui\"\n"
         + "                    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n"
-        + "                    xmlns:t=\"using:XamlQuality.Tests.Rules.PeerFakes\">\n"
+        + "                    xmlns:t=\"using:XamlQuality.Tests.Rules.PeerFakes\" xmlns:e=\"using:XamlQuality.Tests.Rules.PeerFakes.Elsewhere\""
+        + " xmlns:v=\"using:Vendor.Controls\" xmlns:u=\"https://example.test/unmapped\">\n"
         + string.Concat(targets.Select((target, index) =>
             $"  <ControlTheme x:Key=\"Theme{index}\" TargetType=\"{target}\"><Setter Property=\"Template\"><ControlTemplate><Border /></ControlTemplate></Setter></ControlTheme>\n"))
         + "</ResourceDictionary>";
@@ -197,11 +198,26 @@ public sealed class CustomControlPeerRuleTests : IDisposable
         Assert.Contains("Nothing in its chain declares OnCreateAutomationPeer", skip.Reason, StringComparison.Ordinal);
     }
 
-    /// <summary>⚠ A name two scanned types carry cannot say which one a theme means, so neither is checked.</summary>
+    /// <summary>⚠ Two scanned types of one name are two controls, each checked once, by the namespace its target is written in.</summary>
     [Fact]
-    public void ANameTwoScannedTypesCarry_IsSkipped()
+    public void ANameTwoScannedTypesCarry_IsCheckedAsTheOneItsNamespaceNames()
     {
-        Write("Twin.axaml", Themes("t:Twin"));
+        Write("Twin.axaml", Themes("t:Twin", "e:Twin", "t:Twin"));
+
+        XamlRuleResult result = Analyze();
+
+        Assert.Equal(2, result.Inspected);
+        Assert.Empty(result.Skipped);
+        Assert.Equal([4, 5], result.Findings.Select(finding => finding.Line));
+        Assert.StartsWith("XamlQuality.Tests.Rules.PeerFakes.Twin derives", result.Findings[0].Message, StringComparison.Ordinal);
+        Assert.StartsWith("XamlQuality.Tests.Rules.PeerFakes.Elsewhere.Twin derives", result.Findings[1].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>⚠ A namespace that does not say which of them a theme means leaves neither checked.</summary>
+    [Fact]
+    public void ANameTwoScannedTypesCarry_IsSkippedWhereItsNamespaceDoesNotSayWhich()
+    {
+        Write("Twin.axaml", Themes("u:Twin"));
 
         XamlRuleResult result = Analyze();
 
@@ -210,5 +226,22 @@ public sealed class CustomControlPeerRuleTests : IDisposable
         XamlSkip skip = Assert.Single(result.Skipped);
         Assert.Equal("Twin", skip.Subject);
         Assert.Contains("XamlQuality.Tests.Rules.PeerFakes.Twin and XamlQuality.Tests.Rules.PeerFakes.Elsewhere.Twin", skip.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>⛔ A theme for another namespace's type blames no scanned type of its name, and hides no later theme for that one.</summary>
+    [Fact]
+    public void AThemeForATypeOfAnotherNamespace_IsNotTheScannedOnes()
+    {
+        Write("Badge.axaml", Themes("v:PeerlessBadge"));
+
+        XamlRuleResult result = Analyze();
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Empty(result.Skipped);
+
+        Write("Badge.axaml", Themes("v:PeerlessBadge", "t:PeerlessBadge"));
+
+        Assert.Equal(5, Assert.Single(Analyze().Findings).Line);
     }
 }

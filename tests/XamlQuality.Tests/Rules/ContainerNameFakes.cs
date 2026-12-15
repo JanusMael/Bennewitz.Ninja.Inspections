@@ -198,6 +198,16 @@ namespace XamlQuality.Tests.Rules.ItemFakes
     {
         /// <summary>Items whose type writes no <c>ToString()</c>.</summary>
         public PlainItem[] Plain { get; } = [];
+
+        /// <summary>A model below this one, which no other model has.</summary>
+        public DeeperModel Deeper { get; } = new();
+    }
+
+    /// <summary>A model below <see cref="InnerModel"/>, whose <c>Plain</c> is another type's.</summary>
+    public sealed class DeeperModel
+    {
+        /// <summary>Items whose type writes its own <c>ToString()</c>, where the model above has ones whose type does not.</summary>
+        public NamedItem[] Plain { get; } = [];
     }
 
     /// <summary>A model whose list holds models, for a list in the item template of another.</summary>
@@ -308,6 +318,9 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         /// <summary>Found by name; not the object <see cref="Control.BackgroundProperty"/> holds.</summary>
         public static readonly FakeBackgroundProperty BackgroundProperty = new();
 
+        /// <summary>An attached property no control has, which a theme binds and a selector asks about.</summary>
+        public static readonly FakeProperty ShadeProperty = new();
+
         /// <summary>The accessor that makes it an attached property.</summary>
         /// <param name="control">The control.</param>
         /// <param name="value">The brush.</param>
@@ -317,6 +330,20 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         /// <param name="control">The control.</param>
         /// <returns>Nothing; only the accessor's existence matters.</returns>
         public static object? GetBackground(Control control) => null;
+    }
+
+    /// <summary>Another class with an attached <c>Shade</c>, its own.</summary>
+    public static class OtherPaint
+    {
+        /// <summary>Its own, not the object <see cref="Paint.ShadeProperty"/> holds.</summary>
+        public static readonly FakeProperty ShadeProperty = new();
+    }
+
+    /// <summary>A class whose field holds <see cref="Paint"/>'s own <c>Shade</c>.</summary>
+    public static class PaintAlias
+    {
+        /// <summary>The object <see cref="Paint.ShadeProperty"/> holds.</summary>
+        public static readonly FakeProperty ShadeProperty = Paint.ShadeProperty;
     }
 
     /// <summary>A consumer's binding, which markup writes as an element or an extension of its own name.</summary>
@@ -626,7 +653,56 @@ namespace XamlQuality.Tests.Rules.ItemFakes
         protected override Type StyleKeyOverride => typeof(ListBoxItem);
     }
 
-    /// <summary>A consumer's list of those rows, which borrows ListBox's style key in turn.</summary>
+    /// <summary>A Border with the framework's root declaration of the style key, which is its own type.</summary>
+    public class StyledBorder : Border
+    {
+        /// <summary>The key its styles and implicit theme are found under, shaped like the framework's.</summary>
+        protected virtual Type StyleKeyOverride => GetType();
+    }
+
+    /// <summary>A consumer's Border that borrows Border's style key through a field, so that its getter holds no typeof.</summary>
+    public class FieldKeyBorder : StyledBorder
+    {
+        private static readonly Type Key = typeof(Border);
+
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => Key;
+    }
+
+    /// <summary>A consumer's row that borrows ListBoxItem's style key through a field, so that its getter holds no typeof.</summary>
+    public class FieldKeyRow : ListBoxItem
+    {
+        private static readonly Type Key = typeof(ListBoxItem);
+
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => Key;
+    }
+
+    /// <summary>A consumer's list of those rows, which borrows ListBox's style key with a typeof.</summary>
+    public class FieldKeyRowList : ListBox
+    {
+        /// <inheritdoc />
+        protected override Type StyleKeyOverride => typeof(ListBox);
+
+        /// <inheritdoc />
+        protected override Control CreateContainerForItemOverride() => new FieldKeyRow();
+    }
+
+    /// <summary>A consumer's row that registers its presenter by a rule of its own, as an override of the framework's method does.</summary>
+    public class OwnPresenterRow : ListBoxItem
+    {
+        /// <summary>Takes any presenter.</summary>
+        protected virtual bool RegisterContentPresenter(ContentPresenter presenter) => presenter is not null;
+    }
+
+    /// <summary>A consumer's list of those rows.</summary>
+    public class OwnPresenterList : ListBox
+    {
+        /// <inheritdoc />
+        protected override Control CreateContainerForItemOverride() => new OwnPresenterRow();
+    }
+
+    /// <summary>A consumer's list of <see cref="KeyedRow"/> rows, which borrows ListBox's style key in turn.</summary>
     public class KeyedRowList : ListBox
     {
         /// <inheritdoc />
@@ -688,6 +764,9 @@ namespace XamlQuality.Tests.Rules.ItemFakes.Alt
         /// <returns>Nothing; only the accessor's existence matters.</returns>
         public static object? GetBackground(Control control) => null;
     }
+
+    /// <summary>Named as Avalonia's is; another type, which names no row.</summary>
+    public static class AutomationProperties;
 
     /// <summary>Named as the framework's panel is; another type, with an attached <c>Background</c> of its own.</summary>
     public static class Panel

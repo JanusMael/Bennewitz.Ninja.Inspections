@@ -128,7 +128,12 @@ public sealed class TemplatePartRuleTests : IDisposable
     private const string Header =
         "xmlns=\"https://github.com/avaloniaui\" " +
         "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
-        "xmlns:t=\"clr-namespace:XamlQuality.Tests.Rules\"";
+        "xmlns:t=\"clr-namespace:XamlQuality.Tests.Rules\" " +
+        "xmlns:one=\"using:XamlQuality.Tests.Rules.PartTwins\" " +
+        "xmlns:two=\"clr-namespace:XamlQuality.Tests.Rules.PartTwins.Elsewhere;assembly=XamlQuality.Tests\" " +
+        "xmlns:mapped=\"https://example.test/parts\" " +
+        "xmlns:vendor=\"using:Vendor.Controls\" " +
+        "xmlns:unmapped=\"https://example.test/unmapped\"";
 
     private static string Theme(string target, string inner) =>
         $"<ResourceDictionary {Header}><ControlTheme x:Key=\"k\" TargetType=\"{target}\">"
@@ -586,20 +591,46 @@ public sealed class TemplatePartRuleTests : IDisposable
     // ── A name two scanned types carry ──────────────────────────────────────────
 
     /// <summary>
-    /// ⛔ The rule reads a theme's target by its name alone, so it cannot say which of two controls of one name a theme
-    /// is for. Read as one control, a theme for either was checked against both classes' parts, a false finding for each
-    /// part only the other declares. It is named in <c>Skipped</c> instead, as <c>BNXQ1006</c> names it.
+    /// ⛔ Two controls of one name are each checked against the themes whose prefix names them, and against no other:
+    /// read as one control, a theme for either was checked against both classes' parts, a false finding for each part only
+    /// the other declares. Each is known by its full name, and each that nothing themes is named as any control is.
+    /// </summary>
+    [Theory]
+    [InlineData("one:TwinPanel")]
+    [InlineData("{x:Type one:TwinPanel}")]
+    [InlineData("mapped:TwinPanel")]
+    public void ANameTwoScannedTypesCarry_IsCheckedAsTheOneItsNamespaceNames(string target)
+    {
+        Write("Good.axaml", Theme(target, "<Border Name=\"PART_Left\" />"));
+        Write("Bad.axaml", Theme(target, "<Border Name=\"PART_Right\" />"));
+
+        XamlRuleResult result = Run();
+
+        Assert.Equal(2, result.Inspected);
+        XamlFinding finding = Assert.Single(result.Findings);
+        Assert.Equal("Bad.axaml", finding.RelativePath);
+        Assert.StartsWith(
+            "XamlQuality.Tests.Rules.PartTwins.TwinPanel looks up the template part 'PART_Left'", finding.Message, StringComparison.Ordinal);
+        XamlSkip other = Assert.Single(result.Skipped, s => s.Subject.EndsWith("TwinPanel", StringComparison.Ordinal));
+        Assert.Equal("XamlQuality.Tests.Rules.PartTwins.Elsewhere.TwinPanel", other.Subject);
+        Assert.Contains("It declares PART_Right, but no ControlTheme for it", other.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A theme whose target is written in a namespace that does not say which of them it means, such as a URI nothing maps,
+    /// is named in <c>Skipped</c> with both, and neither is then said to have no theme.
     /// </summary>
     [Fact]
-    public void ANameTwoScannedTypesCarry_IsSkipped()
+    public void ANameTwoScannedTypesCarry_IsSkippedWhereItsNamespaceDoesNotSayWhich()
     {
-        Write("Twin.axaml", Theme("t:TwinPanel", "<Border Name=\"PART_Left\" />"));
+        Write("Twin.axaml", Theme("unmapped:TwinPanel", "<Border Name=\"PART_Left\" />"));
 
         XamlRuleResult result = Run();
 
         Assert.Empty(result.Findings);
         Assert.Equal(0, result.Inspected);
-        XamlSkip skip = Assert.Single(result.Skipped, s => s.Subject == "TwinPanel");
+        XamlSkip skip = Assert.Single(result.Skipped, s => s.Subject.EndsWith("TwinPanel", StringComparison.Ordinal));
+        Assert.Equal("TwinPanel", skip.Subject);
         Assert.Contains(
             "named TwinPanel: XamlQuality.Tests.Rules.PartTwins.Elsewhere.TwinPanel and XamlQuality.Tests.Rules.PartTwins.TwinPanel. ",
             skip.Reason,
@@ -608,45 +639,38 @@ public sealed class TemplatePartRuleTests : IDisposable
         Assert.NotNull(skip.Line);
     }
 
-    /// <summary>Where nothing themes such a name, its types' parts are named as unchecked once, with no file.</summary>
-    [Fact]
-    public void ANameTwoScannedTypesCarry_WithNoTheme_IsSkippedOnce()
-    {
-        Write("Other.axaml", Theme("t:SomethingElse", "<Border />"));
-
-        XamlSkip skip = Assert.Single(Run().Skipped, s => s.Subject == "TwinPanel");
-
-        Assert.Contains("More than one type the scan was given is named TwinPanel", skip.Reason, StringComparison.Ordinal);
-        Assert.Null(skip.RelativePath);
-    }
-
-    /// <summary>Parts that are lookups alone are parts: a name two such types carry is named once, unchecked.</summary>
-    [Fact]
-    public void ANameTwoTypesWithLookupsOnlyCarry_IsSkippedOnce()
-    {
-        Write("Other.axaml", Theme("t:SomethingElse", "<Border />"));
-
-        XamlSkip skip = Assert.Single(Run().Skipped, s => s.Subject == "LookingTwin");
-
-        Assert.Contains("More than one type the scan was given is named LookingTwin", skip.Reason, StringComparison.Ordinal);
-    }
-
     /// <summary>
-    /// A name two partless types carry is skipped where a theme targets it, as any shared name is, and named nowhere
-    /// else: with no part to check, nothing went unchecked.
+    /// ⛔ A theme for another namespace's type is not a scanned type's because the two share a name: it is checked against
+    /// nothing, and the scanned one is named as having no theme. One in a URI nothing maps is still taken by its name.
     /// </summary>
     [Fact]
-    public void ANameTwoPartlessTypesCarry_IsSkippedOnlyWhereThemed()
+    public void AThemeForATypeOfAnotherNamespace_IsNotTheScannedOnes()
     {
-        Write("Twin.axaml", Theme("t:Twin", "<Border />"));
+        Write("Vendor.axaml", Theme("vendor:ProxyPanel", "<Border Name=\"PART_Header\" />"));
 
-        XamlSkip themed = Assert.Single(Run().Skipped, s => s.Subject == "Twin");
-        Assert.Contains("More than one type the scan was given is named Twin", themed.Reason, StringComparison.Ordinal);
+        XamlRuleResult result = Run();
 
-        File.Delete(Path.Combine(_root, "Twin.axaml"));
-        Write("Other.axaml", Theme("t:SomethingElse", "<Border />"));
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Contains("no ControlTheme for it", Assert.Single(result.Skipped, s => s.Subject == nameof(ProxyPanel)).Reason, StringComparison.Ordinal);
 
-        Assert.DoesNotContain(Run().Skipped, s => s.Subject == "Twin");
+        Write("Vendor.axaml", Theme("unmapped:ProxyPanel", "<Border Name=\"PART_Header\" />"));
+
+        Assert.Single(Run().Findings);
+    }
+
+    /// <summary>Parts that are lookups alone are each type's own too.</summary>
+    [Fact]
+    public void ANameTwoTypesWithLookupsOnlyCarry_IsCheckedAsEach()
+    {
+        Write("Twin.axaml", Theme("two:LookingTwin", "<Border />"));
+
+        XamlRuleResult result = Run();
+
+        XamlFinding finding = Assert.Single(result.Findings);
+        Assert.Contains("PART_Found", finding.Message, StringComparison.Ordinal);
+        XamlSkip other = Assert.Single(result.Skipped, s => s.Subject.EndsWith("LookingTwin", StringComparison.Ordinal));
+        Assert.Contains("It declares PART_Sought", other.Reason, StringComparison.Ordinal);
     }
 
     /// <summary>

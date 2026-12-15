@@ -214,7 +214,20 @@ public class ContentPresenter : Control;
 public class ScrollContentPresenter : ContentPresenter;
 
 /// <summary>A templated control that presents one piece of content, as the framework's rows and views do.</summary>
-public class ContentControl : TemplatedControl;
+public class ContentControl : TemplatedControl
+{
+    /// <summary>What it presents, which its derived types share.</summary>
+    public static readonly FakeProperty ContentProperty = new();
+
+    /// <summary>The template it presents it with.</summary>
+    public static readonly FakeProperty ContentTemplateProperty = new();
+
+    /// <summary>What it presents.</summary>
+    public object? Content { get; set; }
+
+    /// <summary>The template it presents it with.</summary>
+    public object? ContentTemplate { get; set; }
+}
 
 /// <summary>A content control that hands its content to a presenter of its own, as the framework's transitioning one does.</summary>
 public class TransitioningContentControl : ContentControl;
@@ -391,6 +404,9 @@ public class Button : TemplatedControl
 {
     static Button() => FocusableProperty.OverrideDefaultValue(typeof(Button), true);
 }
+
+/// <summary>A key binding, which is no control, as the framework's is not.</summary>
+public class KeyBinding : AvaloniaObject;
 
 /// <summary>Unfocusable itself, with a template that may hold something focusable.</summary>
 public class Expander : TemplatedControl;

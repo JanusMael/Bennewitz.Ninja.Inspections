@@ -1,0 +1,130 @@
+{
+  // The set for where a theme applies, in BNXQ1005, BNXQ1009 and BNXQ1010: each reading put wrong, killed by the test
+  // that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/theme-applies.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.*",
+  "mutations": [
+    {
+      "name": "a property is read from a theme in the chain that does not apply",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "applies is true ? [.. theme.Element.Elements()] : [];",
+      "new": "applies is not null ? [.. theme.Element.Elements()] : [];",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AThemeInAChainThatIsNotTheStyleKeys_IsPassedOver"
+    },
+    {
+      "name": "the chain lists a theme that does not apply",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "                case true:",
+      "new": "                case not null:",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ARowThemeBasedOnOneForAnotherType_TakesNothingFromIt"
+    },
+    {
+      "name": "the style key is not carried to what a property's theme is based on",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "return InTheme(lookup.Definition! with { StyleKey = theme.StyleKey }, property",
+      "new": "return InTheme(lookup.Definition!, property",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AThemeInAChainThatIsNotTheStyleKeys_IsPassedOver"
+    },
+    {
+      "name": "the style key is not carried down the chain",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "link = lookup.Definition! with { StyleKey = theme.StyleKey };",
+      "new": "link = lookup.Definition!;",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ARowThemeBasedOnOneForAnotherType_TakesNothingFromIt"
+    },
+    {
+      "name": "a theme whose target does not resolve is passed over",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "if (applies is null && theme.Element",
+      "new": "if (applies is null && property.Length == 0 && theme.Element",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AThemeInAChainThatApplies_IsRead_AndOneThatMay_IsNamed"
+    },
+    {
+      "name": "rows keep an ItemContainerTheme that does not apply to them",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "if (applied is null || Applies(applied) is not false)",
+      "new": "if (applied is null || Applies(applied) is not null)",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AThemeThatIsNotTheStyleKeys_IsNotFollowed"
+    },
+    {
+      "name": "a list left with no template is decided",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "if (found.Theme is not { } theme || Applies(theme) is not false)",
+      "new": "if (found.Theme is not { } theme || Applies(theme) is not null)",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AThemeThatIsNotTheStyleKeys_IsNotFollowed"
+    },
+    {
+      "name": "the framework's theme for another type is taken as the rows'",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "&& !ElementTypes.IsAssignable(themed, styleKey)",
+      "new": "&& !ElementTypes.IsAssignable(themed, themed)",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ARowThemeBasedOnOneForAnotherType_TakesNothingFromIt"
+    },
+    {
+      "name": "a style key not read is taken as the type's own for its implicit theme",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "foreach (string name in ElementTypes.NamesOf(type))",
+      "new": "foreach (string name in (string[])[type.Name])",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AnImplicitThemeForABase_OfAListWhoseStyleKeyIsNotRead_IsNamed"
+    },
+    {
+      "name": "BNXQ1009 matches rows whose style key is not read by their own type",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "if (!_types.StyleKeyKnown(container)",
+      "new": "if (container.IsArray",
+      "class": "XamlQuality.Tests.Rules.ItemContainerNameRuleTests",
+      "killer": "AStyleForABase_OfRowsWhoseStyleKeyIsNotRead_IsSkipped"
+    },
+    {
+      "name": "BNXQ1010 matches rows whose style key is not read by their own type",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "if (!_types.StyleKeyKnown(keyed)",
+      "new": "if (keyed.IsArray",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "AStyleOrAnImplicitThemeForABase_WhereTheStyleKeyIsNotRead_IsSkipped"
+    },
+    {
+      "name": "BNXQ1010 matches a template element whose style key is not read by its own type",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "_types.StyleKeyKnown(type) ? [_types.StyleKeyOf(type).Name] : ElementTypes.NamesOf(type))",
+      "new": "[_types.StyleKeyOf(type).Name])",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "AStyleOrAnImplicitThemeForABase_WhereTheStyleKeyIsNotRead_IsSkipped"
+    },
+    {
+      "name": "a template element takes a theme for another type",
+      "file": "src/XamlQuality/Rules/ItemContainerBackgroundRule.cs",
+      "old": "theme is null || id.Type is not { } type ?",
+      "new": "theme is null || id.Type is not { IsArray: true } type ?",
+      "class": "XamlQuality.Tests.Rules.ItemContainerBackgroundRuleTests",
+      "killer": "ATemplateElementsThemeForAnotherType_DoesNotPaintIt"
+    },
+    {
+      "name": "an item written as its own container takes no ItemContainerTheme",
+      "file": "src/XamlQuality/Rules/KeyBindingFocusRule.cs",
+      "old": "return Themes.ItemContainerThemeOf(host, file, hostTheme, type, item, \"Focusable\", \"Template\");",
+      "new": "return Themes.ImplicitThemeOf(type, item, \"the item\", \"Focusable\", \"Template\");",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "killer": "AnItemWrittenAsItsOwnContainer_TakesTheContainerThemeThatAppliesToIt"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "/// ⚠ <b>A control that names a theme takes that one or none.</b>",
+      "new": "/// ⚠ <b>A control that names a theme takes it or none.</b>",
+      "class": "XamlQuality.Tests.Rules.KeyBindingFocusRuleTests",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

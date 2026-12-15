@@ -91,12 +91,12 @@ reported against that type. And a template is followed through direct calls only
 through an interface or a virtual call, or in a lambda another type declares, keeps its lookups as
 that type's, and the skips that name a control with no part found, or parts with no theme, say so.
 
-A name that two scanned types carry, in different namespaces, is no control's to `BNXQ1003`. The
-rule reads a `ControlTheme`'s target by its name alone, not by the namespace its prefix gives, so it
-cannot say which of them a theme is for. It names each such theme in `Skipped`, as `BNXQ1006` does,
-rather than check it against both classes' parts. That holds where only one of the two has parts,
-such as a control that shares its name with a model, so a check the theme's prefix would allow is
-skipped too.
+Two scanned types of one name, in different namespaces, are two controls to `BNXQ1003` and
+`BNXQ1006`. Each reads a `ControlTheme`'s target by the namespace it is written in: a `using:` or
+`clr-namespace:` prefix, or a URI that an `XmlnsDefinition` of the scanned assemblies, or of those they
+reference, maps. Findings and skips then give the type's full name. A theme whose namespace does not say
+which of the two it means is named in `Skipped`, and one for another namespace's type that shares its
+name with a scanned one is not checked against it.
 
 **`BNXQ1003`'s reading is public.** `TemplatePartRule.ReadParts(context)` returns what the rule reads
 from the same scan: for each control, the `PART_` constants it declares, each part looked up on its
@@ -107,7 +107,7 @@ not declare, so a parts reference built from the reading lists what the rule che
 compares as text. A constant nothing looks up, which a style selector may be all that needs, is listed
 apart from the lookups. A themed control whose code declares no part has an entry too, with its
 themes and no constants or lookups, which the rule has nothing to check on, so a reference lists the
-themes of the top-level, non-generic types the scan holds. A name two scanned types carry has no entry, and the reading's `Skipped` names it. A base class in an
+themes of the top-level, non-generic types the scan holds. Two scanned types of one name have an entry each, by full name, and the reading's `Skipped` names a name that a theme targets without saying which. A base class in an
 assembly the scan was not given is not read: pass the library that defines it to `WithAssemblies` as
 well.
 
@@ -160,7 +160,10 @@ template, else a name that root declares, else `ToString()` on its item: a view 
 none names every row with its type's full name, and a record with its type and every property. A
 `TextBlock`'s own `AutomationProperties.Name` does not count, because its peer reads its text alone.
 A `TreeViewItem` has no fallback, so whatever its template shows, it stays unnamed until a `Style`
-for it or its `ItemContainerTheme` sets `AutomationProperties.Name`. With no item template, a row
+for it or its `ItemContainerTheme` sets `AutomationProperties.Name`. All of that is read through one
+presenter of the row's own template, the `ContentPresenter` named `PART_ContentPresenter`: where a
+style or a row theme gives the rows a template without one, or one that shows something else, that
+decides in place of the item template. With no item template, a row
 shows what the data template chosen by its item's type presents, from the list's `DataTemplates`,
 an ancestor's or the application's, else its item's `ToString()` in a `TextBlock`. The rule reads
 the items' type from the item template's `x:DataType`, else from the `ItemsSource` binding's path,
@@ -169,6 +172,17 @@ generates, and which peer names it, from compiled types: pass the application's 
 `WithAssemblies`. It checks
 Avalonia's list, tab and tree rows, whose naming was measured on 12.1.3, and leaves another
 framework's alone.
+
+**A generated tab's name depends on the theme.** Semi's `TabItem` template names the presenter of a
+tab's header `PART_HeaderPresenter`, which the tab's peer does not read, so under Semi a tab is named
+by its item's `ToString()` whatever its item template shows. `BNXQ1009` reads the theme from the
+application's styles, as `FluentTheme`, `SimpleTheme` or `SemiTheme` or a `StyleInclude` of one's own
+files. Where they load it another way, as through another package's styles, a tab those themes would
+name differently is named in `Skipped`, and the test says which theme it is:
+
+```csharp
+new ItemContainerNameRule { Theme = AvaloniaTheme.Semi }
+```
 
 **`BNXQ1010` asks whether a list's rows draw a background of their own.** A control is hit-tested
 where it draws, and a null `Background` draws nothing, so a row whose background is null takes a
@@ -199,7 +213,7 @@ value the template's markup gives an element ranks below a style with a conditio
 so one they may replace is not decided. A style that paints the rows only for `:pointerover` leaves
 the state they start in as it was, and so do ones for `:disabled` and `:selected`, unless markup may
 disable or select the rows from the start. Anything in the scan that sets `IsEnabled` to anything but
-`True`, or gives a button a `Command`, in any spelling the XAML compiler takes, may disable them,
+`True`, or gives a control a `Command`, in any spelling the XAML compiler takes, may disable them,
 since a control disabled anywhere disables all it holds; a list, its theme or its type that always
 selects a row, as a `TabControl` does, or the selection, or an editable combo box's `Text`, that
 markup gives a list, in any spelling, may select one. A `:selected`
@@ -234,10 +248,10 @@ A setter names it alone, after an owner or in parentheses, in its `Property` att
 `Setter.Property` element, and an element sets its own as an attribute or a property element. An
 element that gives one property two ways decides nothing, because the framework applies each in turn
 and a binding's value arrives once its data does. An owner is the type its prefix names: exactly that
-type in a `using:` or `clr-namespace:` namespace, and found by its name in the framework's, Avalonia's,
-or WPF's or MAUI's in markup written for that framework; one in any other namespace, which only an
-assembly's `XmlnsDefinition` maps to a type, is not decided. On an
-element, the control's own type or a base names its own property, and another owner names the one
+type in a `using:` or `clr-namespace:` namespace, or in a URI that an `XmlnsDefinition` of the scanned
+assemblies, or of those they reference, maps to one, and found by its name in the framework's,
+Avalonia's, or WPF's or MAUI's in markup written for that framework; one in any other namespace is not
+decided. A theme's target and an `x:DataType` are read the same way. On an element, the control's own type or a base names its own property, and another owner names the one
 held by the field the compiler takes for it, which is the control's only where it holds the same
 property, as `Border`'s `Background` is a `Panel`'s and a templated control's. After an owner with an
 instance property of that name, the compiler takes nothing but a binding, so
@@ -249,8 +263,11 @@ hide its base's field with another property, and where two types in the control'
 owner's name, it is decided only where they hold one property. An attached property of the same name,
 such as a consumer's `Paint.Background`, is another property, and only Avalonia's
 `AutomationProperties` names a row. A theme applies only where its `TargetType`, the type its prefix
-names, is the control's style key or a base of it, and a style key a `StyleKeyOverride` returns other
-than by a `typeof` is not read. Where an owner or its fields cannot be read, a value after another
+names, is the control's style key or a base of it, and each theme in a `BasedOn` chain is asked on its
+own, so a row theme `BasedOn` one for another row type takes nothing from that one. Rows that an
+`ItemContainerTheme` does not apply to take their implicit theme. A style key a `StyleKeyOverride`
+returns other than by a `typeof` is not read, so a theme or a style that may be that control's is not
+decided. Where an owner or its fields cannot be read, a value after another
 owner may or may not be a binding, or an owner or a theme is not decided, the rule says so in
 `Skipped`.
 
@@ -263,26 +280,29 @@ nothing. `XamlFile.Document` is the markup without them, and `XamlFile.Text` the
 check. For `BNXQ1003` that is a control with a `ControlTheme` in the scan and no part found in its
 code, a control that declares parts but has no theme in the scan, one the scanned assemblies define
 but could not load, one whose code could be read only in part, a name more than one scanned type
-carries, where a theme targets it or parts were found in its types' code, and, when the scan was
+carries, where a theme targets it in a namespace that does not say which, and, when the scan was
 given no assemblies at all, every themed control. For `BNXQ1004` it is a control whose fit depends on a value
 markup cannot evaluate: a bound or resource-based definition, index, span, spacing, size or bound, or
 a star of weight 0, named in the reason, where it could change the answer. For `BNXQ1005` it is every key binding it could not decide: one where a style sets
 focus, rows with no item template, rows that present items of their own as a tree's do, and content
 whose template the scan does not hold. For `BNXQ1006` it is a themed control that did not load or
-whose peer method could not be read, a name more than one scanned type carries, a type with no
+whose peer method could not be read, a name more than one scanned type carries where the theme does not say which, a type with no
 `OnCreateAutomationPeer` at all, and, when the scan was given no assemblies, every themed control.
 For `BNXQ1008` it is a control that nothing hides, in slots whose size depends on a value markup
 cannot evaluate, such as the bound width of a collapsing pane. For `BNXQ1009` it is a list whose
 rows markup does not name: one whose items' type neither its item template's `x:DataType` nor its
 `ItemsSource` binding reads, because the binding is a reflection one, takes a converter or a source
-of its own, or follows a `DataContext` set on its way, or no data type is in scope, or the one that
+of its own, or follows a `DataContext` set on its way by anything but a compiled binding written as an
+attribute, or no data type is in scope, or the one that
 is names a type the scan does not hold; one with no
 item template that a data template may present only some rows of, from this view or another; an
 item type that is abstract, an interface or a
 control, or has a subclass that writes its own `ToString()`; a template root that names the row
 through a peer of its own, and a row whose own peer names it; a style that names the rows only in
 some state or some places, or from another view, and one that sets the list's template or the rows'
-theme; and, when the scan was given no assemblies, every `ItemsSource`. For `BNXQ1010` it is a list
+theme; a content, a header or a template for either that a style or the rows' theme gives the rows; a
+row template that shows its peer something the rule does not follow; a tab whose name depends on a
+theme the scan does not show; and, when the scan was given no assemblies, every `ItemsSource`. For `BNXQ1010` it is a list
 whose rows' background markup does not decide: a row theme or template the scan does not hold,
 styles that disagree, a style that sets the rows' theme or template, or that may paint every row, a
 row theme's nested style that may give rows another template, rows whose own code, or their list's,

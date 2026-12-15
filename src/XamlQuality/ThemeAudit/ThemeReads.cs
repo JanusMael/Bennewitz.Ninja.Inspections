@@ -39,13 +39,19 @@ internal enum ReadHolder
 /// <param name="Node">The dictionary the walk built around it.</param>
 /// <param name="Holder">The keyed entry holding it, itself included, as the walk defined it; <c>null</c> for none.</param>
 /// <param name="Holds">What holds it innermost.</param>
-internal sealed record ThemeRead(string Key, bool Dynamic, string File, int Line, ResourceNode Node, ResourceDefinition? Holder, ReadHolder Holds)
+/// <param name="Route">
+/// How its file was reached from the root it was loaded in, hop by hop, each joined by <c>&gt;</c>: <c>entry</c> or
+/// <c>merge</c> for a root, then each hop, an <c>inline</c> <c>ResourceDictionary</c>, a <c>ResourceInclude</c>, a
+/// <c>MergeResourceInclude</c>, whose file is put in the dictionary that names it, a <c>StyleInclude</c>, a <c>class</c>'s
+/// element or a <c>provider</c>, prefixed <c>theme-</c> where it is keyed as a theme dictionary. A dictionary with a class of
+/// its own continues the route of the one whose element entered it, though it is a root of its own.
+/// </param>
+internal sealed record ThemeRead(string Key, bool Dynamic, string File, int Line, ResourceNode Node, ResourceDefinition? Holder, ReadHolder Holds, string Route)
 {
     /// <summary>
-    /// Its kind, by plans/00007's decision 3: what holds it innermost, with the whole chain of dictionaries that reaches its
-    /// file from the root it was loaded in, as <see cref="ResourceNode.Route"/> writes it.
+    /// Its kind, by plans/00007's decision 3: what holds it innermost, with its <see cref="Route"/>.
     /// </summary>
-    public string Kind => Holds.ToString().ToLowerInvariant() + " " + Node.Route;
+    public string Kind => Holds.ToString().ToLowerInvariant() + " " + Route;
 }
 
 /// <summary>

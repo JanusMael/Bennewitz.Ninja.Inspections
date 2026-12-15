@@ -442,6 +442,16 @@ Measured on Avalonia 12.1.3 under Semi.Avalonia 12.1.0 and under Avalonia.Themes
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, dark variant, headless on Linux with Skia, not reproduced here: such an entry, in a dictionary the application merges by `ResourceInclude`, built clean with `-t:Rebuild`, and the lookup threw. Measured here too, by the runtime theme check's tests, `ThemeRuntimeCheckTests`, on Avalonia 12.1.3 headless: `Application.TryGetResource` throws for an alias whose target neither its variant's dictionary nor `Default` holds. Not tested: `FindResource`, `TryFindResource`, and a control's `DynamicResource` to the key.
 
+### A `<DynamicResource>` entry in a dictionary works by `{StaticResource}` and throws by `{DynamicResource}`
+
+**Symptom:** A dictionary names one brush by another's key, `<DynamicResource x:Key="B" ResourceKey="T" />`, and the build is clean. A control with `Background="{StaticResource B}"` is drawn in `T`'s colour. One with `Background="{DynamicResource B}"` throws `InvalidCastException`.
+
+**Cause:** The entry the dictionary holds is the `DynamicResourceExtension` itself. `{StaticResource}` hands it to the property as a binding, which then looks `T` up; `{DynamicResource}` looks `B` up and takes what it finds as the value, and the extension is no brush.
+
+**Fix:** Write the entry as `<StaticResource x:Key="B" ResourceKey="T" />`, which both take. Where the target must be looked up again as the theme changes, take `T` itself, or make the entry a brush of its own whose `Color` is a `{DynamicResource}` of a colour.
+
+Measured on Avalonia 12.1.3, headless on Windows, drawn by `DrawnColourTests`, each use of the entry. The cause is inferred from the exception and from what the lookup returns, not read in the source.
+
 ---
 
 ### An unresolvable `avares://` URI fails in FOUR different ways, and only the fallback list is silent
@@ -487,6 +497,18 @@ Measured on Avalonia 12.1.3, building a compiled application, not reproduced her
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, headless on Linux, not reproduced here, with a probe printing each merged entry's type, `Source` and key count: 30, 178, 2 and 12 keys, matching the four files.
 
 ---
+
+### A `ResourceInclude` in `ThemeDictionaries` can vanish when a `MergeResourceInclude` brings a dictionary for the same variant
+
+**Symptom:** A dictionary includes its dark palette, `<ResourceInclude x:Key="Dark" Source="Dark.axaml" />` under `ThemeDictionaries`, and merges a file by `MergeResourceInclude` that has a `Dark` theme dictionary of its own. The build is clean, and none of `Dark.axaml`'s keys is found.
+
+**Cause:** A `MergeResourceInclude` is no include at run time. The XAML compiler puts the merged file's content into the including dictionary, before most of what that dictionary holds itself, so the merged file's `Dark` comes first. Of two theme dictionaries for one variant it keeps the first: it adds a later inline `<ResourceDictionary x:Key="Dark">`'s entries to that one, and drops a later `ResourceInclude`. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, and measured.
+
+⚠ **Two dictionaries brought together that share a key throw `ArgumentException` when they load,** where two merged dictionaries would let the last one win.
+
+**Fix:** Include the second file with `ResourceInclude` in `MergedDictionaries`, which keeps it a dictionary of its own, or write the variant's theme dictionaries inline on both sides. The theme audit reads merged files as the compiler does, so a key lost this way is undefined in its report.
+
+Measured on Avalonia 12.1.3, headless on Windows, each group of files compiled together at run time by `AvaloniaRuntimeXamlLoader.LoadGroup`, and drawn by `DrawnColourTests`.
 
 ### A THEMED resource looked up with a null variant resolves to NOTHING
 

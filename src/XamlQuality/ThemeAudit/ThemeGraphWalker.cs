@@ -48,13 +48,20 @@ internal readonly record struct SourcedFile(string File, string Source);
 /// ⭐ <b>A node keeps where it was loaded, which a flattened map cannot.</b> A <c>StaticResource</c> alias
 /// searches the dictionaries from the one holding it out to its root, then the application, by plans/00006;
 /// <see cref="Parent"/> is that chain. A dictionary's own elements that are not dictionaries, a
-/// <c>ControlTheme</c>'s or a <c>Style</c>'s resources among them, are read as its own entries.
+/// <c>ControlTheme</c>'s or a <c>Style</c>'s resources among them, are read as its own entries, and so is what a file
+/// its <c>MergeResourceInclude</c> names holds, which the compiler puts in it, as <see cref="MergePlan"/> says.
 /// </para>
 /// <para>
 /// ⚠ <b>A dictionary with a class of its own, entered by its element, is a root, and is built at once.</b>
 /// Measured headless on 2026-10-20: an alias in it does not see the dictionary that holds it, and resolves
 /// while the class is constructed, not at its first lookup, when the application holds only what it held
 /// before the theme was built.
+/// </para>
+/// <para>
+/// ⚠ <b>What a merge adds to an included theme dictionary is found in it, and does not search it.</b> Measured on
+/// 2026-12-15: an alias in an inline theme dictionary whose entries the compiler puts in an included one finds neither
+/// that one's keys nor its own dictionary's, and starts at the dictionary around both. <see cref="Added"/> holds such a
+/// dictionary, and <see cref="OutsideChain"/> marks it.
 /// </para>
 /// </remarks>
 internal sealed class ResourceNode(ResourceNode? parent, string? variant, bool builtAtOnce)
@@ -68,6 +75,27 @@ internal sealed class ResourceNode(ResourceNode? parent, string? variant, bool b
     /// <summary>Whether this root is a dictionary with a class of its own, whose aliases resolve when it is constructed.</summary>
     public bool BuiltAtOnce { get; } = builtAtOnce;
 
+    /// <summary>Whether a search out along a chain passes this dictionary by, whose entries are another's.</summary>
+    public bool OutsideChain { get; init; }
+
+    /// <summary>The inline theme dictionaries whose entries a merge added to this included one, searched as its own.</summary>
+    public List<ResourceNode> Added { get; } = [];
+
+    /// <summary>The dictionaries an alias in this one searches, out to its root.</summary>
+    public IEnumerable<ResourceNode> Chain
+    {
+        get
+        {
+            for (ResourceNode? node = this; node is not null; node = node.Parent)
+            {
+                if (!node.OutsideChain)
+                {
+                    yield return node;
+                }
+            }
+        }
+    }
+
     /// <summary>The keys it defines itself, the last of one key in it winning.</summary>
     public Dictionary<string, ResourceDefinition> Own { get; } = new(StringComparer.Ordinal);
 
@@ -79,15 +107,6 @@ internal sealed class ResourceNode(ResourceNode? parent, string? variant, bool b
 
     /// <summary>The files its <c>StyleInclude</c>s name, in the order declared; searched after <see cref="Merged"/>, last to first.</summary>
     public List<ResourceNode> Styles { get; } = [];
-
-    /// <summary>
-    /// How it was reached from the root it was loaded in, hop by hop, each joined by <c>&gt;</c>: <c>entry</c> or
-    /// <c>merge</c> for a root, then for each dictionary the hop that built it, an inline <c>ResourceDictionary</c>, a
-    /// <c>ResourceInclude</c>, a <c>MergeResourceInclude</c>, a <c>StyleInclude</c>, a <c>class</c>'s element or a
-    /// <c>provider</c>, prefixed <c>theme-</c> where it is keyed as a theme dictionary. A dictionary with a class of its own
-    /// continues the route of the one whose element entered it, though it is a root of its own.
-    /// </summary>
-    public string Route { get; init; } = "entry";
 
     /// <summary>The root of this node's chain.</summary>
     public ResourceNode Root
@@ -105,28 +124,14 @@ internal sealed class ResourceNode(ResourceNode? parent, string? variant, bool b
     }
 
     /// <summary>The variant an alias in this node resolves in: the nearest theme dictionary's on its chain, else <c>null</c>.</summary>
-    public string? ResolutionVariant
-    {
-        get
-        {
-            for (ResourceNode? node = this; node is not null; node = node.Parent)
-            {
-                if (node.Variant is not null)
-                {
-                    return node.Variant;
-                }
-            }
-
-            return null;
-        }
-    }
+    public string? ResolutionVariant => Chain.FirstOrDefault(node => node.Variant is not null)?.Variant;
 }
 
 /// <summary>
 /// Walks a theme's resource graph into the dictionaries Avalonia builds from it, carrying a variant
 /// context, so a key is attributed to the variant whose <c>ThemeDictionaries</c> slot it was reached
 /// through — even when that slot is in a file included lower down (Semi selects its Light/Dark palettes
-/// inside a shared <c>Tokens/_index</c>, not the entry). Follows <c>ResourceInclude</c>,
+/// inside a shared <c>Tokens/_index</c>, not the entry). Follows <c>ResourceInclude</c>, <c>MergeResourceInclude</c>,
 /// <c>StyleInclude</c> (Fluent and Simple reach their control themes that way), inline dictionaries, and
 /// code-behind dictionary elements resolved by <see cref="XClassIndex"/> or supplied by a declared
 /// provider (a <c>ResourceProvider</c> implemented in code, such as Fluent's accent colours). The entry
@@ -158,6 +163,8 @@ internal static class ThemeGraphWalker
         private readonly List<string> _files = [];
         private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (XDocument? Document, string? Failure)> _documents = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _read = new(StringComparer.Ordinal);
+        private readonly HashSet<XElement> _notMerging = [];
         private readonly Dictionary<(XElement Element, string Context), ResourceDefinition> _definitions = [];
         private readonly HashSet<string> _walked = new(StringComparer.Ordinal);
         private readonly List<string> _chain = [];
@@ -173,10 +180,10 @@ internal static class ThemeGraphWalker
         /// </summary>
         public ResourceNode WalkRoot(string file, string route, string from)
         {
-            ResourceNode node = new(parent: null, variant: null, builtAtOnce: false) { Route = route };
+            ResourceNode node = new(parent: null, variant: null, builtAtOnce: false);
             _sources.TryAdd(file, from);
             _inEntry = route == "entry";
-            WalkFile(file, node, context: null);
+            WalkFile(file, node, context: null, route);
             _inEntry = false;
             return node;
         }
@@ -184,9 +191,10 @@ internal static class ThemeGraphWalker
         /// <summary>
         /// Walks <paramref name="file"/> into <paramref name="node"/>, the dictionary it is. A file is walked again
         /// wherever it is included, since each include builds a dictionary of its own; what it cannot resolve is
-        /// reported once for each variant it is walked under, and a file that includes itself stops there.
+        /// reported once for each variant it is walked under, and a file that includes itself stops there. A file merged
+        /// into <paramref name="node"/> is placed by the <paramref name="merging"/> of the dictionary that merges it.
         /// </summary>
-        private void WalkFile(string file, ResourceNode node, VariantId? context)
+        private void WalkFile(string file, ResourceNode node, VariantId? context, string route, Merging? merging = null)
         {
             if (_chain.Contains(file, StringComparer.Ordinal))
             {
@@ -206,7 +214,7 @@ internal static class ThemeGraphWalker
                 if (document?.Root is { } documentRoot)
                 {
                     _chain.Add(file);
-                    Process(documentRoot, file, node, context);
+                    Process(documentRoot, file, node, context, route, merging);
                     _chain.RemoveAt(_chain.Count - 1);
                 }
             }
@@ -216,7 +224,19 @@ internal static class ThemeGraphWalker
             }
         }
 
+        /// <summary>A file the walk reaches, which <see cref="ThemeInventory.Files"/> lists in the order it first does.</summary>
         private (XDocument? Document, string? Failure) Load(string file)
+        {
+            (XDocument? Document, string? Failure) loaded = Read(file);
+            if (loaded.Document is not null && _read.Add(file))
+            {
+                _files.Add(file);
+            }
+
+            return loaded;
+        }
+
+        private (XDocument? Document, string? Failure) Read(string file)
         {
             if (_documents.TryGetValue(file, out (XDocument? Document, string? Failure) loaded))
             {
@@ -232,7 +252,6 @@ internal static class ThemeGraphWalker
                 try
                 {
                     loaded = (XDocument.Load(file, LoadOptions.SetLineInfo), null);
-                    _files.Add(file);
                 }
                 catch (XmlException ex)
                 {
@@ -256,8 +275,21 @@ internal static class ThemeGraphWalker
             }
         }
 
-        private void Process(XElement element, string file, ResourceNode node, VariantId? context)
+        /// <summary>
+        /// Walks what <paramref name="element"/> holds into <paramref name="node"/>, recording each reference as reached by
+        /// <paramref name="route"/>. A dictionary that merges files has what it and they hold placed by one
+        /// <paramref name="merging"/>, which it makes where none is given.
+        /// </summary>
+        private void Process(XElement element, string file, ResourceNode node, VariantId? context, string route, Merging? merging = null)
         {
+            if (merging is null && !_notMerging.Contains(element) && MergePlan.Of(element, file, TargetOf) is { } plan)
+            {
+                merging = new Merging(plan, node);
+                Process(element, file, node, context, route, merging);
+                merging.Finish();
+                return;
+            }
+
             foreach (XElement child in element.Elements())
             {
                 string localName = child.Name.LocalName;
@@ -273,7 +305,11 @@ internal static class ThemeGraphWalker
                         }
 
                         VariantId variant = Register(key.Value, slotChild);
-                        if (Descend(slotChild, file, node, variant, variant.DisplayName) is { } slot)
+                        if (merging is not null)
+                        {
+                            WalkTheme(slotChild, file, node, variant, route, merging);
+                        }
+                        else if (Descend(slotChild, file, node, variant, variant.DisplayName, route) is { } slot)
                         {
                             node.Themes.TryAdd(variant.DisplayName, slot);
                         }
@@ -283,15 +319,26 @@ internal static class ThemeGraphWalker
                 {
                     foreach (XElement slotChild in child.Elements())
                     {
-                        if (Descend(slotChild, file, node, context, variant: null) is { } merged)
+                        if (merging is not null && merging.Plan.PutsIn(slotChild))
                         {
-                            node.Merged.Add(merged);
+                            Include(slotChild, file, node, context, variant: null, route + ">MergeResourceInclude", into: node, merging);
+                        }
+                        else if (Descend(slotChild, file, node, context, variant: null, route) is { } merged)
+                        {
+                            if (merging is null)
+                            {
+                                node.Merged.Add(merged);
+                            }
+                            else
+                            {
+                                merging.Add(slotChild, merged);
+                            }
                         }
                     }
                 }
                 else if (localName == "StyleInclude")
                 {
-                    if (Include(child, file, node, context, variant: null, hop: "StyleInclude") is { } included)
+                    if (Include(child, file, node, context, variant: null, route + ">StyleInclude") is { } included)
                     {
                         node.Styles.Add(included);
                     }
@@ -303,9 +350,59 @@ internal static class ThemeGraphWalker
                         node.Own[keyed.Value] = DefinitionOf(child, file, context);
                     }
 
-                    Record(child, file, node, context);
-                    Process(child, file, node, context);
+                    Record(child, file, node, context, route);
+                    Process(child, file, node, context, route);
                 }
+            }
+        }
+
+        /// <summary>The dictionary a <c>MergeResourceInclude</c> in <paramref name="includingFile"/> names, read without listing its file.</summary>
+        private MergeTarget? TargetOf(XElement include, string includingFile)
+        {
+            return include.Attribute("Source")?.Value is { } written
+                   && ResourceIncludeResolver.TryResolveSource(written.Trim(), includingFile, root, source.AssemblyName, out string resolved, out _, source.Links)
+                   && Read(resolved).Document?.Root is { } target
+                ? new MergeTarget(resolved, target)
+                : null;
+        }
+
+        /// <summary>
+        /// Walks one theme dictionary of a dictionary that merges files into the one its <paramref name="merging"/> puts it in.
+        /// One the compiler drops is walked for its files alone, into a dictionary nothing holds, and its references are none
+        /// of the theme's.
+        /// </summary>
+        private void WalkTheme(XElement slot, string file, ResourceNode node, VariantId variant, string route, Merging merging)
+        {
+            if (merging.Plan.ThemeOf(slot) is not { } placed)
+            {
+                bool inEntry = _inEntry;
+                _inEntry = false;
+                Descend(slot, file, node, variant, variant.DisplayName, route);
+                _inEntry = inEntry;
+                return;
+            }
+
+            ResourceNode theme = merging.ThemeAt(placed.Leader, node, variant.DisplayName);
+            ResourceNode into = theme;
+            if (placed.Leader != slot && !MergePlan.IsInline(placed.Leader))
+            {
+                _notMerging.Add(slot);
+                into = new ResourceNode(node, variant.DisplayName, builtAtOnce: false) { OutsideChain = true };
+                theme.Added.Add(into);
+            }
+
+            int held = into.Merged.Count;
+            if (Descend(slot, file, node, variant, variant.DisplayName, route, into) is { } walked)
+            {
+                List<ResourceNode> merged = [];
+                if (walked == into)
+                {
+                    merged = into.Merged[held..];
+                    into.Merged.RemoveRange(held, merged.Count);
+                    walked = theme;
+                }
+
+                merging.Add(placed.Rank, variant.DisplayName, walked, merged);
             }
         }
 
@@ -313,7 +410,7 @@ internal static class ThemeGraphWalker
         /// Records each reference <paramref name="element"/> itself writes, in the entry's walk and outside a preview, with
         /// the keyed entry holding it as this walk defined it.
         /// </summary>
-        private void Record(XElement element, string file, ResourceNode node, VariantId? context)
+        private void Record(XElement element, string file, ResourceNode node, VariantId? context, string route)
         {
             if (!_inEntry)
             {
@@ -336,28 +433,29 @@ internal static class ThemeGraphWalker
                 }
 
                 ResourceDefinition? held = holder is null ? null : _definitions.GetValueOrDefault((holder, context?.Key ?? string.Empty));
-                _reads.Add(new ThemeRead(key, dynamic, file, ThemeReads.LineOf(element), node, held, ThemeReads.HoldsOf(element, holder)));
+                _reads.Add(new ThemeRead(key, dynamic, file, ThemeReads.LineOf(element), node, held, ThemeReads.HoldsOf(element, holder), route));
             }
         }
 
         /// <summary>
         /// The dictionary a <c>ThemeDictionaries</c> or <c>MergedDictionaries</c> child builds, inside
-        /// <paramref name="parent"/>; <paramref name="variant"/> is the theme dictionary's display name, for a slot.
+        /// <paramref name="parent"/>; <paramref name="variant"/> is the theme dictionary's display name, for a slot. An inline
+        /// one or an include is walked into <paramref name="into"/> where one is given.
         /// </summary>
-        private ResourceNode? Descend(XElement element, string includingFile, ResourceNode parent, VariantId? context, string? variant)
+        private ResourceNode? Descend(XElement element, string includingFile, ResourceNode parent, VariantId? context, string? variant, string route, ResourceNode? into = null)
         {
             string localName = element.Name.LocalName;
             string slot = variant is null ? string.Empty : "theme-";
 
             if (IncludeElements.Contains(localName, StringComparer.Ordinal))
             {
-                return Include(element, includingFile, parent, context, variant, slot + localName);
+                return Include(element, includingFile, parent, context, variant, route + ">" + slot + localName, into);
             }
 
             if (localName == "ResourceDictionary")
             {
-                ResourceNode inline = new(parent, variant, builtAtOnce: false) { Route = parent.Route + ">" + slot + "inline" };
-                Process(element, includingFile, inline, context); // inline dictionary; its keys take this context
+                ResourceNode inline = into ?? new(parent, variant, builtAtOnce: false);
+                Process(element, includingFile, inline, context, route + ">" + slot + "inline"); // inline dictionary; its keys take this context
                 return inline;
             }
 
@@ -367,14 +465,14 @@ internal static class ThemeGraphWalker
                 // of its own, and a dictionary built at once. The index is of the theme's base directory.
                 _sources.TryAdd(file, OwnSource);
                 bool dictionary = Load(file).Document?.Root?.Name.LocalName == "ResourceDictionary";
-                ResourceNode own = new(parent: null, variant: null, builtAtOnce: dictionary) { Route = parent.Route + ">" + slot + "class" };
-                WalkFile(file, own, context);
+                ResourceNode own = new(parent: null, variant: null, builtAtOnce: dictionary);
+                WalkFile(file, own, context, route + ">" + slot + "class");
                 return own;
             }
 
             if (source.Providers is not null && source.Providers.TryGetValue(localName, out IReadOnlyDictionary<string, string?>? provided))
             {
-                ResourceNode supplied = new(parent, variant, builtAtOnce: false) { Route = parent.Route + ">" + slot + "provider" };
+                ResourceNode supplied = new(parent, variant, builtAtOnce: false);
                 foreach ((string key, string? literal) in provided)
                 {
                     supplied.Own[key] = new ResourceDefinition(ProvidedValue(literal), null, null);
@@ -387,8 +485,12 @@ internal static class ThemeGraphWalker
             return null;
         }
 
-        /// <summary>The dictionary an include builds inside <paramref name="parent"/>, whose chain it continues, reached by <paramref name="hop"/>.</summary>
-        private ResourceNode? Include(XElement element, string includingFile, ResourceNode parent, VariantId? context, string? variant, string hop)
+        /// <summary>
+        /// The dictionary an include builds inside <paramref name="parent"/>, whose chain it continues, reached by
+        /// <paramref name="route"/>; or <paramref name="into"/>, where one is given.
+        /// </summary>
+        private ResourceNode? Include(
+            XElement element, string includingFile, ResourceNode parent, VariantId? context, string? variant, string route, ResourceNode? into = null, Merging? merging = null)
         {
             string? includeSource = element.Attribute("Source")?.Value;
             if (string.IsNullOrWhiteSpace(includeSource))
@@ -399,9 +501,9 @@ internal static class ThemeGraphWalker
             if (ResourceIncludeResolver.TryResolveSource(includeSource.Trim(), includingFile, root, source.AssemblyName,
                                                          out string resolved, out string reason, source.Links))
             {
-                ResourceNode included = new(parent, variant, builtAtOnce: false) { Route = parent.Route + ">" + hop };
+                ResourceNode included = into ?? new(parent, variant, builtAtOnce: false);
                 _sources.TryAdd(resolved, SourceOf(includeSource.Trim(), includingFile, resolved));
-                WalkFile(resolved, included, context);
+                WalkFile(resolved, included, context, route, merging);
                 return included;
             }
 
@@ -509,6 +611,48 @@ internal static class ThemeGraphWalker
             }
 
             return namespaces;
+        }
+
+        /// <summary>
+        /// One dictionary that merges files, as it is walked: the walk goes in the markup's order, which the list of files
+        /// follows, and what it finds is put where <see cref="MergePlan"/> says once all of it is walked.
+        /// </summary>
+        private sealed class Merging(MergePlan plan, ResourceNode node)
+        {
+            private readonly Dictionary<XElement, ResourceNode> _themes = [];
+            private readonly List<(int Rank, string Variant, ResourceNode Theme, List<ResourceNode> Merged)> _walked = [];
+            private readonly List<(int Rank, ResourceNode Merged)> _merged = [];
+
+            public MergePlan Plan { get; } = plan;
+
+            /// <summary>The theme dictionary <paramref name="leader"/> is, which each one put with it is walked into.</summary>
+            public ResourceNode ThemeAt(XElement leader, ResourceNode parent, string variant)
+            {
+                if (!_themes.TryGetValue(leader, out ResourceNode? theme))
+                {
+                    _themes[leader] = theme = new ResourceNode(parent, variant, builtAtOnce: false);
+                }
+
+                return theme;
+            }
+
+            /// <summary>Adds a merged dictionary.</summary>
+            public void Add(XElement slot, ResourceNode merged) => _merged.Add((Plan.RankOf(slot), merged));
+
+            /// <summary>Adds the merged dictionaries that the theme dictionary of <paramref name="rank"/> gives <paramref name="theme"/>.</summary>
+            public void Add(int rank, string variant, ResourceNode theme, List<ResourceNode> merged) => _walked.Add((rank, variant, theme, merged));
+
+            /// <summary>Puts every dictionary walked where the compiler puts it.</summary>
+            public void Finish()
+            {
+                foreach ((_, string variant, ResourceNode theme, List<ResourceNode> merged) in _walked.OrderBy(walked => walked.Rank))
+                {
+                    node.Themes.TryAdd(variant, theme);
+                    theme.Merged.AddRange(merged);
+                }
+
+                node.Merged.AddRange(_merged.OrderBy(merged => merged.Rank).Select(merged => merged.Merged));
+            }
         }
 
         public WalkResult ToResult(ResourceNode entry, IReadOnlyList<ResourceNode> merges)

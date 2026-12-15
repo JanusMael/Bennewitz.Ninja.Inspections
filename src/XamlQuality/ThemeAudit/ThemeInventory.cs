@@ -362,7 +362,7 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
         }
 
         string? around = read.Node.ResolutionVariant;
-        for (ResourceNode? node = read.Node; node is not null; node = node.Parent)
+        foreach (ResourceNode node in read.Node.Chain)
         {
             if (FindIn(node, read.Key, around, Past(past)) is { } found)
             {
@@ -454,6 +454,14 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
             return new Found(own, node);
         }
 
+        foreach (ResourceNode added in node.Added)
+        {
+            if (FindIn(added, key, variant, building) is { } found)
+            {
+                return found;
+            }
+        }
+
         if (node.Themes.Count > 0)
         {
             foreach (string name in Searched(variant))
@@ -489,6 +497,11 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
         foreach ((string key, ResourceDefinition definition) in node.Own)
         {
             found.TryAdd(key, new Found(definition, node));
+        }
+
+        foreach (ResourceNode added in node.Added)
+        {
+            FlattenInto(added, variant, found);
         }
 
         foreach (string name in Searched(variant))
@@ -585,7 +598,7 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
         }
 
         string? around = from.Node.ResolutionVariant;
-        for (ResourceNode? node = from.Node; node is not null; node = node.Parent)
+        foreach (ResourceNode node in from.Node.Chain)
         {
             if (FindIn(node, key, around, building) is { } found)
             {

@@ -1,0 +1,157 @@
+{
+  // The set for what a row's automation peer reads of its own template, in BNXQ1009: each reading put wrong, killed by the
+  // test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/row-presenters.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.ItemContainerNameRuleTests",
+  "mutations": [
+    {
+      "name": "any presenter counts as the one the peer reads",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "Where(element => NameOf(element) == PresenterName)",
+      "new": "Where(element => element.Name.LocalName == \"ContentPresenter\")",
+      "killer": "ARowTemplateThatShowsItsPeerNothing_LeavesTheRowsToToString"
+    },
+    {
+      "name": "what a presenter holds as markup content is searched for the named one",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "Any(link => link is \"ContentPresenter\" or \"TransitioningContentControl\")",
+      "new": "Any(link => link is \"TransitioningContentControl\")",
+      "killer": "ARowTemplateThatShowsItsPeerNothing_LeavesTheRowsToToString"
+    },
+    {
+      "name": "a template inside the row's is searched for the named presenter",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "if (local.EndsWith(\"Template\", StringComparison.Ordinal)",
+      "new": "if (local.EndsWith(\"DataTemplate\", StringComparison.Ordinal)",
+      "killer": "ARowTemplateThatShowsItsPeerNothing_LeavesTheRowsToToString"
+    },
+    {
+      "name": "a presenter with no ContentTemplate shows the item template",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "(new RowPresenting(RowShows.TheItemAlone, $\"{at} takes no ContentTemplate",
+      "new": "(new RowPresenting(RowShows.TheItemAsGiven, $\"{at} takes no ContentTemplate",
+      "killer": "APresenterWithNoContentTemplate_ShowsADataTemplateChosenByType"
+    },
+    {
+      "name": "a tab's item template is taken for its content's",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "string delivered = headered ? \"HeaderTemplate\" : \"ContentTemplate\";",
+      "new": "string delivered = \"ContentTemplate\";",
+      "killer": "ATabsOwnTemplate_ShowsTheItemTemplateByItsHeader"
+    },
+    {
+      "name": "the default template is taken to show a tab's header",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "            presenting = headered\n",
+      "new": "            presenting = headered && theme is null\n",
+      "killer": "ARowThemeBasedOnNothingWithNoTemplate_LeavesTheDefaultTemplate"
+    },
+    {
+      "name": "a template a style gives every row is not read",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "[{ Style: { Pick: Pick.Every, Reaches: true } } only] =>",
+      "new": "[{ Style: { Pick: Pick.No, Reaches: true } } only] =>",
+      "killer": "ARowTemplateAStyleGivesEveryRow_IsRead"
+    },
+    {
+      "name": "a style for some rows is taken to give every row its template",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "[{ Style: { Pick: Pick.Every, Reaches: true } } only] =>",
+      "new": "[{ Style: { Reaches: true } } only] =>",
+      "killer": "ARowTemplateAStyleMayGive_IsSkipped"
+    },
+    {
+      "name": "a style beside the list in its file may give its rows a template",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "Pick pick = file == home && !reaches ? Pick.No\n                : known",
+      "new": "Pick pick = known",
+      "killer": "ARowTemplateAStyleMayGive_IsSkipped"
+    },
+    {
+      "name": "what the rows are given to present is not asked of a style",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "foreach (RowStyle style in styles)",
+      "new": "foreach (RowStyle style in styles.Take(0))",
+      "killer": "WhatTheRowsAreGivenToPresent_OutranksTheItemTemplate"
+    },
+    {
+      "name": "what the rows are given to present is not asked of their theme",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "foreach (string property in properties)",
+      "new": "foreach (string property in properties.Take(0))",
+      "killer": "WhatTheRowsAreGivenToPresent_OutranksTheItemTemplate"
+    },
+    {
+      "name": "a style reaching the rows' presenter is not read",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "ByPartStyle(theme, container, them) is { } restyled ?",
+      "new": "ByPartStyle(null, container, them) is { } restyled ?",
+      "killer": "AStyleThatReachesTheRowsPresenter_IsSkippedWhereItGivesItSomethingToShow"
+    },
+    {
+      "name": "any part a style reaches is taken for the presenter",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "part is null || part.Contains(\"ContentPresenter\", StringComparison.Ordinal)",
+      "new": "part is not null || part!.Contains(\"ContentPresenter\", StringComparison.Ordinal)",
+      "killer": "AStyleThatReachesTheRowsPresenter_IsSkippedWhereItGivesItSomethingToShow"
+    },
+    {
+      "name": "an item template for another type presents the rows",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "&& !MayPresent(dataType, items))",
+      "new": "&& dataType == items && !MayPresent(dataType, items))",
+      "killer": "AnItemTemplateForAnotherType_IsPassedOver"
+    },
+    {
+      "name": "a row that registers its own presenter is read as any other",
+      "file": "src/XamlQuality/ElementTypes.cs",
+      "old": "method.Name == \"RegisterContentPresenter\"",
+      "new": "method.Name == \"RegisterNoPresenter\"",
+      "killer": "RowsThatRegisterTheirOwnPresenter_AreSkipped"
+    },
+    {
+      "name": "Semi's tab is read as Fluent's",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "AvaloniaTheme.Semi => Nothing(SemisTab),",
+      "new": "AvaloniaTheme.Semi => new RowPresenting(RowShows.TheItemAsGiven),",
+      "killer": "ATabThatKeepsItsThemesTemplate_IsReadByTheThemeTheApplicationLoads"
+    },
+    {
+      "name": "the first theme an application names decides",
+      "file": "src/XamlQuality/ResourceScope.cs",
+      "old": "foreach (XElement child in holder.Elements().Reverse())",
+      "new": "foreach (XElement child in holder.Elements())",
+      "killer": "ATabThatKeepsItsThemesTemplate_IsReadByTheThemeTheApplicationLoads"
+    },
+    {
+      "name": "applications that load different themes are read by the first",
+      "file": "src/XamlQuality/ResourceScope.cs",
+      "old": "return loaded is [var only] ? only : null;",
+      "new": "return loaded.FirstOrDefault(theme => theme is not null);",
+      "killer": "ATabWhoseThemeIsNotShown_IsSkipped"
+    },
+    {
+      "name": "the theme a consumer states gives way to the one the scan shows",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "(_stated ?? _scope.ThemeReaching(host)) switch",
+      "new": "(_scope.ThemeReaching(host) ?? _stated) switch",
+      "killer": "TheThemeAConsumerStates_Decides"
+    },
+    {
+      "name": "a tab every theme names alike is skipped for want of a theme",
+      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "old": "shown.Outcome is Outcome.Undecided || shown.Outcome == hidden.Outcome",
+      "new": "shown.Outcome is Outcome.Undecided",
+      "killer": "ATabEveryThemeNamesAlike_NeedsNoTheme"
+    },
+    {
+      "name": "control: a reason's words do not decide",
+      "file": "src/XamlQuality/RowPresenters.cs",
+      "old": "names {presenters.Count} presenters {PresenterName}, so which one the rows' \"",
+      "new": "names {presenters.Count} presenters {PresenterName}, and which one the rows' \"",
+      "expect": "green",
+      "because": "the reworded clause of the reason is one no test quotes, so every test must stay green"
+    }
+  ]
+}

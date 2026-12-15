@@ -267,7 +267,7 @@ public sealed class KeyBindingFocusRule : IXamlRule
             if (items.Count > 0)
             {
                 // Items declared in the markup: each is its own container or is wrapped in a generated one.
-                Verdict? inline = DeclaredItems(file, hostName, items, container, containerTheme, content, out containerWhy);
+                Verdict? inline = DeclaredItems(file, host, items, container, hostTheme, containerTheme, content, out containerWhy);
                 if (inline is { } decided)
                 {
                     return decided;
@@ -334,13 +334,15 @@ public sealed class KeyBindingFocusRule : IXamlRule
         /// </summary>
         private Verdict? DeclaredItems(
             XamlFile file,
-            string hostName,
+            XElement host,
             List<XElement> items,
             Type container,
+            Definition? hostTheme,
             Definition? containerTheme,
             List<(XamlFile File, XElement Root)> content,
             out string containerWhy)
         {
+            string hostName = host.Name.LocalName;
             containerWhy = "none of the items declared in it can";
             Focus? generated = null;
 
@@ -365,7 +367,7 @@ public sealed class KeyBindingFocusRule : IXamlRule
                         return Verdict.Undecided(styled);
                     }
 
-                    (Definition? ownTheme, string? ownThemeUnknown) = ThemeOfItem(item, file, containerTheme, own);
+                    (Definition? ownTheme, string? ownThemeUnknown) = ThemeOfItem(item, file, host, hostTheme, own);
                     if (ownThemeUnknown is not null)
                     {
                         return Verdict.Undecided(ownThemeUnknown);
@@ -569,8 +571,12 @@ public sealed class KeyBindingFocusRule : IXamlRule
         private (Definition? Theme, string? Unknown) ThemeOfHost(XElement host, XamlFile file, Type type) =>
             Themes.ThemeOfHost(host, file, type, "Focusable", "ItemContainerTheme", "ItemTemplate", "Template", "ContentTemplate");
 
-        /// <summary>The theme an item declared as its own container uses.</summary>
-        private (Definition? Theme, string? Unknown) ThemeOfItem(XElement item, XamlFile file, Definition? containerTheme, Type type)
+        /// <summary>
+        /// The theme an item declared as its own container uses: the one it names, else the list's
+        /// <c>ItemContainerTheme</c> where that applies to the item, else its implicit one.
+        /// </summary>
+        private (Definition? Theme, string? Unknown) ThemeOfItem(
+            XElement item, XamlFile file, XElement host, Definition? hostTheme, Type type)
         {
             Found named = Local(item, file, "Theme");
             if (named.IsUnknown)
@@ -583,13 +589,11 @@ public sealed class KeyBindingFocusRule : IXamlRule
                 (Definition? theme, string? unknown, bool cleared) = ThemeOf(named.Setting!, "its Theme");
                 if (!cleared)
                 {
-                    return (theme, unknown);
+                    return theme is null ? (null, unknown) : Themes.AppliedTo(theme, type, $"the {type.Name} at line {LineOf(item)}");
                 }
             }
 
-            return containerTheme is not null
-                ? (containerTheme, null)
-                : ImplicitTheme(_types.StyleKeyOf(type).Name, item, $"the {type.Name} at line {LineOf(item)}", "Focusable", "Template");
+            return Themes.ItemContainerThemeOf(host, file, hostTheme, type, item, "Focusable", "Template");
         }
 
         /// <summary>
@@ -597,14 +601,7 @@ public sealed class KeyBindingFocusRule : IXamlRule
         /// theme sets, else the container type's implicit theme.
         /// </summary>
         private (Definition? Theme, string? Unknown) ItemContainerThemeOf(XElement host, XamlFile file, Definition? hostTheme, Type container) =>
-            Themes.ItemContainerThemeOf(host, file, hostTheme, container, "Focusable", "Template");
-
-        /// <summary>
-        /// The implicit theme for <paramref name="typeName"/> that reaches <paramref name="from"/>, or an
-        /// explanation when one that matters may or may not.
-        /// </summary>
-        private (Definition? Theme, string? Unknown) ImplicitTheme(string typeName, XElement from, string subject, params string[] relevant) =>
-            Themes.ImplicitTheme(typeName, from, subject, relevant);
+            Themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, "Focusable", "Template");
 
         /// <summary>A theme a property names: inline, by resource key, or <c>{x:Null}</c>.</summary>
         private (Definition? Theme, string? Unknown, bool Cleared) ThemeOf(Setting setting, string what) =>

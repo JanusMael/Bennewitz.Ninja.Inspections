@@ -230,7 +230,7 @@ internal static class UnseenCheck
                     {
                         if (!Held.Themes.TryGetValue(variant, out ResourceNode? slot))
                         {
-                            slot = new ResourceNode(Held, variant, builtAtOnce: false) { Route = "consumer>theme-inline" };
+                            slot = new ResourceNode(Held, variant, builtAtOnce: false);
                             Held.Themes[variant] = slot;
                             ConsumerNodes.Add(slot);
                         }
@@ -259,7 +259,7 @@ internal static class UnseenCheck
         }
 
         /// <summary>The dictionary the application holds the consumer's definitions in.</summary>
-        public ResourceNode Held { get; } = new(parent: null, variant: null, builtAtOnce: false) { Route = "consumer" };
+        public ResourceNode Held { get; } = new(parent: null, variant: null, builtAtOnce: false);
 
         /// <summary>That dictionary and its theme dictionaries.</summary>
         public HashSet<ResourceNode> ConsumerNodes { get; } = new(ReferenceEqualityComparer.Instance);
@@ -351,7 +351,7 @@ internal static class UnseenCheck
         {
             if (nodes.Add(node))
             {
-                foreach (ResourceNode next in node.Themes.Values.Concat(node.Merged).Concat(node.Styles))
+                foreach (ResourceNode next in node.Added.Concat(node.Themes.Values).Concat(node.Merged).Concat(node.Styles))
                 {
                     pending.Push(next);
                 }

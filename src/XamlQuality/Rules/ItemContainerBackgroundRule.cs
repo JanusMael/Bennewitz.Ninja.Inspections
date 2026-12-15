@@ -137,7 +137,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// selected, focused or disabled leaves the state rows start in as it was, so it is passed over. Rows that
 /// markup may disable or select from the start are the exception. Wherever markup in the scan sets
 /// <c>IsEnabled</c> to anything but <c>True</c>, as an attribute, a property element or a setter, or gives a
-/// control a <c>Command</c>, which disables a button or a menu item while it cannot execute, in any spelling
+/// control a <c>Command</c>, which disables a button or a menu item while it cannot execute, where one on a
+/// <c>KeyBinding</c>, which is no control, disables nothing, in any spelling
 /// Avalonia takes, after an owner such as <c>InputElement.IsEnabled</c>, in parentheses, or in a setter's
 /// <c>Setter.Property</c> element included,
 /// <c>:disabled</c> is read as a state rows, and what their template holds, may start in: an element is
@@ -188,8 +189,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// paints, likewise. <b>Taken as a brush, not proved:</b> a value that is a resource or a static member.
 /// <b>Taken to resolve, not proved:</b> a binding, which answers its <c>FallbackValue</c> instead where
 /// its path fails. <b>Taken as picking only some rows, not proved:</b> a style asking for a property the
-/// rows' theme binds to each row's item, which data true of every item would make pick them all, the property
-/// matched by its name whatever owner the selector writes it after; and one
+/// rows' theme binds to each row's item, which data true of every item would make pick them all; and one
 /// asking for <c>:selected</c> where rows may start selected, which a list of one row, or one that selects
 /// every row, would make pick them all. <b>Taken as starting enabled and unselected, not proved:</b> rows no
 /// markup in the scan disables or selects, which code, or markup outside the scan, may. <b>Taken as
@@ -500,7 +500,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
     /// whether the rows' theme binds a property to each row's item, and the states they may start in.
     /// </summary>
     private sealed record RowsPicking(
-        string StyleKey, IReadOnlyCollection<string> Chain, string HostKey, IReadOnlyCollection<string> HostChain, Func<string, bool> BoundToEachItem,
+        string StyleKey, IReadOnlyCollection<string> Chain, string HostKey, IReadOnlyCollection<string> HostChain, Func<XElement, string, bool> BoundToEachItem,
         Starting Starting)
     {
         /// <summary>How far <paramref name="style"/> picks these rows in the state they start in.</summary>
@@ -537,11 +537,12 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
 
     /// <summary>
     /// How a style or a theme picks an element: its name, its type when it resolves, its style key, its type chain, its
-    /// classes and its name, and the chain of its style key, which alone an <c>:is()</c> in a selector matches.
+    /// classes and its name, the chain of its style key, which alone an <c>:is()</c> in a selector matches, and the keys a
+    /// type selector may match: its style key, or any type of its chain where that is not read.
     /// </summary>
     private readonly record struct Identity(
         string Name, Type? Type, string StyleKey, IReadOnlyCollection<string> Chain, IReadOnlyCollection<string> Classes, string? ElementName,
-        IReadOnlyCollection<string> KeyChain);
+        IReadOnlyCollection<string> KeyChain, IReadOnlyCollection<string> Keys);
 
     /// <summary>One scan's worth of resolved types, resources and styles, shared by every control it decides.</summary>
     private sealed class Analysis
@@ -699,6 +700,20 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                     + $"whether {them} draw across their width is not decided.");
             }
 
+            // A type selector matches the style key, so where the rows' or the list's is not read, a style that names
+            // the type, or a base of it, may or may not pick them.
+            foreach ((Type keyed, string subject) in ((Type, string)[])[(container, them), (type, $"this {hostName}")])
+            {
+                if (!_types.StyleKeyKnown(keyed)
+                    && _scope.StylesSetting(ElementTypes.NamesOf(keyed), PaintingProperties) is [{ } unmatched, ..])
+                {
+                    return Verdict.Undecided(
+                        $"The style key of {subject} is what the StyleKeyOverride of {keyed.Name} returns other than by a typeof, "
+                        + $"which is not read, so whether the selector of the Style at {unmatched.Where}, which sets "
+                        + $"{unmatched.Property}, holds is not decided from markup.");
+                }
+            }
+
             // A style that changes which theme or template applies is not evaluated.
             if (Styled(ElementTypes.NamesOf(type), $"the {hostName}", "ItemContainerTheme", "Theme") is { } hostStyled)
             {
@@ -717,7 +732,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             }
 
             (Definition? containerTheme, string? containerThemeUnknown) =
-                _themes.ItemContainerThemeOf(host, file, hostTheme, container, "Background", "Template");
+                _themes.ItemContainerThemeOf(host, file, hostTheme, container, item: null, "Background", "Template");
             if (containerThemeUnknown is not null)
             {
                 return Verdict.Undecided(containerThemeUnknown);
@@ -730,7 +745,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             // How a style picks these rows: by their type, by the host, by what their theme binds to each item,
             // and by the states they may start in.
             RowsPicking picking = new(styleKey, chain, _types.StyleKeyOf(type).Name, _types.SelectorChainOf(type),
-                property => BoundToEachItem(containerTheme, property), _starting);
+                (style, asked) => BoundToEachItem(containerTheme, container, style, asked), _starting);
 
             // A style written with no type that may pick the rows and give them a theme or a template changes
             // what draws them, as one naming them does.
@@ -933,7 +948,8 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         /// <remarks>
         /// ⚠ A button or a menu item is disabled while its command cannot execute, by the <c>IsEnabledCore</c> of
         /// <c>Button</c>, <c>SplitButton</c> and <c>MenuItem</c> at 12.1.3, and so is all it holds, which markup
-        /// cannot tell from the start.
+        /// cannot tell from the start. A <c>Command</c> on what is no control, such as a <c>KeyBinding</c>, disables
+        /// nothing, by <see cref="CommandMayDisable"/>.
         /// </remarks>
         private IEnumerable<string> DisablingIn(XamlFile file)
         {
@@ -954,7 +970,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                     {
                         yield return $"the {element.Name.LocalName} at {Where(file, element)} sets IsEnabled to {enabled.Shown}";
                     }
-                    else if (GivenInAnySpelling(element, file, "Command").FirstOrDefault(GivesACommand) is { } command)
+                    else if (GivenInAnySpelling(element, file, "Command").FirstOrDefault(GivesACommand) is { } command && CommandMayDisable(element))
                     {
                         yield return $"the {element.Name.LocalName} at {Where(file, element)} sets Command to {command.Shown}, which disables a "
                                      + "button or a menu item while it cannot execute";
@@ -962,6 +978,19 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 }
             }
         }
+
+        /// <summary>
+        /// Whether a <c>Command</c> on <paramref name="element"/> may disable what it holds: where it takes part in input,
+        /// or its type does not resolve.
+        /// </summary>
+        /// <remarks>
+        /// ⚠ A <c>KeyBinding</c> is no <c>InputElement</c> at 12.1.3, nor is a <c>NativeMenuItem</c>, so neither has an
+        /// <c>IsEnabled</c> that anything inherits: measured, rows whose list held a <c>KeyBinding</c> with a command
+        /// that could not execute started enabled. A consumer's control may disable itself in its own code, so any control counts,
+        /// one with no <c>IsEnabledCore</c> of its own included.
+        /// </remarks>
+        private bool CommandMayDisable(XElement element) =>
+            _types.Resolve(element.Name.LocalName) is { Kind: not ElementKind.Other };
 
         /// <summary>Whether a value of <c>Command</c> gives a command: anything but <c>{x:Null}</c> or nothing.</summary>
         private static bool GivesACommand(Setting value) =>
@@ -1289,12 +1318,30 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 : null;
 
         /// <summary>
-        /// Whether the rows' theme, in the state rows start in, binds <paramref name="property"/> to each row's item,
-        /// after any owner, as a style's selector names it: an attached property, such as one a row's item highlights by,
-        /// as surely as the row's own.
+        /// Whether the rows' theme, in the state rows start in, binds to each row's item the property that
+        /// <paramref name="asked"/>, in the selector of <paramref name="style"/>, names: an attached property, such as one
+        /// a row's item highlights by, as surely as the row's own.
         /// </summary>
-        private bool BoundToEachItem(Definition? theme, string property) =>
-            theme is not null && _themes.InBaseState(theme, property, _ => true).Found.Setting is { } value && IsBoundToTheItem(value);
+        /// <remarks>
+        /// ⚠ <b>The property, not its name.</b> Two owners' properties of one name are two, and a selector compares the
+        /// one its own owner holds: measured, a style asking for <c>(p|OtherFlags.On)=False</c>, which no row sets, painted
+        /// every row where the theme bound <c>Flags.On</c>, and one asking through a class whose field holds
+        /// <c>Flags.On</c> itself picked the rows that one did. One that cannot be told apart is not taken as bound.
+        /// </remarks>
+        private bool BoundToEachItem(Definition? theme, Type row, XElement style, string asked)
+        {
+            if (theme is null)
+            {
+                return false;
+            }
+
+            string property = ResourceScope.PropertyName(asked);
+            Owner? owner = ResourceScope.OwnerOf(asked, style);
+            return _themes.InBaseState(theme, property, setter => _themes.IsOneProperty(
+                           ResourceScope.OwnerOf(ResourceScope.SetterProperty(setter)!, setter), owner, property, row))
+                       .Found.Setting is { } value
+                   && IsBoundToTheItem(value);
+        }
 
         /// <summary>
         /// Whether a value is bound to the data context, which on a row is its item: a binding with no source,
@@ -1616,6 +1663,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             (Definition? theme, string? unknown, bool noTheme) = named is null ? (null, null, true) : _themes.ThemeOf(named, "its Theme");
             if (!noTheme)
             {
+                (theme, unknown) = AppliedTo(theme, unknown, id, $"{A(name)} at {at}");
                 if (unknown is not null || theme is null || Paints(theme))
                 {
                     return (ElementPaint.Unknown, $"{whose} gives {A(name)} at {at} a Theme, {named!.Shown}, which may paint it");
@@ -1624,7 +1672,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             else
             {
                 (Definition? implicitTheme, string? implicitUnknown) =
-                    _themes.ImplicitTheme(id.StyleKey, element, $"{A(name)} at {at}", PaintingProperties);
+                    ImplicitThemeOf(element, id, $"{A(name)} at {at}", PaintingProperties);
                 if (implicitUnknown is not null)
                 {
                     return (ElementPaint.Unknown, $"{whose} holds {A(name)} at {at}, and {Lowered(implicitUnknown)}");
@@ -1716,8 +1764,9 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             string name = element.Name.LocalName;
             (IReadOnlyCollection<string> classes, string? elementName) = ClassesAndName(element);
             return _types.Resolve(name).Type is { } type
-                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName, _types.SelectorChainOf(type))
-                : new Identity(name, null, name, [name], classes, elementName, [name]);
+                ? new Identity(name, type, _types.StyleKeyOf(type).Name, ElementTypes.NamesOf(type), classes, elementName, _types.SelectorChainOf(type),
+                    _types.StyleKeyKnown(type) ? [_types.StyleKeyOf(type).Name] : ElementTypes.NamesOf(type))
+                : new Identity(name, null, name, [name], classes, elementName, [name], [name]);
         }
 
         /// <summary>
@@ -1726,7 +1775,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
         /// </summary>
         private IEnumerable<(XamlFile File, XElement Style)> StylesPicking(XamlFile file, XElement element, Identity id) =>
             _scope.Styles.Concat(StylesDeclaredAround(file, element))
-                .Where(entry => MayPick(entry.Item2, id.StyleKey, id.KeyChain, id.Classes, id.ElementName, _starting.States));
+                .Where(entry => id.Keys.Any(key => MayPick(entry.Item2, key, id.KeyChain, id.Classes, id.ElementName, _starting.States)));
 
         /// <summary>
         /// The theme an element takes, as the framework finds it: the one its <c>Theme</c> names, else, with
@@ -1751,12 +1800,25 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
                 (Definition? theme, string? unknown, bool cleared) = _themes.ThemeOf(named, "its Theme");
                 if (!cleared)
                 {
-                    return (theme, unknown);
+                    return AppliedTo(theme, unknown, id, $"{A(id.Name)} at {Where(file, element)}");
                 }
             }
 
-            return _themes.ImplicitTheme(id.StyleKey, element, $"{A(id.Name)} at {Where(file, element)}", relevant);
+            return ImplicitThemeOf(element, id, $"{A(id.Name)} at {Where(file, element)}", relevant);
         }
+
+        /// <summary>
+        /// A theme an element names, as the framework applies it to one of its type, or why that is not decided; as it
+        /// is written where the element's type does not resolve.
+        /// </summary>
+        private (Definition? Theme, string? Unknown) AppliedTo(Definition? theme, string? unknown, Identity id, string subject) =>
+            theme is null || id.Type is not { } type ? (theme, unknown) : _themes.AppliedTo(theme, type, subject);
+
+        /// <summary>The implicit theme an element takes, by its type, or by its name where that does not resolve.</summary>
+        private (Definition? Theme, string? Unknown) ImplicitThemeOf(XElement element, Identity id, string subject, params string[] relevant) =>
+            id.Type is { } type
+                ? _themes.ImplicitThemeOf(type, element, subject, relevant)
+                : _themes.ImplicitTheme(id.StyleKey, element, subject, relevant);
 
         /// <summary>
         /// Whether a setter sets one of <paramref name="properties"/>, named without its owner, so that
@@ -1951,7 +2013,7 @@ public sealed class ItemContainerBackgroundRule : IXamlRule
             // A style that reaches into its template may change what a part of it draws.
             foreach ((XamlFile styleFile, XElement style) in _scope.Styles)
             {
-                if (PicksTemplateOf(style, id.StyleKey, id.KeyChain) != Pick.No && !RequiresState(style, _starting.States)
+                if (id.Keys.Any(key => PicksTemplateOf(style, key, id.KeyChain) != Pick.No) && !RequiresState(style, _starting.States)
                     && style.Elements().FirstOrDefault(setter => Sets(setter, PaintingProperties)) is { } setter)
                 {
                     return (new Drawing(Drawn.Unknown,

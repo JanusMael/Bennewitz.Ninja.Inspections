@@ -128,7 +128,12 @@ public sealed class TemplatePartReadingTests : IDisposable
     private const string Header =
         "xmlns=\"https://github.com/avaloniaui\" " +
         "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
-        "xmlns:t=\"clr-namespace:XamlQuality.Tests.Rules\"";
+        "xmlns:t=\"clr-namespace:XamlQuality.Tests.Rules\" " +
+        "xmlns:one=\"using:XamlQuality.Tests.Rules.PartTwins\" " +
+        "xmlns:two=\"clr-namespace:XamlQuality.Tests.Rules.PartTwins.Elsewhere;assembly=XamlQuality.Tests\" " +
+        "xmlns:mapped=\"https://example.test/parts\" " +
+        "xmlns:vendor=\"using:Vendor.Controls\" " +
+        "xmlns:unmapped=\"https://example.test/unmapped\"";
 
     private static readonly string TestAssembly = typeof(ProxyPanel).Assembly.GetName().Name!;
 
@@ -478,42 +483,50 @@ public sealed class TemplatePartReadingTests : IDisposable
     }
 
     /// <summary>
-    /// ⛔ A name two scanned types carry is no entry, since the rule reads a theme's target by its name alone and cannot
-    /// say which of them a theme is for: the reading names it with both types, where it once merged their parts into
-    /// one control's.
+    /// ⛔ Two scanned types of one name are two entries, each by its full name with its own parts and the themes whose
+    /// namespace names it, where the reading once merged their parts into one control's.
     /// </summary>
     [Fact]
-    public void ANameTwoScannedTypesCarry_HasNoEntry()
+    public void ANameTwoScannedTypesCarry_HasAnEntryForEach()
     {
+        Write("Twin.axaml", Dictionary(ThemeOf("two:TwinPanel", "<Border Name=\"PART_Right\" />")));
+
         TemplatePartReading reading = Read();
 
         Assert.DoesNotContain(reading.Controls, control => control.Name == "TwinPanel");
-        XamlSkip skip = Assert.Single(reading.Skipped, s => s.Subject == "TwinPanel");
-        Assert.Contains(
-            "named TwinPanel: XamlQuality.Tests.Rules.PartTwins.Elsewhere.TwinPanel and XamlQuality.Tests.Rules.PartTwins.TwinPanel. ",
-            skip.Reason,
-            StringComparison.Ordinal);
+        ControlTemplateParts first = Entry(reading, "XamlQuality.Tests.Rules.PartTwins.TwinPanel");
+        Assert.Equal(["PART_Left"], first.Constants);
+        Assert.Empty(first.Themes);
+        ControlTemplateParts second = Entry(reading, "XamlQuality.Tests.Rules.PartTwins.Elsewhere.TwinPanel");
+        Assert.Equal(["PART_Right"], second.Constants);
+        Assert.Equal("Twin.axaml", Assert.Single(second.Themes).File);
+        Assert.DoesNotContain(reading.Skipped, s => s.Subject.EndsWith("TwinPanel", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// The reading names a shared name where parts were found in its types' code, lookups alone included, or where a
-    /// theme targets it, as the rule does: where partless types share a name and nothing themes it, the reading leaves
-    /// nothing out, and a theme it has no entry for is never passed over in silence.
+    /// The reading names a shared name where a theme targets it in a namespace that does not say which type it means, once
+    /// however many do, so a theme in no entry is never passed over in silence; the types keep their entries, where their
+    /// code declares a part.
     /// </summary>
     [Fact]
-    public void ASharedName_IsNamedWherePartsWereFoundOrAThemeTargetsIt()
+    public void ASharedName_IsNamedWhereAThemeDoesNotSayWhichItTargets()
     {
+        Assert.DoesNotContain(Read().Skipped, s => s.Subject is "LookingTwin" or "Twin");
+
+        Write("Twin.axaml", Dictionary(
+            ThemeOf("unmapped:LookingTwin", "<Border Name=\"PART_Found\" />"),
+            ThemeOf("unmapped:LookingTwin", "<Border Name=\"PART_Sought\" />"),
+            ThemeOf("unmapped:Twin", "<Border Name=\"PART_Header\" />")));
         TemplatePartReading reading = Read();
 
-        Assert.Single(reading.Skipped, s => s.Subject == "LookingTwin");
-        Assert.DoesNotContain(reading.Controls, control => control.Name == "LookingTwin");
-        Assert.DoesNotContain(reading.Skipped, s => s.Subject == "Twin");
-
-        Write("Twin.axaml", Dictionary(ThemeOf("t:Twin", "<Border Name=\"PART_Header\" />")));
-        reading = Read();
-
+        XamlSkip skip = Assert.Single(reading.Skipped, s => s.Subject == "LookingTwin");
+        Assert.Contains(
+            "named LookingTwin: XamlQuality.Tests.Rules.PartTwins.Elsewhere.LookingTwin and XamlQuality.Tests.Rules.PartTwins.LookingTwin. ",
+            skip.Reason,
+            StringComparison.Ordinal);
         Assert.Single(reading.Skipped, s => s.Subject == "Twin");
-        Assert.DoesNotContain(reading.Controls, control => control.Name == "Twin");
+        Assert.Empty(Entry(reading, "XamlQuality.Tests.Rules.PartTwins.LookingTwin").Themes);
+        Assert.DoesNotContain(reading.Controls, control => control.Name.EndsWith(".Twin", StringComparison.Ordinal));
     }
 
     // ── What could not be read ──────────────────────────────────────────────────
