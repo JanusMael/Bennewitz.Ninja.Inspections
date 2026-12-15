@@ -960,7 +960,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             List<string> positional = [];
             if (setting.Element is { } binding)
             {
-                kind = BindingKind(binding.Name.LocalName);
+                kind = Bindings.KindOf(binding.Name.LocalName);
                 named =
                 [
                     .. binding.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration)
@@ -970,7 +970,7 @@ public sealed class ItemContainerNameRule : IXamlRule
             }
             else if (MarkupExtension.Parse(setting.Text!) is { } extension)
             {
-                kind = BindingKind(extension.Name);
+                kind = Bindings.KindOf(extension.Name);
                 named = [.. extension.Named()];
                 for (int index = 0; index < extension.Arguments.Count; index++)
                 {
@@ -997,7 +997,7 @@ public sealed class ItemContainerNameRule : IXamlRule
                     + "not the type an x:DataType declares");
             }
 
-            if (kind == "Binding" && CompileBindingsOff(element) is { } off)
+            if (kind == "Binding" && Bindings.CompileBindingsOff(element) is { } off)
             {
                 return BindingType.Unread(
                     $"x:CompileBindings is False at {Where(file, off)}, so {what} binding {shown} reads whatever its "
@@ -1370,24 +1370,6 @@ public sealed class ItemContainerNameRule : IXamlRule
         private const string Unresolved =
             "does not resolve to one type among the scanned assemblies and the assemblies they reference, whose "
             + "XmlnsDefinition attributes say what a URI names";
-
-        /// <summary>
-        /// The binding an extension or an element is, by its name without a prefix or an <c>Extension</c> suffix:
-        /// <c>Binding</c>, <c>CompiledBinding</c> or <c>ReflectionBinding</c>; <c>null</c> for any other.
-        /// </summary>
-        private static string? BindingKind(string written)
-        {
-            string name = written[(written.LastIndexOf(':') + 1)..];
-            name = name.EndsWith("Extension", StringComparison.Ordinal) ? name[..^"Extension".Length] : name;
-            return name is "Binding" or "CompiledBinding" or "ReflectionBinding" ? name : null;
-        }
-
-        /// <summary>The nearest element on the way up from <paramref name="element"/> that sets <c>x:CompileBindings</c> to <c>False</c>, where none nearer sets it to <c>True</c>.</summary>
-        private static XElement? CompileBindingsOff(XElement element) =>
-            element.AncestorsAndSelf().FirstOrDefault(scope => scope.Attribute(Xaml + "CompileBindings") is not null) is { } nearest
-            && string.Equals(nearest.Attribute(Xaml + "CompileBindings")!.Value.Trim(), "False", StringComparison.OrdinalIgnoreCase)
-                ? nearest
-                : null;
 
         private static string Unquoted(string text)
         {

@@ -436,6 +436,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | PR #203 | `BNXQ1010` reads two things by what they are and not by their name: the property a style's selector asks about, by the field its owner holds, where the rows' theme binds one of that name to each item; and a `Command`, which counts as disabling only on a control, or on an element whose type does not resolve, so a `KeyBinding`'s disables nothing. Measured headless on Avalonia 12.1.3 under Fluent, Simple and Semi by the probe's `PS01` to `PS04c`; `tests/XamlQuality.Tests/Mutations/selector-owner.json` is the set. | **Either way**: rows whose style asks for another owner's property of the name leave the findings for `Skipped`; rows a `:disabled` style paints, that were in `Skipped` only for a `KeyBinding`'s `Command`, are now reported. No line moves on the pinned real code |
 | PR #203 | `BNXQ1003` and `BNXQ1006` take a theme's target as the scanned type its namespace names, by a `using:` or `clr-namespace:` prefix or a mapped URI, where they read its name alone, kept for later by the developer on 2026-10-14. Two scanned types of one name are two controls, each by its full name in findings, skips and the parts reading, where neither was checked; a theme that does not say which is still named in `Skipped`; and a theme for another namespace's type is no longer checked against a scanned one of its name. Where a scanned type of that namespace did not load and one of its name in another did, in the same assembly, such a theme is passed over without a skip, since what did not load is known by name alone. `tests/XamlQuality.Tests/Mutations/theme-targets.json` is the set. | **Either way**: themes of a name two scanned types carry may be reported, where they were skipped; a finding for another namespace's type goes. A committed parts report gains an entry for each type of a shared name, by its full name, and loses the skip. No line moves on the pinned real code |
 | PR #203 | The theme audit puts what a `MergeResourceInclude`'s file holds where the XAML compiler puts it, in the including dictionary itself, where it searched the file as a merged dictionary. Of two theme dictionaries for one variant the first is kept: a later inline one's entries are added to it, and a later include is dropped with its keys. Read in `XamlMergeResourceGroupTransformer` at 12.1.3, held to the pixels by three facts of `DrawnColourTests`, and compared with Avalonia's own answers over random dictionaries: of about 71,000 lookups one differed, an alias cycle, where `main`'s library answered 598 of 12,090 wrong. `tests/XamlQuality.Tests/Mutations/merged-includes.json` is the set. | **Either way**, only for a theme, a merged file or a tokens file that uses `MergeResourceInclude`: a key may take another colour, or be undefined where the compiler drops its dictionary, and a digest moves where the files are read in another order. DiffView's report, over Fluent, Simple and Semi, is the same byte for byte; the first two use it |
+| PR #204 | Five rules that read markup alone, each from the backlog: `BNXQ1012`, no binding the XAML compiler does not check; `BNXQ1013`, no `ToggleSwitch` with a `Command`, every one, by the developer's decision of 2026-12-15; `BNXQ1014`, no class a selector cannot name; `BNXQ1015`, no `FocusAdorner` varied by a state that can change under focus; and `BNXQ1016`, no adorner whose root has a negative left or top margin. `MarkupRuleFactsTests` measures what each says Avalonia 12.1.3 does, 31 of 31, and `Mutations/markup-rules.json` holds them, 20 of 20 as declared. Over ClaudeForge, DiffView and ScopedEditors they report nothing, having inspected 1,219 bindings and 19 classes and no switch, ring or adorner; over the pinned sources of Fluent, Simple and Semi, `BNXQ1015` reports Semi's `ToggleButton`, whose stale ring the gotchas measured, and its `SplitButton`, of the same shape, and nothing else is reported | A rule is opt-in: none changes a consumer's result until it constructs the rule |
 
 `2026.4.1204` carried PR #178: `BNXQ1009` and `BNXQ1010` read a style's `:is()` against the style key's chain, as
 Avalonia 12.1.3 does. Stricter: rows that a style names or paints only through `:is()` of their own type, where that
@@ -579,21 +580,9 @@ The rules were written in the order decided on 2026-09-23, and all of them are n
 `BNXQ1006`, the peer check, `BNXQ1007`, the explicit `AutomationId`, `BNXQ1008`, the zero-size slot,
 and `BNXQ1009`, the `ToString()` containers. One candidate came in since, the row that takes no
 click where it draws nothing, from the gotchas entry on a row whose `Background` is null, and it is
-written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candidates are open:
+written as `BNXQ1010`, by the developer's decision of 2026-09-28. The five that read markup alone are `BNXQ1012` to `BNXQ1016`,
+written on 2026-12-15. Six candidates are open:
 
-- **A binding the XAML compiler does not check:** `{ReflectionBinding …}`, or a `{Binding}` that
-  `x:CompileBindings="False"` makes one, put on the backlog by the developer on 2026-10-14, when the logging
-  entries of `docs/avalonia-gotchas.md` arrived. A broken one shows only at run time, as a warning
-  that `LogToTrace()`, the project template's default, writes nowhere on Linux: in the port's
-  application, one planted on a window built green and only the run's log showed it. And the trim
-  analyser never sees it, only ILLink does, as that document's entry on the analyser says. Whether a
-  plain `{Binding}` compiles depends on the project's MSBuild default, which no markup scan reads;
-  at 12.1.3 Avalonia's own `packages/Avalonia/Avalonia.props` sets
-  `AvaloniaUseCompiledBindingsByDefault` to true where a project leaves it unset, so a plain one
-  goes unchecked only where a project sets it to false. On the real code the comparison pins, no
-  markup writes either form, and ClaudeForge, DiffView and ScopedEditors all set the property to
-  true; every mention of `ReflectionBinding` there is in a comment. So the rule would guard against
-  a regression, and report nothing on them today. No id until it is written.
 - **A compiled binding through a nullable step, written without `?.`:** a path that steps through a
   property its type declares nullable, and a value-type target that takes no null, with no converter
   and no `TargetNullValue`, after such a step. Put on the backlog by the developer on 2026-10-14, from
@@ -619,14 +608,6 @@ written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candida
   `docs/avalonia-gotchas.md`. A model shared with a front end that does ask, as WPF does, would be
   reported too. On the real code the comparison pins, no type implements `IDataErrorInfo` or
   `INotifyDataErrorInfo`, so the rule would report nothing there today. No id until it is written.
-- **A `FocusAdorner` setter in a style with an activator:** a style whose selector has an activator, in
-  it or in a style it is nested in, as `StyleSelectors.IsConditional` reads one, setting `FocusAdorner`.
-  Put on the backlog by the developer on 2026-10-19, from the entry on focus rings in
-  `docs/avalonia-gotchas.md`: Avalonia builds the ring once, when keyboard focus arrives, so such a
-  setter takes effect only the next time focus arrives, never while the control keeps it. A ring that a
-  theme outside the scan varies, as Semi's `ToggleButton`'s, it cannot see. On the real code the
-  comparison pins, no markup sets `FocusAdorner`, so the rule would report nothing there today. No id
-  until it is written.
 - **A resource looked up by name with no variant:** a call in a consumer's compiled code to
   `FindResource(IResourceHost, object)` or `TryFindResource(IResourceHost, object, out object)`, the
   overloads that pass a null variant, with a literal key, read from IL as `CompiledStrings` reads a
@@ -644,20 +625,6 @@ written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candida
   `docs/avalonia-gotchas.md`: it writes the source type's default over the source at binding time and
   after every change, with only a Warning in Avalonia's log. A converter that converts some values back
   and throws on others it cannot see. Not yet measured on real code. No id until it is written.
-- **A `FocusAdornerTemplate` whose root sets a `Margin`:** a focus ring's template whose root element
-  sets `Margin`. Put on the backlog by the developer on 2026-10-26, from the entry on an adorner whose
-  root has a `Margin` in `docs/avalonia-gotchas.md`: Avalonia applies the adorner's clip, worked out in
-  the adorned element's coordinates, in the adorner's own, so such a ring is cut short by its margin on
-  its right and bottom wherever a clipping ancestor's edge is near. A ring a theme outside the scan
-  gives, as Semi's default one, it cannot see. Not yet measured on real code. No id until it is written.
-- **A `ToggleSwitch` with a `Command`:** a `ToggleSwitch` written in markup, or one a style or theme in the
-  scan gives one, that sets `Command`. Put on the backlog by the developer on 2026-12-04, from the entry on
-  dragging a `ToggleSwitch`'s knob in `docs/avalonia-gotchas.md`: a drag sets `IsChecked` through
-  `SetCurrentValue`, with no click, so the `Command` never runs and the switch can show a state its
-  command never applied, and a UI Automation `Toggle`, which clicks, cannot show it. Every one is reported,
-  by the developer's decision of 2026-12-15, one whose `IsChecked` is bound two-way included: either its
-  command does what a drag skips, or it does nothing the bound setter doesn't and can go. ClaudeForge's,
-  DiffView's and ScopedEditors' markup holds no `ToggleSwitch` with a `Command`. No id until it is written.
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
   `RoutingStrategies.Tunnel` on its `ScrollViewer`. Agreed with one of our WPF-to-Avalonia ports on 2026-12-11, by the
@@ -670,14 +637,6 @@ written as `BNXQ1010`, by the developer's decision of 2026-09-28. Eleven candida
   a type has no other reason to implement it. A
   CodeQuality rule, reading source. ClaudeForge, DiffView and ScopedEditors implement no `ILogicalScrollable`, so it
   would report nothing on them today. No id until it is written.
-- **A class set in markup that no selector can name:** a class in a `Classes` attribute, or a `Classes.Name`
-  attached setter, holding a character a selector's class refuses or splits on, anything but letters, digits, `-`,
-  `_` and the connectors, joiners and combining marks of other scripts. `Classes` refuses only a name that starts
-  with `:`, so `Classes="scope/a"` is set without a word, and any style written for it fails to parse or matches
-  another class. Put on the backlog by the developer on 2026-12-14, from AppKit's entry on the characters a class in a
-  selector takes. A XamlQuality rule, reading markup; a class added in code is outside its reach. In the local
-  checkouts of ClaudeForge, DiffView and ScopedEditors, ClaudeForge's 21 `Classes` attributes hold none, and the other
-  two set none, so it would report nothing on them today. No id until it is written.
 
 **Not a rule, kept here:** the contrast check scoring a translucent stroke over both its grounds. A `Border`'s
 stroke lies half over its own `Background` and half over what is beneath the border, as the entry on such a stroke in

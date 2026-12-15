@@ -19,3 +19,8 @@ BNXQ1011: inspected 12, findings 10, skipped 0
   finding Controls/PropertyEditorWrapper.axaml:367 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding Controls/PropertyEditorWrapper.axaml:388 This TextBox has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding Controls/PropertyEditorWrapper.axaml:393 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
+BNXQ1012: inspected 101, findings 0, skipped 0
+BNXQ1013: inspected 0, findings 0, skipped 0
+BNXQ1014: inspected 0, findings 0, skipped 0
+BNXQ1015: inspected 0, findings 0, skipped 0
+BNXQ1016: inspected 0, findings 0, skipped 0

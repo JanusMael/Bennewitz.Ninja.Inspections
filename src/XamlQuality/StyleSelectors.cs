@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 
@@ -217,6 +218,130 @@ internal static class StyleSelectors
 
         return style.Parent is { Name.LocalName: "Style" } parent && IsConditional(parent);
     }
+
+    /// <summary>
+    /// What a style asks for beyond a type and a name, in its selector or in a style it is nested in, each as it is
+    /// written: <c>:checked</c>, <c>.accent</c>, <c>[IsChecked=True]</c>; what a <c>:not()</c> holds is asked for too. A
+    /// selector with an alternative that asks for nothing asks for nothing.
+    /// </summary>
+    internal static IEnumerable<string> ConditionsOf(XElement style)
+    {
+        IEnumerable<string> outer = style.Parent is { Name.LocalName: "Style" } parent ? ConditionsOf(parent) : [];
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return outer;
+        }
+
+        List<List<string>> alternatives =
+            [.. AtDepthZero(selector, ',').Select(alternative => Compounds(alternative).SelectMany(ConditionsIn).ToList())];
+        return alternatives.Any(conditions => conditions.Count == 0) ? outer : alternatives.SelectMany(conditions => conditions).Concat(outer);
+    }
+
+    /// <summary>What a compound selector asks for beyond its type and name, as <see cref="ConditionsOf"/> gives it.</summary>
+    private static IEnumerable<string> ConditionsIn(string compound)
+    {
+        for (int index = 0; index < compound.Length; index++)
+        {
+            char character = compound[index];
+            if (character == '[')
+            {
+                int close = PastGroup(compound, index, '[', ']');
+                yield return compound[index..close];
+                index = close - 1;
+            }
+            else if (character is '.' or ':')
+            {
+                int end = index + 1;
+                while (end < compound.Length && IsClassCharacter(compound[end]))
+                {
+                    end++;
+                }
+
+                string condition = compound[index..end];
+                if (end < compound.Length && compound[end] == '(')
+                {
+                    int close = PastGroup(compound, end, '(', ')');
+                    if (condition == ":not")
+                    {
+                        foreach (string inner in AtDepthZero(compound[(end + 1)..Math.Max(end + 1, close - 1)], ',').SelectMany(Compounds).SelectMany(ConditionsIn))
+                        {
+                            yield return inner;
+                        }
+                    }
+                    else if (condition != ":is")
+                    {
+                        yield return condition;
+                    }
+
+                    index = close - 1;
+                }
+                else
+                {
+                    yield return condition;
+                    index = end - 1;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The types a style styles, each by its name alone, with <c>:is()</c> around one it picks by a base: its selector's,
+    /// the style's it is nested in where the selector starts <c>^</c>, or the type its <c>ControlTheme</c> targets.
+    /// Empty where an alternative names none or reaches into a template.
+    /// </summary>
+    internal static IReadOnlyList<string> SubjectsOf(XElement style)
+    {
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return ControlThemes.TargetTypeOf(style) is { } target ? [target] : [];
+        }
+
+        List<string> subjects = [];
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            List<string> compounds = [.. Compounds(alternative)];
+            if (compounds.Count == 0 || compounds.Contains(Template))
+            {
+                return [];
+            }
+
+            if (compounds[^1].StartsWith('^'))
+            {
+                if (style.Parent is not { } parent || SubjectsOf(parent) is not { Count: > 0 } outer)
+                {
+                    return [];
+                }
+
+                subjects.AddRange(outer);
+                continue;
+            }
+
+            (string? type, bool isIs, _) = Split(compounds[^1]);
+            if (type is null)
+            {
+                return [];
+            }
+
+            subjects.Add(isIs ? $":is({type})" : type);
+        }
+
+        return subjects;
+    }
+
+    /// <summary>Whether a style's selector, or one it is nested in, reaches into a control's template.</summary>
+    internal static bool ReachesIntoATemplate(XElement style) =>
+        (style.Attribute("Selector")?.Value is { } selector && AtDepthZero(selector, ',').SelectMany(Compounds).Contains(Template))
+        || (style.Parent is { Name.LocalName: "Style" } parent && ReachesIntoATemplate(parent));
+
+    /// <summary>Whether a selector can name a class, by the grammar Avalonia's <c>StyleClassParser</c> reads one by at 12.1.3.</summary>
+    internal static bool IsClassName(string name) =>
+        name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_') && name.All(IsClassCharacter);
+
+    private static bool IsClassCharacter(char character) =>
+        char.IsLetter(character)
+        || character is '_' or '-'
+        || CharUnicodeInfo.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+            or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.Format or UnicodeCategory.DecimalDigitNumber;
 
     /// <summary>Whether a compound selector asks for a class, a pseudo-class other than <c>:is()</c>, or a property.</summary>
     private static bool HasCondition(string compound)

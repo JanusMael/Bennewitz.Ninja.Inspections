@@ -349,6 +349,8 @@ Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0 and Avalonia.Themes.Fluent
 
 Measured on Avalonia 12.1.3, not reproduced here: of 108 characters tried in `Border.Scope-a<c>b` through `SelectorGrammar.Parse` at run time, 71 left the class whole, 8 split it, and 29 were refused, 27 with "Expected an identifier", `/` with "Expected 'template'" and `[` with the exception. The compiler's message for `[` is read from the source, not seen in a build.
 
+⭐ **Checked by [`BNXQ1014`](../README.md#rules)**, for a class markup sets: one no selector can name. A control takes it without a word, since `Classes` refuses only a name that starts with `:`. Measured here for the rule on 12.1.3: `scope/a`, `a.b`, `a:b`, `2col`, `-wide`, `a#b` and `a+b` were each set, and none was picked by a selector that spells it. A class added in code, and the selector itself, are outside its reach.
+
 ### A style added to the application while a text is shown takes its `Run`s' styles away for good
 
 **Symptom:** A `Run` coloured by a style, through its class, falls back to its text's colour once a style is added to `Application.Styles` while the text is shown. It stays that way, through a change of theme too, until the text is built again.
@@ -379,7 +381,7 @@ Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1, headless on Linux, not 
 
 Measured on Avalonia 12.1.3 and Semi.Avalonia 12.1.0.1, dark variant, headless on Linux with Skia drawing, not reproduced here, each case in a process of its own after a full rebuild. Focus was given by `Focus(NavigationMethod.Tab)`, the state changed by real key presses or by the item's data, and after each change the ring adorning the control was read from the adorner layer, its identity, type, classes, brush and the brush's opacity, with the frame's pixels. In a `ListBox` in `Multiple` and `Toggle` mode, the row's ring was the same object, still the unconditional lime, after Space selected the row, 2,176 lime pixels and no magenta, and so after Space deselected it and after its data changed. Semi's `ToggleButton`, focused while unchecked, drew Semi's default ring, `AdornerLayerBorderBrush` `#54A9FF` at an opacity of 0.4; after Space checked it, the ring was the same object, with no `Solid` class and none of 420 pixels near-white, each channel 240 or more, in the toggle's outer 2 px. Focus moved to another button and back while it was checked built a new ring, of class `Solid`, `#F9F9F9` from `AdornerLayerSolidBorderBrush` through `SemiColorText0`, 393 of 420 near-white, which stayed when Space unchecked it, 392 of 420. The bound ring followed every change, selected, deselected, a colour the data asked for and selected again, the same adorner object throughout and all 2,176 of its pixels the new colour each time, and a `Border` subclass that binds its own `BorderBrush` in code, when `AdornerLayer.AdornedElement` changes on it, did the same. The application's pair beat Semi's ring: focus returned to a checked toggle drew the application's, with no `Solid` class, 808 px of its colour, and it followed Space both ways. Read in Semi's source at `v12.1.0.1`: `Controls/ToggleButton.axaml` lines 73 to 79 set `FocusAdorner` under `^:checked`, and the only other ring Semi varies by state is `SplitButton`'s, in `Controls/SplitButton.axaml` lines 149 to 155, under `^:checked` on its inner `Button`, which a `ToggleSplitButton` would meet, not measured. Not measured either: a ring in a theme that declares `x:DataType`, a ring `Border` that takes Semi's `AdornerLayerBorder` theme, and a virtualising list.
 
-⭐ **Candidate rule.** A `FocusAdorner` setter in a style whose selector has an activator, or in a style nested in one, is visible to a scan. A ring an application inherits from a theme outside the scanned markup, as Semi's `ToggleButton`'s, is not.
+⭐ **Checked by [`BNXQ1015`](../README.md#rules)**: a `FocusAdorner` setter under a state that can change while the control has focus, in its selector or in a style it is nested in. The fix above is silent, one keyed ring set both plainly and under the state. Measured here for the rule on 12.1.3, headless under Simple: a ring given under `:checked`, or under a class, was not put on a focused toggle that took the state, and one given under `:focus`, `:focus-visible` or `:focus-within` was the ring built. A ring an application inherits from a theme outside the scanned markup, as Semi's `ToggleButton`'s, it does not see.
 
 ### An adorner whose root has a `Margin` is clipped short by that margin on its right and bottom
 
@@ -405,7 +407,7 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, the cause 
 
 ⚠ **A `ToggleButton` style does not reach a `CheckBox`, and a check box's ring adorns its template's focus target.** A type selector matches the exact type, as the entry on a `ListBox` bound to `ItemsSource` says, so `Selector="ToggleButton"` never reaches a `CheckBox`, which then draws the adorner layer's default ring, the theme's. Measured: the check boxes drew Semi's ring in every state, never the checked ring the application's `ToggleButton` style gives its toggles. Read, not measured: `Control.OnGotFocus` adorns `GetTemplateFocusTarget()` (`Control.cs`, lines 392 to 422), and Semi marks a `CheckBox`'s `PART_GlyphPanel` with `TemplatedControl.IsTemplateFocusTarget`, so a ring template that binds to properties of the element it adorns, as the fix in the entry above does, reads them from that panel and not from the `CheckBox`.
 
-⭐ **Candidate rule.** A `FocusAdornerTemplate` whose root element sets a `Margin` is visible to a scan.
+⭐ **Checked by [`BNXQ1016`](../README.md#rules)**: an adorner's root whose left or top margin is negative. Measured here for the rule on 12.1.3, headless under Simple, a ring around a 40 px control in an ancestor that clips 4 px outside it: with `Margin="-4"` on the root only the left and top edges were drawn; with the margin on a child of a `Panel`, with `AdornerLayer.IsClipEnabled="False"`, with `Margin="0,0,-4,-4"` and with `Margin="4"`, all four were. A margin the root's theme gives it, as Fluent's default ring takes one from a resource, is not decided.
 
 ---
 
@@ -1279,6 +1281,8 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, with the contro
 
 Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here: wired through `IsCheckedChanged`, a test that drags the knob each way and taps the switch held, and with the `Command` put back it failed at the drag. The drag that found it was made with real pointer input.
 
+⭐ **Checked by [`BNXQ1013`](../README.md#rules)**: every `ToggleSwitch` with a `Command`, in its own markup or from a style or theme in the scan. Measured here for the rule on 12.1.3, headless under Simple and Semi: a drag checked the switch and ran no command, and a click ran it.
+
 ## Virtualization / perf
 
 ### Virtualization needs a BOUNDED viewport — and it does not reach into a nested items host
@@ -1532,7 +1536,7 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux, not reproduced here:
 
 In a running application, on Linux under GNOME on Wayland with the application under Xwayland, the sink the next entry describes logged 352 warnings on its first run that had always been raised and never seen: 351 binding warnings that a value is null, from 13 bindings in a list's row template, once for each of 27 rows, as the last entry of this section explains, and one about a font installed on that machine. A `Tag="{ReflectionBinding $self.NoSuchPropertyForTheSmokeRun}"` planted on the main window built green, and the UI run, which reads the application's log and fails on a lookup Avalonia could not complete, failed on the warning it raised; with the binding removed and the application rebuilt, the run passed. Measured on Avalonia 12.1.3, not reproduced here.
 
-⭐ **Candidate rule.** A binding the XAML compiler does not check shows a broken path only at run time, as one of these warnings: the planted `{ReflectionBinding …}` above built green. Markup that asks for one, `{ReflectionBinding …}` or a `{Binding}` that `x:CompileBindings="False"` makes one, is visible to a scan; whether a plain `{Binding}` compiles depends on the project's MSBuild default, which no markup scan reads. It is the candidate the entry on the trim analyser, under *Trim safety*, already names. The `LogToTrace()` call itself is C# start-up code, which no markup scan reads.
+⭐ **Checked by [`BNXQ1012`](../README.md#rules)**: a `{ReflectionBinding …}`, and a `{Binding}` that `x:CompileBindings="False"` makes one. Measured here for the rule on 12.1.3: a path the `x:DataType` does not hold is refused in a compiled binding and loads in either of these. Whether a plain `{Binding}` compiles depends on the project's MSBuild default, which no markup scan reads. The `LogToTrace()` call itself is C# start-up code, which no markup scan reads either.
 
 ### `LogToTrace`, `LogToTextWriter` and `LogToDelegate` all drop the level
 
@@ -1662,7 +1666,7 @@ The canary was a `Styles` file with `x:CompileBindings="False"` and one `{Bindin
 
 **Fix:** An application's trimmed Release publish already reads the woven IL. A library needs a trimmed publish made for it — see the next entry. `AvaloniaUseCompiledBindingsByDefault=true` makes reflection bindings opt-in, which narrows the problem without closing it: `x:CompileBindings="False"` and an explicit `{ReflectionBinding}` still compile.
 
-⭐ **Candidate rule.** The markup half is visible to a scan: `x:CompileBindings="False"` and `{ReflectionBinding …}`. Whether a plain `{Binding}` compiles depends on the project's MSBuild default, which no markup scan reads, so ILLink stays the backstop either way.
+⭐ **The markup half is checked by [`BNXQ1012`](../README.md#rules)**: `x:CompileBindings="False"` and `{ReflectionBinding …}`. Whether a plain `{Binding}` compiles depends on the project's MSBuild default, which no markup scan reads, so ILLink stays the backstop either way.
 
 ### A library's trim check must ROOT the library, or it passes by deleting what it should check
 

@@ -1,0 +1,170 @@
+{
+  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016, and what they read through Bindings and
+  // StyleSelectors: each decision put wrong, killed by the test that holds it, and a control. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/markup-rules.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.Rules.*",
+  "mutations": [
+    {
+      "name": "the control: a comment in a rule changes nothing",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/Rules/UncheckedBindingRule.cs",
+      "old": "    private static IEnumerable<(string Kind, string Text)> BindingsOf(XElement element)",
+      "new": "    // The control.\n    private static IEnumerable<(string Kind, string Text)> BindingsOf(XElement element)",
+      "expect": "green",
+      "because": "a comment changes no behaviour, so every test passes as it does on the clean tree"
+    },
+    {
+      "name": "a binding nested in another extension is not read",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/Bindings.cs",
+      "old": "in arguments.SelectMany(In))",
+      "new": "in arguments.Take(0).SelectMany(In))",
+      "killer": "AReflectionBinding_IsReportedHoweverItIsWritten"
+    },
+    {
+      "name": "x:CompileBindings is read from the furthest element that sets it",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/Bindings.cs",
+      "old": "element.AncestorsAndSelf().FirstOrDefault(scope",
+      "new": "element.AncestorsAndSelf().LastOrDefault(scope",
+      "killer": "ABindingTheCompilerChecks_IsClean"
+    },
+    {
+      "name": "a CompiledBinding is taken for one the directive switches off",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/Rules/UncheckedBindingRule.cs",
+      "old": "        \"Binding\" when Bindings",
+      "new": "        \"Binding\" or \"CompiledBinding\" when Bindings",
+      "killer": "ABindingTheCompilerChecks_IsClean"
+    },
+    {
+      "name": "WPF's markup is read as Avalonia's",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/ThemeReader.cs",
+      "old": "file.Document?.Root is { } root && !OtherFrameworkUris",
+      "new": "file.Document?.Root is { } root && !Array.Empty<string>()",
+      "killer": "WpfsMarkup_IsLeftOut"
+    },
+    {
+      "name": "a Command of any owner is taken for the switch's",
+      "class": "XamlQuality.Tests.Rules.ToggleSwitchCommandRuleTests",
+      "file": "src/XamlQuality/Rules/ToggleSwitchCommandRule.cs",
+      "old": "attribute.Name.Namespace == XNamespace.None && IsCommand(",
+      "new": "ResourceScope.PropertyName(attribute.Name.LocalName) == \"Command\" || IsCommand(",
+      "killer": "ASwitchWithNoCommandOfItsOwn_IsClean"
+    },
+    {
+      "name": "a null Command is reported",
+      "class": "XamlQuality.Tests.Rules.ToggleSwitchCommandRuleTests",
+      "file": "src/XamlQuality/Rules/ToggleSwitchCommandRule.cs",
+      "old": "            return !ThemeReader.IsNull(attribute.Value);",
+      "new": "            return true;",
+      "killer": "ASwitchWithNoCommandOfItsOwn_IsClean"
+    },
+    {
+      "name": "a nested style that reaches into the switch's template is taken to reach the switch",
+      "class": "XamlQuality.Tests.Rules.ToggleSwitchCommandRuleTests",
+      "file": "src/XamlQuality/Rules/ToggleSwitchCommandRule.cs",
+      "old": "               && !StyleSelectors.ReachesIntoATemplate(style)\n",
+      "new": "",
+      "killer": "AStyleThatGivesNoSwitchACommand_SaysNothing"
+    },
+    {
+      "name": "a style for a base type is passed over in silence",
+      "class": "XamlQuality.Tests.Rules.ToggleSwitchCommandRuleTests",
+      "file": "src/XamlQuality/Rules/ToggleSwitchCommandRule.cs",
+      "old": "Reaches(style, Switch, [Switch, .. Bases])",
+      "new": "Reaches(style, Switch, [Switch])",
+      "killer": "AStyleThatReachesASwitchByABaseType_IsNamedInSkipped"
+    },
+    {
+      "name": "a class may start with any character a later one may be",
+      "class": "XamlQuality.Tests.Rules.SelectableClassRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_') && name.All(IsClassCharacter)",
+      "new": "name.Length > 0 && name.All(IsClassCharacter)",
+      "killer": "AName_IsReadAsASelectorReadsIt"
+    },
+    {
+      "name": "a Classes property element is not read",
+      "class": "XamlQuality.Tests.Rules.SelectableClassRuleTests",
+      "file": "src/XamlQuality/Rules/SelectableClassRule.cs",
+      "old": "value.Name.LocalName == \"String\"",
+      "new": "value.Name.LocalName == \"Text\"",
+      "killer": "EverySpellingThatSetsAClass_IsRead"
+    },
+    {
+      "name": "the states focus brings are reported",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
+      "old": "        \"focus\", \"focus-visible\", \"focus-within\", ",
+      "new": "        ",
+      "killer": "ARingThatHoldsWhileFocusLasts_IsClean"
+    },
+    {
+      "name": "a class a binding switches is taken for a fixed one",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
+      "old": "        '.' => switched.Contains(condition[1..]),",
+      "new": "        '.' => false,",
+      "killer": "AClassABindingSwitches_IsAState"
+    },
+    {
+      "name": "the same ring for another control is taken for the fix",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
+      "old": "subjects.All(subject => plain.Contains((subject, ring)))",
+      "new": "plain.Any(entry => entry.Ring == ring)",
+      "killer": "TheSameRingPlainlyAndUnderAState_IsTheFix"
+    },
+    {
+      "name": "what a :not() holds is not asked for",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "                    if (condition == \":not\")",
+      "new": "                    if (condition == \":never\")",
+      "killer": "EveryStateThatCanChangeWhileFocused_IsReported"
+    },
+    {
+      "name": "a selector with one plain alternative is taken as conditional",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "alternatives.Any(conditions => conditions.Count == 0) ? outer",
+      "new": "alternatives.All(conditions => conditions.Count == 0) ? outer",
+      "killer": "ARingThatHoldsWhileFocusLasts_IsClean"
+    },
+    {
+      "name": "a style's outer style is not asked",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "parent ? ConditionsOf(parent) : [];",
+      "new": "parent ? ConditionsOf(parent).Take(0) : [];",
+      "killer": "AStateAnOuterStyleOrAThemeAsksFor_IsReported"
+    },
+    {
+      "name": "any margin on a root is reported",
+      "class": "XamlQuality.Tests.Rules.AdornerMarginRuleTests",
+      "file": "src/XamlQuality/Rules/AdornerMarginRule.cs",
+      "old": "if (left >= 0 && top >= 0)",
+      "new": "if (left == 0 && top == 0)",
+      "killer": "ARootThatIsDrawnWhole_IsClean"
+    },
+    {
+      "name": "a root that is not clipped is reported",
+      "class": "XamlQuality.Tests.Rules.AdornerMarginRuleTests",
+      "file": "src/XamlQuality/Rules/AdornerMarginRule.cs",
+      "old": "margin is null || string.Equals(clip, \"False\", StringComparison.OrdinalIgnoreCase)",
+      "new": "margin is null || string.Equals(clip, \"Never\", StringComparison.OrdinalIgnoreCase)",
+      "killer": "ARootThatIsDrawnWhole_IsClean"
+    },
+    {
+      "name": "every Template is taken for an adorner's",
+      "class": "XamlQuality.Tests.Rules.AdornerMarginRuleTests",
+      "file": "src/XamlQuality/Rules/AdornerMarginRule.cs",
+      "old": "parent.Parent is { } given && GivesAnAdorner(given)",
+      "new": "parent.Parent is not null",
+      "killer": "MarkupWithNoAdorner_InspectsNothing"
+    }
+  ]
+}

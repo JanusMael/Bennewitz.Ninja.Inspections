@@ -54,6 +54,11 @@ Avalonia either.
 | `BNXQ1009` | Every item container generated from ItemsSource is named by what it shows, not by its item's type. |
 | `BNXQ1010` | Every list, combo or tab row generated from ItemsSource draws a background of its own: its template draws one, and where it draws the row's Background, that is never null. |
 | `BNXQ1011` | Every input control written in markup declares a tooltip. |
+| `BNXQ1012` | No markup asks for a binding the XAML compiler does not check. |
+| `BNXQ1013` | No ToggleSwitch runs a Command, which dragging its knob skips. |
+| `BNXQ1014` | Every class markup sets is one a selector can name. |
+| `BNXQ1015` | No style changes a FocusAdorner by a state that can change while the control has focus. |
+| `BNXQ1016` | No adorner's root has a negative left or top margin, which cuts its right and bottom short. |
 <!-- END GENERATED RULES -->
 
 The table above is rendered from the rule types — `Id` and `Summary` on each `IXamlRule` — and a
@@ -242,6 +247,30 @@ icon button. This rule asks every input control written in markup for a tooltip:
   for its type, or a WPF style for it.
 
 A control built in code is not seen.
+
+**`BNXQ1012` to `BNXQ1016` each report something that builds and then fails in silence.** They read
+markup alone, and each claim about Avalonia was measured on 12.1.3, headless.
+
+- **`BNXQ1012`, a binding the compiler does not check.** A wrong path in a compiled binding fails the
+  build; in a `{ReflectionBinding}`, or a `{Binding}` that `x:CompileBindings="False"` reaches, it
+  shows only as a warning in a running application's log. A plain `{Binding}` with no directive
+  around it is taken as compiled, which Avalonia 12 does unless the project sets
+  `AvaloniaUseCompiledBindingsByDefault` to false; no markup scan reads that.
+- **`BNXQ1013`, a `ToggleSwitch` with a `Command`.** Dragging the knob changes `IsChecked` without a
+  click, so the command never runs. Every one is reported, one bound two-way included, and so is a
+  setter in a style or theme that gives a switch one. A style that reaches a switch only through a
+  base type is named in `Skipped`. Pass the names of your own subclasses.
+- **`BNXQ1014`, a class no selector can name.** `Classes="scope/a"` is set without a word, and no
+  style can ask for it. A class starts with a letter or `_`, and holds letters, digits, `-` and `_`.
+- **`BNXQ1015`, a focus ring that varies by state.** Avalonia builds the ring once, when keyboard
+  focus arrives, so a `FocusAdorner` set under `:checked` is not put on a control checked while it
+  has focus. The states focus brings are left alone, and so is a class no binding in the scan
+  switches. Setting one keyed ring both plainly and under the state, which is how to replace a ring a
+  framework theme varies, is silent.
+- **`BNXQ1016`, an adorner whose root reaches past its control.** A negative left or top margin on the
+  root moves the clip Avalonia gives the adorner, which cuts its right and bottom short by as much
+  near an ancestor that clips. Put the margin on a child of a `Panel` root. A margin that is a
+  resource or a binding is named in `Skipped`.
 
 **`BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a property in every spelling the XAML compiler takes.**
 A setter names it alone, after an owner or in parentheses, in its `Property` attribute or a
