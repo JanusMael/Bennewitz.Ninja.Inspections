@@ -456,6 +456,13 @@ theme does not see" lists each such key under the variants it is found under, wh
 read the theme has of it, and the keys to redefine instead, those the theme reads dynamically that lead to it, as
 Semi's `ButtonSolidPrimaryBackground` does; `ConsumerThemeFindings.Unseen` holds them for a test. A read counts where
 something applies or reads the entry holding it, and a definition a control theme, a template or a `Design.*` preview
+**A theme dictionary the XAML compiler drops is named.** Where a dictionary merges a file by `MergeResourceInclude` and
+both have a theme dictionary for one variant, the compiler keeps the first, adds a later inline one's entries to it, and
+drops a later `ResourceInclude` with every key in its file, and the build is clean. The report's section "Dropped theme
+dictionaries", there only where one is dropped, lists each in a theme, the files merged into it or a consumer's `tokens`,
+with its file, line and variant; `ThemeInventory.Dropped` and `ConsumerScan.Dropped` hold them for a test. An include
+among a consumer's own directories that its `tokens` do not reach is not followed, so one dropped there is not named.
+
 holds redefines nothing. What the audit cannot decide it names with why, in `ConsumerThemeFindings.UnseenNotDecided`:
 among others, a read that finds the key among the resources a control theme, a style or a template holds, and what
 would be a finding under a theme whose walk left something unresolved. In that section a theme's file is written below its

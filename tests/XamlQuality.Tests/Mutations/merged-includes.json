@@ -1,6 +1,6 @@
 {
   // The set for where the theme audit puts what a MergeResourceInclude's file holds, as the XAML compiler does: each part
-  // of the plan and of the walk that follows it, put wrong, killed by the test that holds it, and a control. Run as:
+  // of the plan, of the walk that follows it and of what it names as dropped, put wrong, killed by the test that holds it, and a control. Run as:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/merged-includes.json --swap src/XamlQuality/XamlQuality.csproj
   "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
   "class": "XamlQuality.Tests.ThemeAudit.MergedIncludeTests",
@@ -74,6 +74,55 @@
       "old": "public int RankOf(XElement merged) => _merged.GetValueOrDefault(merged, int.MaxValue);",
       "new": "public int RankOf(XElement merged) => _merged.ContainsKey(merged) ? 0 : 1;",
       "killer": "Merged_dictionaries_are_searched_in_the_order_the_compiler_leaves_them"
+    },
+    {
+      "name": "a dropped one is not named",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "new": "if (_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "killer": "Each_theme_dictionary_the_compiler_drops_is_named_with_its_file_line_and_variant"
+    },
+    {
+      "name": "what a dropped one holds is named too",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "new": "if (MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "killer": "What_a_dropped_theme_dictionary_holds_is_not_named_again"
+    },
+    {
+      "name": "one that holds nothing is named",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "new": "if (!_inDropped && !_dropped.Contains(dropped))",
+      "killer": "A_theme_dictionary_that_stands_or_is_added_to_one_or_holds_nothing_is_not_named"
+    },
+    {
+      "name": "one reached twice is named twice",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "new": "if (!_inDropped && MergePlan.Loses(slot))",
+      "killer": "A_file_whose_theme_dictionary_stands_in_one_dictionary_is_named_where_another_drops_it"
+    },
+    {
+      "name": "one is named only the first time its file is walked",
+      "file": "src/XamlQuality/ThemeAudit/ThemeGraphWalker.cs",
+      "old": "if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "new": "if (_quiet == 0 && !_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))",
+      "killer": "A_file_whose_theme_dictionary_stands_in_one_dictionary_is_named_where_another_drops_it"
+    },
+    {
+      "name": "a consumer's tokens are not asked",
+      "file": "src/XamlQuality/ThemeAudit/AuditRunner.cs",
+      "old": "            Dropped = dropped,\n",
+      "new": "",
+      "killer": "The_report_lists_what_a_theme_and_a_consumers_tokens_lose_and_has_no_section_where_nothing_is"
+    },
+    {
+      "name": "the section is there with nothing to list",
+      "file": "src/XamlQuality/ThemeAudit/MarkdownReport.cs",
+      "old": "if (dropped.Count == 0)",
+      "new": "if (dropped.Count < 0)",
+      "killer": "The_report_lists_what_a_theme_and_a_consumers_tokens_lose_and_has_no_section_where_nothing_is"
     },
     {
       "name": "control: the chain written another way",

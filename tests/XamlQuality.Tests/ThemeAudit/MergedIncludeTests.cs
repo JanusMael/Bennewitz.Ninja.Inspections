@@ -5,7 +5,7 @@ namespace XamlQuality.Tests.ThemeAudit;
 /// <summary>
 /// Where the audit puts what a <c>MergeResourceInclude</c>'s file holds: in the dictionary that names it, as the XAML
 /// compiler does, where the first of two theme dictionaries for one variant stands, an inline one adds to it and an
-/// include is dropped. <c>DrawnColourTests</c>, in the runtime check's test project, holds the same shapes to what Avalonia
+/// include is dropped, and named. <c>DrawnColourTests</c>, in the runtime check's test project, holds the same shapes to what Avalonia
 /// draws.
 /// </summary>
 public sealed class MergedIncludeTests : IDisposable
@@ -162,6 +162,84 @@ public sealed class MergedIncludeTests : IDisposable
         ThemeInventory theme = Build(Themes(Inline("Light", Colour("L", Dim))) + Merged(Merge("A"), Merge("C")));
 
         Assert.Equal(["Theme.axaml", "A.axaml", "DarkA.axaml", "C.axaml", "DarkC.axaml"], theme.Files.Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Each_theme_dictionary_the_compiler_drops_is_named_with_its_file_line_and_variant()
+    {
+        Write("DarkB", Colour("B", Pale));
+        Write("A", Themes(Inline("Dark", Colour("Other", Dim))));
+        Write("C", "\n" + Themes("\n" + Include("Dark", "DarkB")));
+
+        DroppedThemeDictionary dropped = Assert.Single(Build(X + Merged(Merge("A"), Merge("C"))).Dropped);
+
+        Assert.Equal(new DroppedThemeDictionary(Path.Combine(_root, "C.axaml"), 3, "Dark", "/DarkB.axaml"), dropped);
+    }
+
+    [Fact]
+    public void A_theme_dictionary_that_stands_or_is_added_to_one_or_holds_nothing_is_not_named()
+    {
+        Write("DarkA", Colour("B", Dim));
+        Write("A", Themes(Include("Dark", "DarkA")));
+        Write("More", Themes(Inline("Dark", Colour("S", Dim))));
+        Write("Empty", Themes(Inline("Dark", "")));
+
+        Assert.Empty(Build(X + Merged(Merge("A"), Merge("More"), Merge("Empty"))).Dropped);
+    }
+
+    [Fact]
+    public void A_file_whose_theme_dictionary_stands_in_one_dictionary_is_named_where_another_drops_it()
+    {
+        Write("DarkA", Colour("B", Dim));
+        Write("A", Colour("T", Pale) + Themes(Include("Dark", "DarkA")));
+        Write("First", X + Merged(Merge("A")));
+        Write("Second", X + Themes(Inline("Dark", Colour("Y", Dim))) + Merged(Merge("A")));
+
+        ThemeInventory theme = Build(Merged(Plain("First"), Plain("Second"), Plain("Second")));
+
+        Assert.Equal("A.axaml", Path.GetFileName(Assert.Single(theme.Dropped).SourceFile));
+    }
+
+    [Fact]
+    public void What_a_dropped_theme_dictionary_holds_is_not_named_again()
+    {
+        Write("DarkDeep", Colour("B", Dim));
+        Write("Deep", Colour("S", Pale) + Themes(Include("Dark", "DarkDeep")));
+        Write("DarkC", X + Themes(Inline("Dark", Colour("Y", Dim))) + Merged(Merge("Deep")));
+        Write("C", Colour("T", Pale) + Themes(Include("Dark", "DarkC")));
+
+        ThemeInventory theme = Build(X + Themes(Inline("Dark", Colour("Z", Dim))) + Merged(Merge("C")));
+
+        Assert.Equal("/DarkC.axaml", Assert.Single(theme.Dropped).Source);
+    }
+
+    [Fact]
+    public void The_report_lists_what_a_theme_and_a_consumers_tokens_lose_and_has_no_section_where_nothing_is()
+    {
+        foreach (string folder in new[] { "theme", "app" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, folder));
+            Write(folder + "/Dark", Colour("B", Dim));
+            Write(folder + "/More", Colour("T", Pale) + "\n" + Themes(Include("Dark", "Dark")));
+            Write(folder + "/Entry", X + Themes(Inline("Dark", Colour("Y", Dim))) + Merged(Merge("More")));
+        }
+
+        AuditResult Run() => AuditRunner.Run(AuditConfig.Parse(
+            """
+            {
+              "themes": [ { "name": "Host", "entry": "theme/Entry.axaml", "baseDirectory": "theme" } ],
+              "consumers": [ { "name": "App", "paths": ["app"], "tokens": { "entry": "app/Entry.axaml" } } ]
+            }
+            """, _root));
+
+        Assert.Contains(
+            "| Theme or consumer | At | Variant | Dropped |\n|---|---|---|---|\n| Host | `theme/More.axaml:2` | Dark | `/Dark.axaml` |\n| App | `app/More.axaml:2` | Dark | `/Dark.axaml` |\n\n## Consumers\n",
+            MarkdownReport.Render(Run()));
+
+        Write("theme/More", Colour("T", Pale));
+        Write("app/More", Colour("T", Pale));
+
+        Assert.DoesNotContain("Dropped", MarkdownReport.Render(Run()));
     }
 
     private static string Colour(string key, AuditColor colour) => "<Color x:Key=\"" + key + "\">" + (colour == Dim ? "#404040" : "#B0B0B0") + "</Color>";

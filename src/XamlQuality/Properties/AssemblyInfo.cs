@@ -47,4 +47,6 @@
 // ConsumerThemeFindings.UnseenNotDecided; a member added to UnseenRedefinition later is an init
 // property, never a new positional parameter. BNXQ1009 adds, as permanent, the enum AvaloniaTheme and
 // the init property ItemContainerNameRule.Theme, by which a consumer's test states the theme its
-// application loads where the scan does not show it.
+// application loads where the scan does not show it. DroppedThemeDictionary, a theme dictionary the XAML
+// compiler drops, is public and as permanent, with ThemeInventory.Dropped and the init property
+// ConsumerScan.Dropped; a member added to it later is an init property.
