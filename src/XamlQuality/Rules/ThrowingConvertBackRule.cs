@@ -20,7 +20,9 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// built with a function to convert back, which its type does not show, so it is named in <c>Skipped</c>.
 /// </para>
 /// <para>
-/// ⚠ <b>The mode is the binding's, else the target property's own default</b>, read from its metadata. The converter is the type of
+/// ⚠ <b>The mode is the binding's, else the target property's own default</b>, read from its metadata. A
+/// <c>TemplateBinding</c> writes back only where its own <c>Mode</c> is <c>TwoWay</c>, and one that does was measured leaving the
+/// control's property null as soon as its template was shown. The converter is the type of
 /// the resource, the static member, the element or the extension the binding names. Where one of the two is not read, as how what a
 /// setter styles binds is not, and the other says the edit may be lost, the binding is named in <c>Skipped</c>. A binding in a <c>MultiBinding</c>, whose converter
 /// has no <c>ConvertBack</c>, is left out, and so is one built in code.
@@ -69,8 +71,10 @@ public sealed class ThrowingConvertBackRule : IXamlRule
                     ThemeReader.LineOf(use.At),
                     $"{use.Written} on this {use.Target.Name.LocalName} is bound through {type!.Name}, whose ConvertBack only throws, and "
                     + (use.Argument("Mode") is { } mode ? $"its Mode is {Shown(mode)}" : "it binds two-way unless told otherwise")
-                    + ", so every edit is lost with only a Warning in Avalonia's log"
-                    + (use.IsCompiled ? "." : ", and the source's value is overwritten with its type's default.")
+                    + (use.Kind == "TemplateBinding"
+                        ? ", so the control's own value is lost as soon as its template is shown."
+                        : ", so every edit is lost with only a Warning in Avalonia's log"
+                          + (use.IsCompiled ? "." : ", and the source's value is overwritten with its type's default."))
                     + " Give the binding Mode=OneWay, or have ConvertBack return BindingOperations.DoNothing."));
             }
             else
@@ -94,10 +98,10 @@ public sealed class ThrowingConvertBackRule : IXamlRule
     /// <summary>Whether a binding writes its target's value back to its source; <c>null</c> where that is not read.</summary>
     private static bool? WritesBack(BindingUse use, ElementTypes types)
     {
-        string? mode = use.Argument("Mode") is { } written ? Member(Shown(written)) : "Default";
+        string? mode = use.Mode;
         if (mode == "Default")
         {
-            mode = !use.InASetter && BindingUse.TypeOf(types, use.Target) is { } target && use.HolderOf(types) is { } holder
+            mode = use.Kind == "TemplateBinding" ? "OneWay" : !use.InASetter && BindingUse.TypeOf(types, use.Target) is { } target && use.HolderOf(types) is { } holder
                 ? types.DefaultModeOf(holder, target, use.Property)
                 : null;
         }
@@ -108,15 +112,7 @@ public sealed class ThrowingConvertBackRule : IXamlRule
             "OneWay" or "OneTime" => false,
             _ => null,
         };
-
-        // TwoWay, or {x:Static BindingMode.TwoWay}.
-        static string Member(string text) =>
-            MarkupExtension.Parse(text) is { } extension && StaticMember(extension) is { } member ? member[(member.LastIndexOf('.') + 1)..] : text;
     }
-
-    /// <summary>The member an <c>x:Static</c> names, as it is written, or <c>null</c> where the extension is not one.</summary>
-    private static string? StaticMember(MarkupExtension extension) =>
-        extension.Name[(extension.Name.LastIndexOf(':') + 1)..] is "Static" or "StaticExtension" ? extension.Positional(0) ?? extension.Argument("Member") : null;
 
     /// <summary>The type of the converter a binding is given; or why it is not read.</summary>
     private static (Type? Type, string? Why) ConverterOf(Setting given, ElementTypes types, ResourceScope scope, CompiledPaths paths)
@@ -134,7 +130,7 @@ public sealed class ThrowingConvertBackRule : IXamlRule
             return (null, $"its converter is {text}, which is not read");
         }
 
-        if (StaticMember(extension) is { } member)
+        if (BindingUse.StaticMember(extension) is { } member)
         {
             int dot = member.LastIndexOf('.');
             Type? holder = dot > 0 ? paths.TypeOf(member[..dot], given.At) ?? types.Resolve(member[..dot]).Type : null;

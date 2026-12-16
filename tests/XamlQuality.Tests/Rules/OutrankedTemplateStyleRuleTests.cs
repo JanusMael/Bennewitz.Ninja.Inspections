@@ -60,7 +60,6 @@ public sealed class OutrankedTemplateStyleRuleTests
     [Theory]
     [InlineData("Button /template/ Border")]
     [InlineData("Button /template/ #Part")]
-    [InlineData("Button /template/ Panel > Border#Part")]
     [InlineData("Button /template/ :is(Control)#Part")]
     [InlineData("Button#Named /template/ Border#Part")]
     [InlineData("StackPanel Button /template/ Border#Part")]
@@ -199,9 +198,43 @@ public sealed class OutrankedTemplateStyleRuleTests
     public void ADirectProperty_WhichHoldsWhateverIsSetLast_IsNamedInSkipped() =>
         AssertSkipped(
             Run(Theme("<m:Gauge Name=\"Part\" Amount=\"1\" />"), Style("Button /template/ m|Gauge#Part", "<Setter Property=\"Amount\" Value=\"2\" />")),
-            "or one that is not a styled property");
+            "or one not known to be a styled property");
 
     [Fact]
     public void ASelectorThatEndsAtTheTemplate_IsNamedInSkipped() =>
         AssertSkipped(Run(Theme("<Border />"), Style("Button /template/ Expander /template/ Border")), "Its selector is written in a way this rule does not read");
+
+    [Theory]
+    [InlineData("Button /template/ Panel > Border#Part")]
+    [InlineData("Button /template/ ContentPresenter TextBlock")]
+    public void ASelectorThatNamesAnythingBeforeThePart_IsNamedInSkipped_SinceAPresenterMayMakeThePart(string selector) =>
+        AssertSkipped(Run(Theme($"<Border Name=\"Part\" {Given} /><TextBlock Background=\"Blue\" />"), Style(selector)), "Its selector is written in a way this rule does not read");
+
+    [Theory]
+    [InlineData("", "Button /template/ Border#Part")]
+    [InlineData("^ /template/ Border#Part", "")]
+    public void AStyleInAContainerQuery_HasACondition(string nested, string outer) =>
+        AssertAsked(0, Run(Theme($"<Border Name=\"Part\" {Given} />", Queried(nested)), Queried(outer)));
+
+    private static string Queried(string selector) =>
+        selector.Length == 0 ? "" : $"<ContainerQuery Name=\"c\" Query=\"min-width:10\">{Style(selector)}</ContainerQuery>";
+
+    [Fact]
+    public void APartWhoseTypeTheScanDoesNotResolve_IsNamedInSkipped() =>
+        AssertSkipped(Run(Theme("<m:Unheard Name=\"Part\" Amount=\"1\" />"), Style("Button /template/ m|Unheard#Part", "<Setter Property=\"Amount\" Value=\"2\" />")),
+            "or one not known to be a styled property");
+
+    [Theory]
+    [InlineData("<Button Theme=\"{DynamicResource FromALibrary}\" />", "")]
+    [InlineData("<Button><Button.Theme><StaticResource ResourceKey=\"FromALibrary\" /></Button.Theme></Button>", "")]
+    [InlineData("", "<Style Selector=\"Button.other\"><Setter Property=\"Theme\" Value=\"{StaticResource FromALibrary}\" /></Style>")]
+    public void AControlGivenAThemeTheScanDoesNotHold_IsNamedInSkipped(string content, string style) =>
+        AssertSkipped(Run(Theme($"<Border Name=\"Part\" {Given} />"), style + Style("Button /template/ Border#Part"), content), "gives a Button a theme the scan does not hold");
+
+    [Theory]
+    [InlineData("<Button Theme=\"{StaticResource Bare}\" />")]
+    [InlineData("<Button Theme=\"{x:Null}\" />")]
+    [InlineData("<Border Theme=\"{DynamicResource FromALibrary}\" />")]
+    public void AThemeTheScanHolds_OrAnotherControlsTheme_LeavesTheStyleAsked(string content) =>
+        Assert.Single(Run(Theme($"<Border Name=\"Part\" {Given} />") + Theme($"<Border Name=\"Part\" {Given} />", key: "Bare"), Style("Button /template/ Border#Part"), content).Findings);
 }

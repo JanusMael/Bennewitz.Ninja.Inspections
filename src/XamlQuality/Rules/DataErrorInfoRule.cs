@@ -19,7 +19,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>The data types are those markup names</b>, in an <c>x:DataType</c> or a data template's <c>DataType</c>, each reported
 /// once, where it is first named. One that does not resolve among the scanned assemblies and those they reference is named in
-/// <c>Skipped</c>. WPF's and MAUI's markup is left out.
+/// <c>Skipped</c>, and so is one a scanned type derives from that reports them both ways, since an instance of that shows its
+/// errors, as measured. WPF's and MAUI's markup is left out.
 /// </para>
 /// </remarks>
 public sealed class DataErrorInfoRule : IXamlRule
@@ -43,6 +44,12 @@ public sealed class DataErrorInfoRule : IXamlRule
         List<XamlSkip> skipped = [];
         HashSet<Type> read = [];
         HashSet<(string Path, string Written)> unread = [];
+        Lazy<Type[]> notifying = new(() =>
+        [
+            .. context.Assemblies.Distinct().SelectMany(assembly => LoadedTypes.Of(assembly).Loaded)
+                .Where(type => ElementTypes.Implements(type, "System.ComponentModel.INotifyDataErrorInfo") is true),
+        ]);
+        int undecided = 0;
 
         foreach (XamlFile file in context.ParsedFiles.Where(Owner.IsAvaloniaMarkup))
         {
@@ -67,6 +74,17 @@ public sealed class DataErrorInfoRule : IXamlRule
                     continue;
                 }
 
+                if (notifying.Value.FirstOrDefault(candidate => ElementTypes.IsAssignable(type, candidate)) is { } derived)
+                {
+                    undecided++;
+                    skipped.Add(new XamlSkip(
+                        written,
+                        $"{type.Name} reports its errors through IDataErrorInfo alone. {derived.Name}, which may be what is bound, reports them through "
+                        + "INotifyDataErrorInfo too, so whether a control shows them is not decided from markup.",
+                        file.RelativePath, ThemeReader.LineOf(element)));
+                    continue;
+                }
+
                 findings.Add(new XamlFinding(
                     Id,
                     file.Path,
@@ -78,7 +96,7 @@ public sealed class DataErrorInfoRule : IXamlRule
             }
         }
 
-        return new XamlRuleResult(findings, read.Count) { Skipped = skipped };
+        return new XamlRuleResult(findings, read.Count - undecided) { Skipped = skipped };
     }
 
     /// <summary>The data type an element names, as it is written: its <c>x:DataType</c>, else a data template's <c>DataType</c>.</summary>

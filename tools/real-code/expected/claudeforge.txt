@@ -500,7 +500,7 @@ BNXQ1011: inspected 280, findings 182, skipped 0
   finding ClaudeForge/Views/PermissionsListsView.axaml:31 This TextBox has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding ClaudeForge/Views/SaveChangesDialog.axaml:131 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding ClaudeForge/Views/SaveChangesDialog.axaml:136 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
-BNXQ1012: inspected 1118, findings 0, skipped 0
+BNXQ1012: inspected 1084, findings 0, skipped 0
 BNXQ1013: inspected 0, findings 0, skipped 0
 BNXQ1014: inspected 19, findings 0, skipped 0
 BNXQ1015: inspected 0, findings 0, skipped 0

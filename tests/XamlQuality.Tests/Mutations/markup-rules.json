@@ -114,8 +114,8 @@
       "name": "the same ring for another control is taken for the fix",
       "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
       "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
-      "old": "subjects.All(subject => plain.Contains((subject, ring)))",
-      "new": "plain.Any(entry => entry.Ring == ring)",
+      "old": "subjects.All(subject => plain.Any(given => given.Subject == subject && ",
+      "new": "subjects.All(subject => plain.Any(given => ",
       "killer": "TheSameRingPlainlyAndUnderAState_IsTheFix"
     },
     {
@@ -165,6 +165,70 @@
       "old": "parent.Parent is { } given && GivesAnAdorner(given)",
       "new": "parent.Parent is not null",
       "killer": "MarkupWithNoAdorner_InspectsNothing"
+    },
+    {
+      "name": "a root aligned or sized on its way is reported",
+      "class": "XamlQuality.Tests.Rules.AdornerMarginRuleTests",
+      "file": "src/XamlQuality/Rules/AdornerMarginRule.cs",
+      "old": "Written(root, axis + \"Alignment\") is null or \"Stretch\" && Written(root, size) is null && Written(root, \"Max\" + size) is null;",
+      "new": "size.Length > 0;",
+      "killer": "ARootAlignedOrSizedWhereItsMarginMovesIt_IsNamedInSkipped"
+    },
+    {
+      "name": "a size is passed over where the root has no alignment",
+      "class": "XamlQuality.Tests.Rules.AdornerMarginRuleTests",
+      "file": "src/XamlQuality/Rules/AdornerMarginRule.cs",
+      "old": " && Written(root, size) is null && Written(root, \"Max\" + size) is null;",
+      "new": ";",
+      "killer": "ARootAlignedOrSizedWhereItsMarginMovesIt_IsNamedInSkipped"
+    },
+    {
+      "name": "a ring given to some controls is taken for the fix",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "qualifiers is \"\" or \":focus\" or",
+      "new": "qualifiers.Length >= 0 || qualifiers is \":focus\" or",
+      "killer": "TheSameRingIsTheFix_OnlyWhereEveryControlOfTheTypeHasIt"
+    },
+    {
+      "name": "a ring in a container query is taken for the fix",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "        if (InAQuery(style))\n        {\n            return [];",
+      "new": "        if (InAQuery(style) && style.IsEmpty)\n        {\n            return [];",
+      "killer": "TheSameRingIsTheFix_OnlyWhereItReaches"
+    },
+    {
+      "name": "a ring in a sibling's styles is taken for the fix",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
+      "old": "|| style.Ancestors().Contains(holder);",
+      "new": "|| holder.HasElements;",
+      "killer": "TheSameRingIsTheFix_OnlyWhereItReaches"
+    },
+    {
+      "name": "another theme's ring is taken for the fix",
+      "class": "XamlQuality.Tests.Rules.FocusRingStateRuleTests",
+      "file": "src/XamlQuality/Rules/FocusRingStateRule.cs",
+      "old": " || own.Attribute(\"BasedOn\") is not null;",
+      "new": " || own.HasAttributes;",
+      "killer": "AnotherThemesRing_IsTheFixOnlyForOneBasedOnIt"
+    },
+    {
+      "name": "another framework's switch is read",
+      "class": "XamlQuality.Tests.Rules.ToggleSwitchCommandRuleTests",
+      "file": "src/XamlQuality/Rules/ToggleSwitchCommandRule.cs",
+      "old": "context.ParsedFiles.Where(Owner.IsAvaloniaMarkup)",
+      "new": "context.ParsedFiles",
+      "killer": "AnotherFrameworksSwitch_IsLeftOut"
+    },
+    {
+      "name": "a binding with no path is reported",
+      "class": "XamlQuality.Tests.Rules.UncheckedBindingRuleTests",
+      "file": "src/XamlQuality/Rules/UncheckedBindingRule.cs",
+      "old": "path is not null && CompiledPaths.Unquoted(path) is not (\"\" or \".\")",
+      "new": "(path is null || path.Length >= 0)",
+      "killer": "ABindingWithNoPath_HasNoneToBeWrong"
     }
   ]
 }

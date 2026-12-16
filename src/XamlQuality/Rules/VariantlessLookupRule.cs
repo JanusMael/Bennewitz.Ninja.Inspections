@@ -9,7 +9,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⭐ <b>The lookup finds nothing, in any variant.</b> <c>FindResource(key)</c> and <c>TryFindResource(key, out value)</c> pass no
+/// ⭐ <b>The lookup finds none of them, in any variant.</b> <c>FindResource(key)</c> and <c>TryFindResource(key, out value)</c> pass no
 /// variant, whatever the control draws in, and neither does a <c>TryGetResource</c> handed a null. Measured headless on 12.1.3,
 /// each found nothing for a key defined in the <c>Light</c> and <c>Dark</c> theme dictionaries of a control that drew in
 /// <c>Dark</c>, where the same lookup with <c>ActualThemeVariant</c> found <c>Dark</c>'s. A caller that falls back to a colour of
@@ -17,7 +17,9 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// </para>
 /// <para>
 /// ⚠ <b>Read from IL: a literal key, in a call to one of Avalonia's lookups.</b> A key that is computed, or passed on from a
-/// caller, is not seen. A file a theme dictionary includes, or a dictionary it holds by its class, is that variant's.
+/// caller, is not seen. A variant that may be null is one that is passed: only a null written in its place, beside the key, is
+/// none. A lookup in a dictionary itself is left out, since it finds what that dictionary holds. A file a theme dictionary
+/// includes, or a dictionary it holds by its class, is that variant's.
 /// </para>
 /// <para>
 /// ⚠ <b>A key markup defines outside a variant's dictionary as well, or in <c>Default</c>'s, is one the lookup may find.</b> It may
@@ -87,8 +89,8 @@ public sealed class VariantlessLookupRule : IXamlRule
                     file.Path,
                     file.RelativePath,
                     line,
-                    $"{code} looks {key} up with {call} and no theme variant, and markup defines it only for {shown}, so the lookup finds nothing, "
-                    + "whatever variant the control draws in. Pass the variant: ActualThemeVariant of the control, or of the application."));
+                    $"{code} looks {key} up with {call} and no theme variant, and markup defines it only for {shown}, so the lookup finds none of "
+                    + "those, whatever variant the control draws in. Pass the variant: ActualThemeVariant of the control, or of the application."));
             }
         }
 
@@ -103,16 +105,17 @@ public sealed class VariantlessLookupRule : IXamlRule
         {
             foreach (MethodBase method in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
             {
-                foreach ((MethodBase called, IReadOnlyList<string> literals, bool withNull) in CompiledStrings.LookupsBy(method, IsLookup))
+                foreach ((MethodBase called, IReadOnlyList<string> literals, bool nullBefore, bool nullAfter) in CompiledStrings.LookupsBy(method, IsLookup))
                 {
                     ParameterInfo[] parameters = called.GetParameters();
                     if (called.DeclaringType?.Namespace is { } home
                         && (home == "Avalonia" || home.StartsWith("Avalonia.", StringComparison.Ordinal))
                         && literals is [var key]
-                        && parameters.Any(parameter => parameter.ParameterType == typeof(object)))
+                        && Array.FindIndex(parameters, parameter => parameter.ParameterType == typeof(object)) is var keyed and >= 0
+                        && ElementTypes.Implements(called.DeclaringType, "Avalonia.Controls.IResourceProvider") is not true)
                     {
-                        bool takesVariant = parameters.Any(parameter => parameter.ParameterType.Name == "ThemeVariant");
-                        lookups.Add((CodeOf(method), called.Name, key, takesVariant && !withNull));
+                        int variant = Array.FindIndex(parameters, parameter => parameter.ParameterType.Name == "ThemeVariant");
+                        lookups.Add((CodeOf(method), called.Name, key, variant >= 0 && !(variant < keyed ? nullBefore : nullAfter)));
                     }
                 }
             }

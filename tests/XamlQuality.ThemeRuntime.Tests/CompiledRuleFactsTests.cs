@@ -50,6 +50,18 @@ public sealed class CompiledRuleFactsTests
         });
     }
 
+    /// <summary>What a binding is given decides, not the type its markup declares.</summary>
+    [AvaloniaTheory]
+    [InlineData(nameof(AsksNobody), typeof(ReportsBothWays), true)]
+    [InlineData(nameof(IDeclaredErrors), typeof(DeclaredRow), true)]
+    public void A_declared_type_shows_the_errors_of_a_derived_one_that_notifies(string declared, Type given, bool shown)
+    {
+        var box = Load<TextBox>($"<TextBox {Namespaces} x:DataType=\"local:{declared}\" Text=\"{{Binding Text}}\" />");
+        box.DataContext = Activator.CreateInstance(given);
+
+        Show(box, _ => Assert.Equal(shown, DataValidationErrors.GetHasErrors(box)));
+    }
+
     /// <summary>
     /// What a template gives a part outranks what a style with no condition sets there, however the template writes it and
     /// wherever the style is; a style with a condition outranks it.
@@ -80,6 +92,56 @@ public sealed class CompiledRuleFactsTests
     [InlineData("^.marked /template/ Border#Part", true)]
     public void A_template_outranks_a_style_nested_in_its_own_theme(string selector, bool applies) =>
         Assert.Equal(applies, Painted("Background=\"{TemplateBinding Background}\"", nested: Setting(selector, "Background"), outer: ""));
+
+    /// <summary>A style in a container query outranks the template while its container's size answers the query.</summary>
+    [AvaloniaTheory]
+    [InlineData("min-width:10", true)]
+    [InlineData("min-width:5000", false)]
+    public void A_container_query_is_a_condition(string query, bool applies)
+    {
+        UserControl view = InAContainer(
+            "<Border Name=\"Part\" Background=\"Red\" />",
+            $"<ContainerQuery Name=\"c\" Query=\"{query}\">{Setting("local|Panelled /template/ Border#Part", "Background")}</ContainerQuery>");
+
+        Show(view, _ => Assert.Equal(applies, (Part(view.GetVisualDescendants().OfType<Panelled>().Single()).Background as ISolidColorBrush)?.Color == Colors.Blue));
+    }
+
+    /// <summary>What stands first after <c>/template/</c> is the template's own, and what follows it may be what a presenter made.</summary>
+    [AvaloniaTheory]
+    [InlineData("TextBlock", "own")]
+    [InlineData("ContentPresenter TextBlock", "shown")]
+    [InlineData("ContentPresenter#Show > TextBlock", "shown")]
+    public void A_selector_past_the_first_part_reaches_what_a_presenter_shows(string selector, string reached)
+    {
+        UserControl view = InAContainer(
+            "<StackPanel><TextBlock Text=\"own\" /><ContentPresenter Name=\"Show\" Content=\"shown\" /></StackPanel>",
+            Setting($"local|Panelled /template/ {selector}", "Background"));
+
+        Show(view, _ => Assert.Equal([reached], view.GetVisualDescendants().OfType<TextBlock>()
+            .Where(text => (text.Background as ISolidColorBrush)?.Color == Colors.Blue).Select(text => text.Text)));
+    }
+
+    /// <summary>A control given a theme of its own has that one's template, so a style its default theme outranks may apply.</summary>
+    [AvaloniaFact]
+    public void A_theme_a_control_is_given_brings_a_template_of_its_own()
+    {
+        UserControl view = InAContainer("<Border Name=\"Part\" Background=\"Red\" />", Setting("local|Panelled /template/ Border#Part", "Background"));
+        ((Panelled)view.Content!).Theme = Load<ControlTheme>(
+            $"<ControlTheme {Namespaces} TargetType=\"local:Panelled\"><Setter Property=\"Template\"><ControlTemplate><Border Name=\"Part\" /></ControlTemplate></Setter></ControlTheme>");
+
+        Show(view, _ => Assert.Equal(Colors.Blue, (Part((Panelled)view.Content!).Background as ISolidColorBrush)?.Color));
+    }
+
+    /// <summary>A direct property holds what is set last, and the style is applied after the template.</summary>
+    [AvaloniaFact]
+    public void A_direct_property_holds_what_the_style_sets()
+    {
+        UserControl view = InAContainer(
+            "<ListBox Name=\"Part\" SelectedIndex=\"0\"><ListBoxItem /><ListBoxItem /></ListBox>",
+            "<Style Selector=\"local|Panelled /template/ ListBox#Part\"><Setter Property=\"SelectedIndex\" Value=\"1\" /></Style>");
+
+        Show(view, _ => Assert.Equal(1, view.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex));
+    }
 
     /// <summary>An attached property a template gives a part ranks as its own properties do.</summary>
     [AvaloniaTheory]
@@ -148,6 +210,20 @@ public sealed class CompiledRuleFactsTests
     }
 
     /// <summary>
+    /// A template binding writes back only where it says so, whatever its target binds by default, and through a converter that
+    /// only throws back it leaves the control with nothing as soon as it is shown.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("", "tag")]
+    [InlineData(", Mode=TwoWay", null)]
+    public void A_two_way_template_binding_loses_the_controls_value(string mode, string? left)
+    {
+        UserControl view = InAContainer($"<TextBox Text=\"{{TemplateBinding Tag, Converter={{x:Static local:OneWayOnly.Instance}}{mode}}}\" />", "");
+
+        Show(view, _ => Assert.Equal(left, ((Panelled)view.Content!).Tag));
+    }
+
+    /// <summary>
     /// A step through a property that is null is logged, and no fallback keeps it quiet; a null-conditional one is not, and what it
     /// yields is logged only where the target takes no null and is given nothing for one.
     /// </summary>
@@ -169,6 +245,8 @@ public sealed class CompiledRuleFactsTests
     [InlineData("IsVisible=\"{Binding !Line?.Shown}\"", true)]
     [InlineData("Width=\"{Binding Line?.Width}\"", true)]
     [InlineData("Text=\"{Binding Amount.Value}\"", true)]
+    [InlineData("Tag=\"{Binding Line.Note, Mode=OneWayToSource}\"", false)]
+    [InlineData("Tag=\"{Binding Line.Note, Mode=TwoWay}\"", true)]
     public void A_step_through_a_null_is_logged_unless_the_path_allows_it(string attribute, bool logged)
     {
         var block = Load<TextBlock>($"<TextBlock {Namespaces} x:DataType=\"local:Row\" {attribute} />");
@@ -180,6 +258,23 @@ public sealed class CompiledRuleFactsTests
         });
 
         Assert.True(logged == log.Count > 0, string.Join("\n", log));
+    }
+
+    /// <summary>An ancestor's data context is typed by what that ancestor declares, and a path through it logs no more than the cast does.</summary>
+    [AvaloniaTheory]
+    [InlineData("$parent[UserControl].DataContext.Number")]
+    [InlineData("$parent[UserControl].((local:Numbers)DataContext).Number")]
+    public void A_path_through_an_ancestors_data_context_is_compiled_and_quiet(string path)
+    {
+        Assert.Empty(Logged(() =>
+        {
+            var view = Load<UserControl>($"<UserControl {Namespaces} x:DataType=\"local:Numbers\"><TextBlock Text=\"{{Binding {path}, Mode=OneWay}}\" /></UserControl>");
+            view.DataContext = new Numbers();
+            Show(view, _ => Assert.Equal("3", ((TextBlock)view.Content!).Text));
+        }));
+
+        Assert.ThrowsAny<Exception>(() => Load<UserControl>(
+            $"<UserControl {Namespaces} x:DataType=\"local:Numbers\"><TextBlock Text=\"{{Binding {path.Replace("Number", "Missing", StringComparison.Ordinal)}}}\" /></UserControl>"));
     }
 
     /// <summary>A target whose type takes a null is given the one a null-conditional path yields.</summary>
@@ -224,6 +319,21 @@ public sealed class CompiledRuleFactsTests
             Assert.Equal(variants.EndsWith("Dark", StringComparison.Ordinal) ? "Dark" : "Default", border.FindResource(border.ActualThemeVariant, "Key"));
         });
     }
+
+    /// <summary>A dictionary asked itself, with no variant, finds what it holds for none.</summary>
+    [AvaloniaFact]
+    public void A_dictionary_asked_itself_finds_its_own()
+    {
+        var held = Load<ResourceDictionary>($"<ResourceDictionary {Namespaces}><x:String x:Key=\"Key\">own</x:String></ResourceDictionary>");
+
+        Assert.Equal("own", held.TryGetResource("Key", null, out object? found) ? found : null);
+    }
+
+    /// <summary>A control whose theme gives it <paramref name="template"/>, in a view that is a container named <c>c</c> and has <paramref name="styles"/>.</summary>
+    private static UserControl InAContainer(string template, string styles) => Load<UserControl>(
+        $"<UserControl {Namespaces} Container.Name=\"c\" Container.Sizing=\"WidthAndHeight\"><UserControl.Resources>"
+        + "<ControlTheme x:Key=\"{x:Type local:Panelled}\" TargetType=\"local:Panelled\"><Setter Property=\"Template\"><ControlTemplate>"
+        + $"{template}</ControlTemplate></Setter></ControlTheme></UserControl.Resources><UserControl.Styles>{styles}</UserControl.Styles><local:Panelled Tag=\"tag\" /></UserControl>");
 
     private static string Setting(string selector, string property) =>
         $"<Style Selector=\"{selector.Replace(">", "&gt;", StringComparison.Ordinal)}\"><Setter Property=\"{property}\" Value=\"Blue\" /></Style>";
@@ -340,6 +450,32 @@ public sealed class ReportsBothWays : AsksNobody, INotifyDataErrorInfo
     public IEnumerable GetErrors(string? propertyName) => new[] { "wrong" };
 }
 
+/// <summary>The WPF way as a contract.</summary>
+public interface IDeclaredErrors : IDataErrorInfo
+{
+    string Text { get; set; }
+}
+
+/// <summary>A row under that contract, which answers Avalonia too.</summary>
+public sealed class DeclaredRow : IDeclaredErrors, INotifyDataErrorInfo
+{
+    public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public string Text { get; set; } = "text";
+
+    public bool HasErrors => true;
+
+    public string Error => "wrong";
+
+    public string this[string columnName] => "wrong";
+
+    public IEnumerable GetErrors(string? propertyName) => new[] { "wrong" };
+}
+
 /// <summary>A source with a number to write over, and one with nowhere to write.</summary>
 public sealed class Numbers
 {
@@ -392,6 +528,8 @@ public sealed class Line
     public bool Shown => true;
 
     public double Width => 10;
+
+    public object? Note { get; set; }
 
     public Line Inner => this;
 }

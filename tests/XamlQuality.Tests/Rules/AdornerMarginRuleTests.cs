@@ -79,4 +79,25 @@ public sealed class AdornerMarginRuleTests
         Assert.Equal(0, result.Inspected);
         Assert.Empty(result.Findings);
     }
+
+    /// <summary>A badge over a corner reaches no edge the moved clip cuts.</summary>
+    [Theory]
+    [InlineData("<Border Width=\"10\" Height=\"10\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Top\" Margin=\"0,-4,-4,0\" />")]
+    [InlineData("<Border HorizontalAlignment=\"Left\" VerticalAlignment=\"Top\" Margin=\"-4,-4,0,0\" />")]
+    [InlineData("<Border Width=\"10\" MaxHeight=\"10\" Margin=\"-4\" />")]
+    public void ARootAlignedOrSizedWhereItsMarginMovesIt_IsNamedInSkipped(string root)
+    {
+        XamlRuleResult result = RunRoot(root);
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Contains("is not decided from markup", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<Border HorizontalAlignment=\"Left\" Margin=\"-4\" />", "loses 4 px of its bottom wherever")]
+    [InlineData("<Border Height=\"10\" VerticalAlignment=\"Top\" Margin=\"-4\" />", "loses 4 px of its right wherever")]
+    [InlineData("<Border HorizontalAlignment=\"Stretch\" Margin=\"-4,0\" />", "loses 4 px of its right wherever")]
+    public void ARootThatStretchesOneWay_LosesThatEdge(string root, string says) =>
+        Assert.Contains(says, Assert.Single(RunRoot(root).Findings).Message, StringComparison.Ordinal);
 }

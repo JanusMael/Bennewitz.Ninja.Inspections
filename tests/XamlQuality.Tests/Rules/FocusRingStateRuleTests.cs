@@ -99,4 +99,43 @@ public sealed class FocusRingStateRuleTests
         Assert.Equal(0, result.Inspected);
         Assert.Empty(result.Findings);
     }
+
+    /// <summary>The ring a control has as focus arrives is the fix only where every control the state's style reaches has it by then.</summary>
+    [Theory]
+    [InlineData("ToggleButton.accent", 1)]
+    [InlineData("ToggleButton:disabled", 1)]
+    [InlineData("ToolBar ToggleButton", 1)]
+    [InlineData("ToggleButton#Wifi", 1)]
+    [InlineData("ToggleButton:focus-visible", 0)]
+    [InlineData("Button, ToggleButton", 0)]
+    public void TheSameRingIsTheFix_OnlyWhereEveryControlOfTheTypeHasIt(string plain, int findings) =>
+        Assert.Equal(findings, Run($"<Style Selector=\"{plain}\">{Keyed}</Style><Style Selector=\"ToggleButton:checked\">{Keyed}</Style>").Findings.Count);
+
+    [Theory]
+    [InlineData("<StackPanel><StackPanel.Styles>PLAIN</StackPanel.Styles></StackPanel><StackPanel><StackPanel.Styles>STATE</StackPanel.Styles></StackPanel>", 1)]
+    [InlineData("<StackPanel><StackPanel.Styles>PLAIN</StackPanel.Styles><Panel><Panel.Styles>STATE</Panel.Styles></Panel></StackPanel>", 0)]
+    [InlineData("<StackPanel><StackPanel.Styles><ContainerQuery Name=\"c\" Query=\"min-width:10\">PLAIN</ContainerQuery>STATE</StackPanel.Styles></StackPanel>", 1)]
+    public void TheSameRingIsTheFix_OnlyWhereItReaches(string view, int findings) =>
+        Assert.Equal(
+            findings,
+            Run("", view.Replace("PLAIN", $"<Style Selector=\"ToggleButton\">{Keyed}</Style>", StringComparison.Ordinal)
+                .Replace("STATE", $"<Style Selector=\"ToggleButton:checked\">{Keyed}</Style>", StringComparison.Ordinal)).Findings.Count);
+
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("BasedOn=\"{StaticResource A}\"", 0)]
+    public void AnotherThemesRing_IsTheFixOnlyForOneBasedOnIt(string based, int findings) =>
+        Assert.Equal(
+            findings,
+            Run($"<ControlTheme x:Key=\"A\" TargetType=\"ToggleButton\">{Keyed}</ControlTheme>"
+                + $"<ControlTheme x:Key=\"B\" TargetType=\"ToggleButton\" {based}><Style Selector=\"^:checked\">{Keyed}</Style></ControlTheme>").Findings.Count);
+
+    [Fact]
+    public void ARingInAnotherFile_MayReachEveryView()
+    {
+        string plain = $"<Styles {MarkupFolder.Avalonia}><Style Selector=\"ToggleButton\">{Keyed}</Style></Styles>";
+
+        Assert.Empty(MarkupFolder.Analyze(
+            new FocusRingStateRule(), $"<UserControl.Styles><Style Selector=\"ToggleButton:checked\">{Keyed}</Style></UserControl.Styles>", plain).Findings);
+    }
 }

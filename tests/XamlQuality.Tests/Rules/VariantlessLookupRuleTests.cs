@@ -35,7 +35,7 @@ public sealed class VariantlessLookupRuleTests
         Assert.Equal("BNXQ1021", finding.RuleId);
         Assert.Equal(3, finding.Line);
         Assert.StartsWith(
-            "Lookups.Find looks Found up with FindResource and no theme variant, and markup defines it only for Light and Dark, so the lookup finds nothing",
+            "Lookups.Find looks Found up with FindResource and no theme variant, and markup defines it only for Light and Dark, so the lookup finds none of those",
             finding.Message, StringComparison.Ordinal);
         Assert.Equal(1, result.Inspected);
         Assert.Empty(result.Skipped);
@@ -44,14 +44,22 @@ public sealed class VariantlessLookupRuleTests
     [Theory]
     [InlineData("Tried", "Lookups.Try looks Tried up with TryFindResource")]
     [InlineData("GivenNull", "Lookups.PassNull looks GivenNull up with TryGetResource")]
+    [InlineData("NullFirst", "Lookups.PassNullFirst looks NullFirst up with FindResource")]
     [InlineData("InConstructor", "Lookups looks InConstructor up with FindResource")]
     [InlineData("InLambda", "Lookups.Later looks InLambda up with FindResource")]
     [InlineData("InIterator", "Lookups.Each looks InIterator up with FindResource")]
     public void EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote(string key, string said) =>
         Assert.StartsWith(said, Assert.Single(Run(View(key, "", "Dark")).Findings).Message, StringComparison.Ordinal);
 
-    [Fact]
-    public void ALookupThatPassesTheVariant_IsClean() => AssertClean(Run(View("Varied", "", "Light", "Dark")));
+    [Theory]
+    [InlineData("Varied")]
+    [InlineData("Guarded")]
+    [InlineData("GuardedFirst")]
+    [InlineData("Cleared")]
+    [InlineData("Either")]
+    [InlineData("EitherFirst")]
+    [InlineData("OrNull")]
+    public void ALookupThatPassesTheVariant_IsClean_WhateverNullIsNearIt(string key) => AssertClean(Run(View(key, "", "Light", "Dark")));
 
     [Theory]
     [InlineData("")]
@@ -74,6 +82,8 @@ public sealed class VariantlessLookupRuleTests
     [Theory]
     [InlineData("Computed")]
     [InlineData("OwnLookup")]
+    [InlineData("InADictionary")]
+    [InlineData("AfterAReturn")]
     [InlineData("NobodyLooksItUp")]
     public void AKeyNoLiteralLookupNames_IsNotInspected(string key) => AssertClean(Run(View(key, "", "Dark")), inspected: 0);
 

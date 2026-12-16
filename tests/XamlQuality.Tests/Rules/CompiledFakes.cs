@@ -57,6 +57,13 @@ namespace Avalonia.Controls
         bool TryGetResource(object key, ThemeVariant? theme, out object? value);
     }
 
+    /// <summary>What provides resources: a dictionary, which searches its own.</summary>
+    public interface IResourceProvider
+    {
+        /// <summary>The lookup in it.</summary>
+        bool TryGetResource(object key, ThemeVariant? theme, out object? value);
+    }
+
     /// <summary>The lookups by name, shaped like the framework's: the overloads with no variant pass none.</summary>
     public static class ResourceNodeExtensions
     {
@@ -68,6 +75,13 @@ namespace Avalonia.Controls
 
         /// <summary>With no variant.</summary>
         public static bool TryFindResource(this IResourceHost control, object key, out object? value)
+        {
+            value = null;
+            return false;
+        }
+
+        /// <summary>With one.</summary>
+        public static bool TryFindResource(this IResourceHost control, object key, ThemeVariant? theme, out object? value)
         {
             value = null;
             return false;
@@ -89,6 +103,39 @@ namespace XamlQuality.Tests.Rules.CompiledFakes
 
     /// <summary>Inherits that.</summary>
     public sealed class AsksNobodyEither : AsksNobodyModel;
+
+    /// <summary>Says the same as a contract, for rows that may say more.</summary>
+    public interface IRowErrors : IDataErrorInfo;
+
+    /// <summary>Says the same, and one derived from it says more.</summary>
+    public class SharedModel : AsksNobodyBase;
+
+    /// <summary>What it and the contract are made of.</summary>
+    public abstract class AsksNobodyBase : IDataErrorInfo
+    {
+        /// <inheritdoc />
+        public string Error => string.Empty;
+
+        /// <inheritdoc />
+        public string this[string columnName] => string.Empty;
+    }
+
+    /// <summary>The one that says more.</summary>
+    public sealed class NotifyingRow : SharedModel, IRowErrors, INotifyDataErrorInfo
+    {
+        /// <inheritdoc />
+        public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged
+        {
+            add { }
+            remove { }
+        }
+
+        /// <inheritdoc />
+        public bool HasErrors => false;
+
+        /// <inheritdoc />
+        public IEnumerable GetErrors(string? propertyName) => Array.Empty<string>();
+    }
 
     /// <summary>Reports errors the way Avalonia asks.</summary>
     public class NotifiesModel : INotifyDataErrorInfo
@@ -323,6 +370,54 @@ namespace XamlQuality.Tests.Rules.CompiledFakes
 
         /// <summary>With the variant.</summary>
         public static object? PassVariant(IResourceHost host) => host.FindResource(host.ActualThemeVariant, "Varied");
+
+        /// <summary>With a null first, where that overload takes the variant.</summary>
+        public static object? PassNullFirst(IResourceHost host) => host.FindResource(null, "NullFirst");
+
+        /// <summary>With the variant, after a null that is returned.</summary>
+        public static object? Guarded(IResourceHost? host, ThemeVariant variant)
+        {
+            if (host is null)
+            {
+                return null;
+            }
+
+            return host.TryGetResource("Guarded", variant, out object? value) ? value : null;
+        }
+
+        /// <summary>The same, where the variant goes first.</summary>
+        public static object? GuardedFirst(IResourceHost? host, ThemeVariant variant) => host is null ? null : host.FindResource(variant, "GuardedFirst");
+
+        /// <summary>With the variant, after a null kept in what the value goes to.</summary>
+        public static object? Cleared(IResourceHost host, ThemeVariant variant)
+        {
+            object? value = null;
+            return host.TryFindResource("Cleared", variant, out value) ? value : value;
+        }
+
+        /// <summary>With a variant that may be null.</summary>
+        public static object? Either(IResourceHost host, ThemeVariant variant, bool dark) =>
+            host.TryGetResource("Either", dark ? variant : null, out object? value) ? value : null;
+
+        /// <summary>The same, the null on the other side and the variant first.</summary>
+        public static object? EitherFirst(IResourceHost host, ThemeVariant variant, bool dark) => host.FindResource(dark ? null : variant, "EitherFirst");
+
+        /// <summary>With a variant, or the null that stands in for none.</summary>
+        public static object? OrNull(IResourceHost host, ThemeVariant? variant) => host.FindResource(variant ?? null, "OrNull");
+
+        /// <summary>In a dictionary, which holds its own.</summary>
+        public static object? InADictionary(IResourceProvider held) => held.TryGetResource("InADictionary", null, out object? value) ? value : null;
+
+        /// <summary>With a key it is given, after another literal that is returned.</summary>
+        public static object? AfterAReturn(IResourceHost host, object? key)
+        {
+            if (key is null)
+            {
+                return "AfterAReturn";
+            }
+
+            return host.FindResource(key);
+        }
 
         /// <summary>In a lambda.</summary>
         public static Func<object?> Later(IResourceHost host) => () => host.FindResource("InLambda");

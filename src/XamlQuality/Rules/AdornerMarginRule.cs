@@ -20,6 +20,11 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <c>AdornerLayer.IsClipEnabled</c> to <c>False</c>, which has no such clip.
 /// </para>
 /// <para>
+/// ⚠ <b>And only a root that stretches reaches the edge that is cut.</b> A badge aligned to a corner was measured drawn whole
+/// with the margin that moves it over the corner. So a root with an alignment or a size of its own along the way its margin
+/// moves it is named in <c>Skipped</c>.
+/// </para>
+/// <para>
 /// ⚠ <b>Every adorner markup writes.</b> The root of a <c>FocusAdornerTemplate</c>, of a <c>Template</c> given to
 /// <c>FocusAdorner</c>, <c>DefaultFocusAdorner</c> or <c>AdornerLayer.Adorner</c>, and the control written in an
 /// <c>AdornerLayer.Adorner</c> element. A margin that is a resource or a binding is named in <c>Skipped</c>.
@@ -70,6 +75,19 @@ public sealed class AdornerMarginRule : IXamlRule
                     continue;
                 }
 
+                bool right = left < 0 && Stretches(root, "Horizontal", "Width");
+                bool bottom = top < 0 && Stretches(root, "Vertical", "Height");
+                if (!right && !bottom && (left < 0 || top < 0))
+                {
+                    skipped.Add(new XamlSkip(
+                        $"{root.Name.LocalName} in an adorner",
+                        $"Its Margin is {margin}, which moves the clip Avalonia gives it, and whether one aligned or sized as it is reaches "
+                        + "the edge that cuts is not decided from markup.",
+                        file.RelativePath,
+                        ThemeReader.LineOf(root)));
+                    continue;
+                }
+
                 inspected++;
                 if (left >= 0 && top >= 0)
                 {
@@ -78,8 +96,8 @@ public sealed class AdornerMarginRule : IXamlRule
 
                 string cut = string.Join(" and ", new[]
                 {
-                    left < 0 ? $"{Pixels(left)} px of its right" : null,
-                    top < 0 ? $"{Pixels(top)} px of its bottom" : null,
+                    right ? $"{Pixels(left)} px of its right" : null,
+                    bottom ? $"{Pixels(top)} px of its bottom" : null,
                 }.OfType<string>());
                 findings.Add(new XamlFinding(
                     Id,
@@ -94,6 +112,10 @@ public sealed class AdornerMarginRule : IXamlRule
 
         return new XamlRuleResult(findings, inspected) { Skipped = skipped };
     }
+
+    /// <summary>Whether a root fills what it is given along an axis: it sets no alignment there but <c>Stretch</c>, and no size.</summary>
+    private static bool Stretches(XElement root, string axis, string size) =>
+        Written(root, axis + "Alignment") is null or "Stretch" && Written(root, size) is null && Written(root, "Max" + size) is null;
 
     private static bool IsAdornerRoot(XElement element)
     {

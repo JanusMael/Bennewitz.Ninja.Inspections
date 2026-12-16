@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Reflection;
+using System.Xml.Linq;
 
 namespace Bennewitz.Ninja.XamlQuality.Rules;
 
@@ -21,7 +23,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>Only a path of two steps or more after its start is inspected</b>, since one with fewer steps through nothing. An ancestor,
 /// a named element, what a <c>RelativeSource</c> finds and the data context of any of them are starts, as the data type in scope is,
-/// and whether there is one to start at is not asked. One that steps through an indexer, an attached property or a cast, or starts at
+/// and whether there is one to start at is not asked. An ancestor's data context is typed by what its markup declares for it, as
+/// the compiler types it. A binding that is <c>OneWayToSource</c> logs no null, and is not inspected. One that steps through an indexer, an attached property or a cast, or starts at
 /// a named element or another source, is named in <c>Skipped</c>, and so is one whose data type is not known. A
 /// <c>{ReflectionBinding}</c>, whose path no type declares, is <c>BNXQ1012</c>'s, and a binding inside a <c>MultiBinding</c> is
 /// left out.
@@ -49,7 +52,7 @@ public sealed class NullablePathStepRule : IXamlRule
         foreach (BindingUse use in context.ParsedFiles.Where(Owner.IsAvaloniaMarkup).SelectMany(BindingUse.In))
         {
             string path = use.Path.TrimStart('!', ' ');
-            if (!use.IsCompiled || StartOf(path) is not { Steps.Length: > 1 } start)
+            if (!use.IsCompiled || use.Mode == "OneWayToSource" || StartOf(path) is not { Steps.Length: > 1 } start)
             {
                 continue;
             }
@@ -77,8 +80,9 @@ public sealed class NullablePathStepRule : IXamlRule
     /// <summary>Where a path starts, beside the data type in scope, and the steps it takes from there, each as it is written.</summary>
     /// <param name="Element">The element it starts at, as <c>$parent[T]</c>, <c>$self</c> or <c>#name</c>, or <c>null</c>.</param>
     /// <param name="Cast">The type it takes that element's data context, or the one in scope, as; or <c>null</c>.</param>
+    /// <param name="OfContext">Whether it starts at that element's data context, without a cast.</param>
     /// <param name="Steps">The steps after that.</param>
-    private sealed record PathStart(string? Element, string? Cast, string[] Steps);
+    private sealed record PathStart(string? Element, string? Cast, bool OfContext, string[] Steps);
 
     private static PathStart StartOf(string path)
     {
@@ -109,8 +113,11 @@ public sealed class NullablePathStepRule : IXamlRule
             next++;
         }
 
+        bool ofContext = element is not null && cast is null && next < segments.Count && segments[next].TrimEnd('?') == "DataContext";
+        next += ofContext ? 1 : 0;
+
         // A path of "." alone is the data itself.
-        return new PathStart(element, cast, [.. segments.Skip(next).Where(segment => segment.Length > 0)]);
+        return new PathStart(element, cast, ofContext, [.. segments.Skip(next).Where(segment => segment.Length > 0)]);
     }
 
     /// <summary>What is wrong with a path, if anything is; or why it is not read.</summary>
@@ -197,6 +204,14 @@ public sealed class NullablePathStepRule : IXamlRule
                 return (null, $"it starts at what its {source.Name} gives, whose type is not read");
             }
 
+            if (start.OfContext)
+            {
+                (Type? held, _, string? why) = AncestorOf(use, start.Element!, types, paths) is { } ancestor
+                    ? paths.DataTypeAt(ancestor, use.File)
+                    : (null, null, $"it starts at the data context of {start.Element}, whose type is not read");
+                return (held, why);
+            }
+
             switch (start.Element)
             {
                 case null:
@@ -206,7 +221,7 @@ public sealed class NullablePathStepRule : IXamlRule
                     return (type, unknown);
                 case "$self" when !use.InASetter:
                     return BindingUse.TypeOf(types, use.Target) is { } self ? (self, null) : (null, $"{use.Target.Name.LocalName} {CompiledPaths.Unresolved}");
-                case ['$', 'p', 'a', 'r', 'e', 'n', 't', '[', .. var ancestor, ']'] when ancestor.Split([';', ','])[0].Trim() is { Length: > 0 } and var kind && !char.IsDigit(kind[0]):
+                case var element when AncestorType(element) is var (kind, _):
                     named = kind;
                     break;
                 default:
@@ -215,5 +230,46 @@ public sealed class NullablePathStepRule : IXamlRule
         }
 
         return paths.TypeOf(named, use.At) is { } found ? (found, null) : (null, $"{named} {CompiledPaths.Unresolved}");
+    }
+
+    /// <summary>The type and the level <c>$parent[T]</c> or <c>$parent[T;2]</c> names; <c>null</c> for a start that names no ancestor's type.</summary>
+    private static (string Type, int Level)? AncestorType(string element)
+    {
+        if (element is not ['$', 'p', 'a', 'r', 'e', 'n', 't', '[', .. var inside, ']'])
+        {
+            return null;
+        }
+
+        string[] parts = inside.Split([';', ',']);
+        string type = parts[0].Trim();
+        return type.Length == 0 || char.IsDigit(type[0]) ? null
+            : (type, parts.Length > 1 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int level) ? level : 0);
+    }
+
+    /// <summary>
+    /// The element around a binding's target that <c>$parent[T]</c> names, as the XAML compiler finds it at 12.1.3: among the
+    /// elements it is written inside, the one of that type or derived from it at that level. <c>null</c> where markup does not show it.
+    /// </summary>
+    private static XElement? AncestorOf(BindingUse use, string element, ElementTypes types, CompiledPaths paths)
+    {
+        if (use.InASetter || AncestorType(element) is not var (name, level) || paths.TypeOf(name, use.At) is not { } wanted)
+        {
+            return null;
+        }
+
+        foreach (XElement ancestor in use.Target.Ancestors().Where(around => !around.Name.LocalName.Contains('.', StringComparison.Ordinal)))
+        {
+            if (BindingUse.TypeOf(types, ancestor) is not { } type)
+            {
+                return null;
+            }
+
+            if (ElementTypes.IsAssignable(wanted, type) && level-- == 0)
+            {
+                return ancestor;
+            }
+        }
+
+        return null;
     }
 }

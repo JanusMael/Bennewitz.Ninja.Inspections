@@ -90,6 +90,8 @@ public sealed class NullablePathStepRuleTests
     [InlineData("Value=\"{Binding #Other.Value}\"")]
     [InlineData("Value=\"{Binding $parent[m:Display].((m:StepRow)DataContext).Line}\"")]
     [InlineData("Value=\"{Binding Value, ElementName=Other}\"")]
+    [InlineData("Value=\"{Binding Line.Name, Mode=OneWayToSource}\"")]
+    [InlineData("Value=\"{Binding $parent[m:Display].DataContext.Line}\"")]
     [InlineData("Value=\"{ReflectionBinding Line.Name}\"")]
     [InlineData("x:CompileBindings=\"False\" Value=\"{Binding Line.Name}\"")]
     public void APathWithNoStepToTake_OrThatIsNotCompiled_IsNotInspected(string attributes) => AssertNothing(Row(attributes));
@@ -100,6 +102,8 @@ public sealed class NullablePathStepRuleTests
     [InlineData("Value=\"{Binding Sure.(m:Attached.Shown).X}\"", "(m:Attached.Shown) is more than a property's name")]
     [InlineData("Value=\"{Binding Nowhere.Name}\"", "StepRow has no public property Nowhere that can be read")]
     [InlineData("Value=\"{Binding #Other.Row.Line}\"", "it starts at #Other, whose type is not read")]
+    [InlineData("Value=\"{Binding $self.DataContext.Line.Name}\"", "it starts at the data context of $self, whose type is not read")]
+    [InlineData("Value=\"{Binding $parent[m:Gauge].DataContext.Line.Name}\"", "it starts at the data context of $parent[m:Gauge], whose type is not read")]
     [InlineData("Value=\"{Binding $parent.Row.Line}\"", "it starts at $parent, whose type is not read")]
     [InlineData("Value=\"{Binding $parent[1].Row.Line}\"", "it starts at $parent[1], whose type is not read")]
     [InlineData("Value=\"{Binding Row.Line, ElementName=Other}\"", "it starts at what its ElementName gives")]
@@ -142,4 +146,20 @@ public sealed class NullablePathStepRuleTests
     [Fact]
     public void WpfMarkup_IsLeftOut() =>
         AssertNothing(Run("<StackPanel />", $"<TextBox {MarkupFolder.Wpf} Text=\"{{Binding Line.Name}}\" />"));
+
+    /// <summary>The compiler types an ancestor's data context by what the ancestor declares, so a path through one has its first step after it.</summary>
+    [Theory]
+    [InlineData("$parent[m:Entry].DataContext.Name.Length", 0)]
+    [InlineData("$parent[m:Entry].DataContext.Next.Name", 1)]
+    [InlineData("$parent[m:Display].DataContext.Next.Name", 1)]
+    [InlineData("$parent[m:Display;1].DataContext.Line.Name", 1)]
+    [InlineData("$parent[m:Display;1].DataContext.Sure.Name", 0)]
+    public void AnAncestorsDataContext_IsTypedByWhatTheAncestorDeclares(string path, int findings)
+    {
+        XamlRuleResult result = Run($"<m:Display x:DataType=\"m:StepRow\"><m:Entry x:DataType=\"m:StepLine\"><m:Gauge Tag=\"{{Binding {path}}}\" /></m:Entry></m:Display>");
+
+        Assert.Equal(findings, result.Findings.Count);
+        Assert.Empty(result.Skipped);
+        Assert.Equal(1, result.Inspected);
+    }
 }

@@ -343,12 +343,15 @@ internal static class StyleSelectors
     /// </summary>
     /// <remarks>
     /// ⚠ <b>Alternative by alternative.</b> Avalonia's <c>OrSelector</c> at 12.1.3 gives a style no activator for a control
-    /// one alternative matches outright, whatever the others ask for. What stands between <c>/template/</c> and the part only
-    /// narrows which parts it picks, and is passed over.
+    /// one alternative matches outright, whatever the others ask for. One with anything between <c>/template/</c> and the part
+    /// is not read: only what stands first after it must be the template's own, so <c>ContentPresenter TextBlock</c> was
+    /// measured reaching the text a presenter made, and not the one the template holds. A style in a <c>ContainerQuery</c>
+    /// asks for what its query does, which ranks it as a condition.
     /// </remarks>
     internal static IEnumerable<(string Written, TemplateAim? Aim)> AimsOf(XElement style)
     {
-        if (style.Attribute("Selector")?.Value is not { } selector || (style.Parent is { Name.LocalName: "Style" } outer && IsConditional(outer)))
+        if (style.Attribute("Selector")?.Value is not { } selector || InAQuery(style)
+            || (style.Parent is { Name.LocalName: "Style" } outer && IsConditional(outer)))
         {
             yield break;
         }
@@ -364,7 +367,7 @@ internal static class StyleSelectors
 
             string written = alternative.Trim();
             (string? part, bool partIsIs, string qualifiers) = Split(compounds[^1]);
-            if (template == 0 || template == compounds.Count - 1 || compounds.LastIndexOf(Template) != template
+            if (template == 0 || template != compounds.Count - 2
                 || (qualifiers.Length > 0 && !(qualifiers[0] == '#' && IsClassName(qualifiers[1..]))))
             {
                 yield return (written, null);
@@ -377,6 +380,49 @@ internal static class StyleSelectors
                 yield return (written, host is var (type, isIs) ? new TemplateAim(type, isIs, part, partIsIs, name) : null);
             }
         }
+    }
+
+    /// <summary>Whether a style is in a <c>ContainerQuery</c>, and applies only while its container's size answers it.</summary>
+    private static bool InAQuery(XElement style) => style.Ancestors().Any(ancestor => ancestor.Name.LocalName == "ContainerQuery");
+
+    /// <summary>
+    /// The types a style styles whatever state they are in once they have keyboard focus, each as <see cref="SubjectsOf"/>
+    /// names it: those of the alternatives of its selector, and of the styles it is nested in, that are a type alone, or a type
+    /// and the states keyboard focus brings.
+    /// </summary>
+    internal static IReadOnlyList<string> FocusedSubjectsOf(XElement style)
+    {
+        if (InAQuery(style))
+        {
+            return [];
+        }
+
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return ControlThemes.TargetTypeOf(style) is { } target ? [target] : [];
+        }
+
+        List<string> subjects = [];
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            if (Compounds(alternative).ToList() is not [var only])
+            {
+                continue;
+            }
+
+            if (only.StartsWith('^'))
+            {
+                subjects.AddRange(BroughtByFocus(only[1..]) && style.Parent is { } parent ? FocusedSubjectsOf(parent) : []);
+            }
+            else if (Split(only) is ({ } type, var isIs, var qualifiers) && BroughtByFocus(qualifiers))
+            {
+                subjects.Add(isIs ? $":is({type})" : type);
+            }
+        }
+
+        return subjects;
+
+        static bool BroughtByFocus(string qualifiers) => qualifiers is "" or ":focus" or ":focus-visible" or ":focus-within";
     }
 
     /// <summary>The controls a compound before <c>/template/</c> picks, each <c>null</c> in its type for the one a <c>ControlTheme</c> targets, or <c>null</c> where it is not read.</summary>

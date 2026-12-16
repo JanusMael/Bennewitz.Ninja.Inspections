@@ -92,4 +92,9 @@ public sealed class ToggleSwitchCommandRuleTests
         Assert.Equal(0, Run(Content).Inspected);
         Assert.Single(Run(Content, "PowerSwitch").Findings);
     }
+
+    [Fact]
+    public void AnotherFrameworksSwitch_IsLeftOut() =>
+        Assert.Equal(0, MarkupFolder.Analyze(
+            new ToggleSwitchCommandRule(), "<StackPanel />", $"<StackPanel {MarkupFolder.Wpf}><ToggleSwitch Command=\"{{Binding Apply}}\" /></StackPanel>").Inspected);
 }

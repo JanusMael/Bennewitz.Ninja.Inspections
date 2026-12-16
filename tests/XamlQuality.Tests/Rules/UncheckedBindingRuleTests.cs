@@ -73,4 +73,22 @@ public sealed class UncheckedBindingRuleTests
 
         Assert.Equal(0, folder.Run(new UncheckedBindingRule()).Inspected);
     }
+
+    [Theory]
+    [InlineData("<TextBlock Text=\"{ReflectionBinding}\" />")]
+    [InlineData("<TextBlock Text=\"{ReflectionBinding Path=., Mode=OneWay}\" />")]
+    [InlineData("<TextBlock x:CompileBindings=\"False\" Text=\"{Binding}\" />")]
+    [InlineData("<TextBlock><TextBlock.Text><ReflectionBinding /></TextBlock.Text></TextBlock>")]
+    [InlineData("<TextBlock><TextBlock.Text><ReflectionBinding Path=\".\" /></TextBlock.Text></TextBlock>")]
+    public void ABindingWithNoPath_HasNoneToBeWrong(string content)
+    {
+        XamlRuleResult result = Run(content);
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+    }
+
+    [Fact]
+    public void APathWrittenAsAnElement_IsOne() =>
+        Assert.Single(Run("<TextBlock><TextBlock.Text><ReflectionBinding><ReflectionBinding.Path>Title</ReflectionBinding.Path></ReflectionBinding></TextBlock.Text></TextBlock>").Findings);
 }

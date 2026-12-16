@@ -22,7 +22,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// a base type, as <c>:is(Button)</c> does, may be written for other buttons, and is named in <c>Skipped</c>.
 /// </para>
 /// <para>
-/// ⛔ <b>Only markup.</b> A command set in code is not seen, nor a subclass of the switch, whose name is passed to
+/// ⛔ <b>Only Avalonia's markup.</b> Another framework's switch may not drag so. A command set in code is not seen, nor a subclass of the switch, whose name is passed to
 /// <see cref="ToggleSwitchCommandRule(IEnumerable{string})"/>.
 /// </para>
 /// </remarks>
@@ -68,7 +68,7 @@ public sealed class ToggleSwitchCommandRule : IXamlRule
         List<XamlSkip> skipped = [];
         int inspected = 0;
 
-        foreach (XamlFile file in context.ParsedFiles)
+        foreach (XamlFile file in context.ParsedFiles.Where(Owner.IsAvaloniaMarkup))
         {
             foreach (XElement element in file.Document!.Descendants())
             {

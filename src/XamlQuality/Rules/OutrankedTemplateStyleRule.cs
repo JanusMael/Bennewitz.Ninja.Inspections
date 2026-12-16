@@ -23,7 +23,10 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>What markup does not decide is named in <c>Skipped</c></b>: a control whose theme the scan does not hold, as a framework's
 /// is not; one picked by a base type; one a style or an element gives a template of its own; a selector that picks nothing in the
-/// templates read, which leaves what a nested template holds unread; and a property written after an owner on one side alone.
+/// templates read, which leaves what a nested template holds unread; one that names anything between <c>/template/</c> and the
+/// part, which may reach what a presenter shows there; a control an element or a style gives a theme the scan does not hold;
+/// and a property written after an owner on one side alone, or on a part whose type does not resolve, since a direct property
+/// holds whatever is set last. A style in a <c>ContainerQuery</c> has a condition, and was measured winning.
 /// </para>
 /// </remarks>
 public sealed class OutrankedTemplateStyleRule : IXamlRule
@@ -82,8 +85,8 @@ public sealed class OutrankedTemplateStyleRule : IXamlRule
                         {
                             skipped.Add(new XamlSkip(
                                 $"Style {written}",
-                                $"It sets {property}, and the template gives the part a property of that name after another owner or one "
-                                + "that is not a styled property, so whether the template outranks it is not decided from markup.",
+                                $"It sets {property}, and the template gives the part a property of that name after another owner, or one "
+                                + "not known to be a styled property, so whether the template outranks it is not decided from markup.",
                                 file.RelativePath, ThemeReader.LineOf(setter)));
                         }
                         else
@@ -121,6 +124,7 @@ public sealed class OutrankedTemplateStyleRule : IXamlRule
         private readonly ThemeReader _themes;
         private readonly Definition[] _all;
         private readonly HashSet<string> _templated;
+        private readonly HashSet<string> _themedElsewhere;
 
         internal Analysis(XamlScanContext context)
         {
@@ -131,6 +135,11 @@ public sealed class OutrankedTemplateStyleRule : IXamlRule
             _templated = new HashSet<string>(
                 context.ParsedFiles.SelectMany(file => file.Document!.Descendants())
                     .Where(element => element.Name.LocalName != "Setter" && ThemeReader.MaySet(element, "Template"))
+                    .Select(element => element.Name.LocalName),
+                StringComparer.Ordinal);
+            _themedElsewhere = new HashSet<string>(
+                context.ParsedFiles.SelectMany(file => file.Document!.Descendants()
+                        .Where(element => element.Name.LocalName != "Setter" && ThemesGiven(element, file).Any(IsElsewhere)))
                     .Select(element => element.Name.LocalName),
                 StringComparer.Ordinal);
         }
@@ -211,16 +220,18 @@ public sealed class OutrankedTemplateStyleRule : IXamlRule
             }
 
             string? owner = Beyond(ResourceScope.OwnerOf(written, setter)?.Local);
-            return !spellings.Any(spelling => Beyond(OwnerIn(spelling.Local)) == owner) || IsDirect() ? null : true;
+            return !spellings.Any(spelling => Beyond(OwnerIn(spelling.Local)) == owner) || !IsStyled() ? null : true;
 
             static string? OwnerIn(string name) => name.LastIndexOf('.') is var dot and > 0 ? name[..dot] : null;
 
             string? Beyond(string? name) => name == part.Name.LocalName ? null : name;
 
-            // A direct property holds one value, which whoever sets it last sets.
-            bool IsDirect() =>
-                owner is null && BindingUse.TypeOf(_types, part) is { } type
-                && _types.OwnPropertyOf(type, property).Property?.GetType().Name.StartsWith("DirectProperty", StringComparison.Ordinal) is true;
+            // A direct property holds one value, which whoever sets it last sets. One after an owner the part does not derive from is attached.
+            bool IsStyled() =>
+                BindingUse.TypeOf(_types, part) is { } type
+                && ((owner is not null && ElementTypes.InChain(type, owner) is null)
+                    || _types.OwnPropertyOf(type, property) is (true, var held)
+                    && held?.GetType().Name.StartsWith("DirectProperty", StringComparison.Ordinal) is not true);
         }
 
         /// <summary>The themes a control named in a selector outside a theme may have.</summary>
@@ -236,11 +247,34 @@ public sealed class OutrankedTemplateStyleRule : IXamlRule
                 return (null, host, $"markup in the scan gives {CompiledPaths.A(host)} a template of its own");
             }
 
+            if (_themedElsewhere.Contains(host)
+                || _scope.StylesSetting([host], "Theme").Any(given => IsElsewhere(ThemeReader.ValueOf(given.Setter, given.File))))
+            {
+                return (null, host, $"markup in the scan gives {CompiledPaths.A(host)} a theme the scan does not hold");
+            }
+
             Lookup lookup = _scope.Find(ResourceScope.ImplicitKey(host), style);
             bool its = lookup.Reach == Reach.Found
                 || (lookup.Reach == Reach.MayReach && _types.Resolve(host).Type is { } type && _types.IsSupplied(type));
             Definition[] themes = [.. _all.Where(theme => ControlThemes.TargetTypeOf(theme.Element) == host)];
             return its && themes.Length > 0 ? (themes, host, null) : (null, host, $"the scanned markup holds no theme {host} has by default");
+        }
+
+        /// <summary>What an element gives its own <c>Theme</c>, in any spelling.</summary>
+        private static IEnumerable<Setting> ThemesGiven(XElement element, XamlFile file) =>
+            element.Attributes().Where(attribute => attribute.Name.Namespace != Xaml && ResourceScope.PropertyName(attribute.Name.LocalName) == "Theme")
+                .Select(attribute => new Setting(attribute.Value, null, file, element))
+                .Concat(element.Elements().Where(child => child.Name.LocalName.EndsWith(".Theme", StringComparison.Ordinal))
+                    .Select(child => new Setting(child.Elements().Any() ? null : child.Value, child.Elements().FirstOrDefault(), file, child)));
+
+        /// <summary>Whether a <c>Theme</c> is given one the scanned markup does not define.</summary>
+        private bool IsElsewhere(Setting given)
+        {
+            string? key = given.Element is { } element
+                ? element.Attribute("ResourceKey")?.Value is { } named ? ResourceScope.NormalizeKey(named) : null
+                : ResourceScope.ReferencedKey(given.Text!);
+            return !(given.Element?.Name.LocalName is "ControlTheme" or "Null" or "NullExtension" || (given.Text is { } text && ThemeReader.IsNull(text)))
+                   && (key is null || _scope.DefinitionsOf(key).Count == 0);
         }
 
         /// <summary>The theme a style is nested in, and those based on it, which hold its styles too.</summary>

@@ -188,35 +188,49 @@ internal static class CompiledStrings
 
     /// <summary>
     /// Every call <paramref name="method"/> makes to one <paramref name="wanted"/> accepts, each with the string literals
-    /// loaded since the call before it and whether a <c>null</c> was. Empty when the method has no IL body.
+    /// loaded since the call before it, whether a <c>null</c> was loaded straight before the last of them, and whether one was
+    /// straight after. Empty when the method has no IL body.
     /// </summary>
     /// <remarks>
     /// ⚠ <b>What was loaded since the call before is what this call is given, for a call whose arguments are literals, locals
     /// and fields.</b> An argument that a call of its own works out, as a property is read, starts that afresh, so a literal
-    /// before it is not seen.
+    /// before it is not seen. A <c>null</c> is read only beside the literal, where it is an argument of the same call: one
+    /// loaded anywhere else is a comparison's, a local's or an earlier return's.
     /// </remarks>
-    internal static IReadOnlyList<(MethodBase Called, IReadOnlyList<string> Literals, bool Null)> LookupsBy(MethodBase method, Func<string, bool> wanted)
+    internal static IReadOnlyList<(MethodBase Called, IReadOnlyList<string> Literals, bool NullBefore, bool NullAfter)> LookupsBy(MethodBase method, Func<string, bool> wanted)
     {
         if (BodyOf(method) is not { } il)
         {
             return [];
         }
 
-        List<(MethodBase Called, IReadOnlyList<string> Literals, bool Null)> lookups = [];
+        List<(MethodBase Called, IReadOnlyList<string> Literals, bool NullBefore, bool NullAfter)> lookups = [];
         List<string> literals = [];
-        bool withNull = false;
+        bool nullBefore = false;
+        bool nullAfter = false;
+        OpCode last = OpCodes.Nop;
+        OpCode beforeLast = OpCodes.Nop;
         foreach ((OpCode code, int operand) in Instructions(il))
         {
+            if (code == OpCodes.Nop)
+            {
+                continue;
+            }
+
             if (code.OperandType == OperandType.InlineString && operand + 4 <= il.Length)
             {
                 if (Resolve(() => method.Module.ResolveString(BitConverter.ToInt32(il, operand))) is { } value)
                 {
                     literals.Add(value);
                 }
+
+                // One arm of a conditional ends in a branch past the other, so a null straight after one is only one arm's.
+                nullBefore = last == OpCodes.Ldnull && beforeLast.FlowControl != FlowControl.Branch && beforeLast != OpCodes.Pop;
+                nullAfter = false;
             }
             else if (code == OpCodes.Ldnull)
             {
-                withNull = true;
+                nullAfter |= last == OpCodes.Ldstr;
             }
             else if (code.FlowControl == FlowControl.Call && operand + 4 <= il.Length)
             {
@@ -225,15 +239,24 @@ internal static class CompiledStrings
                     && Resolve(() => method.Module.ResolveMethod(BitConverter.ToInt32(il, operand))) is { } called
                     && wanted(called.Name))
                 {
-                    lookups.Add((called, [.. literals], withNull));
+                    lookups.Add((called, [.. literals], nullBefore, nullAfter));
                 }
 
                 literals.Clear();
-                withNull = false;
             }
+            else if (code.FlowControl is FlowControl.Return or FlowControl.Throw || (code.FlowControl == FlowControl.Branch && Stores(last)))
+            {
+                // Unoptimised code returns by storing the value and branching to the one return.
+                literals.Clear();
+            }
+
+            (beforeLast, last) = (last, code);
         }
 
         return lookups;
+
+        static bool Stores(OpCode code) =>
+            code.StackBehaviourPush == StackBehaviour.Push0 && code.StackBehaviourPop is StackBehaviour.Pop1 or StackBehaviour.Popref_pop1;
     }
 
     /// <summary>

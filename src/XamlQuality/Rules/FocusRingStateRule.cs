@@ -15,7 +15,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>The states focus itself brings are not reported.</b> <c>:focus</c>, <c>:focus-visible</c> and
 /// <c>:focus-within</c> hold by the time the ring is built, and each was measured giving its ring. Nor is
-/// <c>:disabled</c>, under which a control has no focus, a place among siblings, or an orientation.
+/// <c>:disabled</c>, under which a control has no focus, a place among siblings, or <c>:horizontal</c> and <c>:vertical</c>.
 /// </para>
 /// <para>
 /// ⚠ <b>A class is reported where markup switches it.</b> A class written once on a control picks one ring for good,
@@ -25,7 +25,9 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>A state that gives the same ring is the fix, not the defect.</b> Where a theme outside the scan varies a ring by
 /// state, the way to one ring is to set it both plainly and under that state. So a setter that names the resource a
-/// plain style for the same controls names is silent.
+/// plain style for the same controls names is silent. Plain is the type alone, or with a state focus brings: one for a class,
+/// or for <c>:disabled</c>, leaves the ring a control has when focus arrives as it was, and was measured doing so. And it
+/// must reach what the state's does: from the same element's styles or one around it, or the same theme.
 /// </para>
 /// <para>
 /// ⛔ <b>Only markup in the scan.</b> A ring a framework theme varies, as Semi's <c>ToggleButton</c>'s does, is not seen.
@@ -65,12 +67,11 @@ public sealed class FocusRingStateRule : IXamlRule
             }
         }
 
-        HashSet<(string Subject, string Ring)> plain =
+        List<(string Subject, string Ring, XamlFile File, XElement Style)> plain =
         [
-            .. setters.Where(entry => entry.Condition is null)
-                .SelectMany(entry => RingOf(entry.Setter, entry.File) is { } ring
-                    ? StyleSelectors.SubjectsOf(entry.Style).Select(subject => (subject, ring))
-                    : []),
+            .. setters.SelectMany(entry => RingOf(entry.Setter, entry.File) is { } ring
+                ? StyleSelectors.FocusedSubjectsOf(entry.Style).Select(subject => (subject, ring, entry.File, entry.Style))
+                : []),
         ];
 
         List<XamlFinding> findings = [];
@@ -79,7 +80,7 @@ public sealed class FocusRingStateRule : IXamlRule
             if (condition is null
                 || (RingOf(setter, file) is { } ring
                     && StyleSelectors.SubjectsOf(style) is { Count: > 0 } subjects
-                    && subjects.All(subject => plain.Contains((subject, ring)))))
+                    && subjects.All(subject => plain.Any(given => given.Subject == subject && given.Ring == ring && Reaches(given.File, given.Style, file, style)))))
             {
                 continue;
             }
@@ -95,6 +96,22 @@ public sealed class FocusRingStateRule : IXamlRule
         }
 
         return new XamlRuleResult(findings, setters.Count);
+    }
+
+    /// <summary>Whether a plain style reaches the controls one under a state does, as far as markup shows it.</summary>
+    private static bool Reaches(XamlFile plainFile, XElement plain, XamlFile file, XElement style)
+    {
+        if (ThemeAround(plain) is { } theme)
+        {
+            return ThemeAround(style) is not { } own || own == theme || own.Attribute("BasedOn") is not null;
+        }
+
+        // A style in another file may be the application's, which reaches every view.
+        return plainFile != file
+               || plain.Ancestors().FirstOrDefault(ancestor => ancestor.Name.LocalName.EndsWith(".Styles", StringComparison.Ordinal)) is not { Parent: { } holder }
+               || style.Ancestors().Contains(holder);
+
+        static XElement? ThemeAround(XElement element) => element.AncestorsAndSelf().FirstOrDefault(ancestor => ancestor.Name.LocalName == "ControlTheme");
     }
 
     /// <summary>The classes an element's <c>Classes.name</c> attributes switch, by a binding rather than a fixed value.</summary>

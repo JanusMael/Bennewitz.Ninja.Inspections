@@ -260,7 +260,8 @@ markup alone, and each claim about Avalonia was measured on 12.1.3, headless.
   build; in a `{ReflectionBinding}`, or a `{Binding}` that `x:CompileBindings="False"` reaches, it
   shows only as a warning in a running application's log. A plain `{Binding}` with no directive
   around it is taken as compiled, which Avalonia 12 does unless the project sets
-  `AvaloniaUseCompiledBindingsByDefault` to false; no markup scan reads that.
+  `AvaloniaUseCompiledBindingsByDefault` to false; no markup scan reads that. A binding with no path has
+  none to be wrong, and is not inspected.
 - **`BNXQ1013`, a `ToggleSwitch` with a `Command`.** Dragging the knob changes `IsChecked` without a
   click, so the command never runs. Every one is reported, one bound two-way included, and so is a
   setter in a style or theme that gives a switch one. A style that reaches a switch only through a
@@ -271,41 +272,48 @@ markup alone, and each claim about Avalonia was measured on 12.1.3, headless.
   focus arrives, so a `FocusAdorner` set under `:checked` is not put on a control checked while it
   has focus. The states focus brings are left alone, and so is a class no binding in the scan
   switches. Setting one keyed ring both plainly and under the state, which is how to replace a ring a
-  framework theme varies, is silent.
+  framework theme varies, is silent. Plainly means for the type alone, or under a state focus brings, where
+  it reaches what the state's style does; one for a class or for `:disabled` is no fix.
 - **`BNXQ1016`, an adorner whose root reaches past its control.** A negative left or top margin on the
   root moves the clip Avalonia gives the adorner, which cuts its right and bottom short by as much
   near an ancestor that clips. Put the margin on a child of a `Panel` root. A margin that is a
-  resource or a binding is named in `Skipped`.
+  resource or a binding is named in `Skipped`, and so is a root aligned or sized along the way its
+  margin moves it, as a badge over a corner is, which was measured drawn whole.
 
 **`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
-than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles; the other four read
+than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles, and all five read
 compiled types, so pass the application's assembly to `WithAssemblies`. Each claim about Avalonia was
 measured on 12.1.3, headless. All but `BNXQ1021`, which reads code, leave WPF's and MAUI's markup out.
 
 - **`BNXQ1017`, a data type that reports its errors through `IDataErrorInfo` alone.** Avalonia asks only
   `INotifyDataErrorInfo`, so a control bound to the type shows no error, and nothing says so. It reads the
   types an `x:DataType` or a data template's `DataType` names, and reports each once. A model shared with
-  a WPF front end is reported too, since the Avalonia view still shows nothing.
+  a WPF front end is reported too, since the Avalonia view still shows nothing. A base or an interface that
+  a scanned type reporting both ways derives from is named in `Skipped`: that type's errors do show.
 - **`BNXQ1018`, a style a template outranks.** A style that reaches a part through `/template/` with no
   condition, and sets a property the template gives that part itself, changes nothing: a template's value
   ranks above a plain style's and below a conditional one's. Nesting the style in the control's own theme
   makes no difference. Set the property on the control, where the template takes it from there, or give the
-  selector a condition, such as a class or a pseudo-class. It reports only where every template the
-  scanned themes may give the control sets the property on every part the selector picks.
+  selector a condition, such as a class or a pseudo-class; a `ContainerQuery` is one too. It reports only
+  where every template the scanned themes may give the control sets the property on every part the
+  selector picks, and only where nothing stands between `/template/` and the part.
 - **`BNXQ1019`, a converter that cannot convert back on a binding that writes back.** Where the mode, or the
   target property's own default, writes to the source and the converter's `ConvertBack` does nothing but
   throw, every edit is lost with only a warning in Avalonia's log, and a reflection binding also writes
-  the source type's default over the value. Say `Mode=OneWay`. A `ConvertBack` that throws for some
-  values and returns for others is not reported.
+  the source type's default over the value. Say `Mode=OneWay`. A `TemplateBinding` writes back only where it
+  says `Mode=TwoWay`, and one that does loses the control's own value as soon as its template is shown. A
+  `ConvertBack` that throws for some values and returns for others is not reported.
 - **`BNXQ1020`, a path that steps through a null.** A compiled binding such as `{Binding Line.Name}`, where
   `Line` is declared nullable, logs a warning each time it meets a null, whatever its `FallbackValue`.
   Write `Line?.Name`. A path that does, onto a property that takes no null, such as a `bool`, with neither
-  a converter nor a `TargetNullValue`, is reported as well, since the warning only moves there. It reads
+  a converter nor a `TargetNullValue`, is reported as well, since the warning only moves there. A binding
+  that is `OneWayToSource` logs nothing and is not inspected. It reads
   each step's nullable annotations, and decides nothing about code compiled without them.
 - **`BNXQ1021`, a resource looked up with no theme variant.** `FindResource(key)` and
   `TryFindResource(key, out …)` pass no variant, whatever variant the control draws in, so a key the markup
   defines only in a `Light` or `Dark` theme dictionary is never found. Pass `ActualThemeVariant`. It reads
-  the lookups from compiled code, where the key is a literal, and reports each at the key's definition.
+  the lookups from compiled code, where the key is a literal, and reports each at the key's definition. One
+  that may pass a null variant is taken to pass one, and one in a dictionary itself is left out.
 
 **`BNXQ1005`, `BNXQ1009` and `BNXQ1010` read a property in every spelling the XAML compiler takes.**
 A setter names it alone, after an owner or in parentheses, in its `Property` attribute or a
@@ -382,10 +390,13 @@ state, or picks some of them by a class, a name, a place, a property, the absenc
 `:disabled` or `:selected` where markup may disable or select them; a style that paints,
 clears or binds a part of their template, and one in another view, where it could change the answer;
 and, when the scan was given no assemblies, every
-`ItemsSource`. For `BNXQ1017` it is a data type that does not resolve to one scanned type. For `BNXQ1018`
+`ItemsSource`. For `BNXQ1016` it is a margin markup does not evaluate, and a root aligned or sized along the
+way it moves. For `BNXQ1017` it is a data type that does not resolve to one scanned type, and one a scanned
+type that reports both ways derives from. For `BNXQ1018`
 it is a style aimed into the template of a control whose theme the scan does not hold, as a framework
-control's usually is, one picked by a base type with `:is()`, one that markup gives another template, a part
-nowhere in the templates read, and a direct property. For `BNXQ1019` it is a converter whose type markup does
+control's usually is, one picked by a base type with `:is()`, one that markup gives another template or a theme
+from outside the scan, a selector that names anything between `/template/` and the part, a part nowhere in the
+templates read, a direct property, and a part whose type does not resolve. For `BNXQ1019` it is a converter whose type markup does
 not say, a `FuncValueConverter` among them, or a target whose own mode is not read, where the other half
 says the edit may be lost. For `BNXQ1020` it is a path with an indexer, an attached property or a start the
 rule cannot type, a step compiled without nullable annotations, and, with no assemblies, every path of two

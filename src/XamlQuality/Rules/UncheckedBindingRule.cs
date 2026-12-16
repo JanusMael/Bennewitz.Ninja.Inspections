@@ -17,7 +17,7 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <para>
 /// ⚠ <b>The nearest <c>x:CompileBindings</c> decides a plain <c>{Binding}</c>, and nothing else.</b> One set to
 /// <c>True</c> nearer the binding wins over <c>False</c> further out, and a <c>{CompiledBinding}</c> is compiled
-/// whatever is around it.
+/// whatever is around it. One with no path, which takes the data itself, has none to be wrong and is not inspected.
 /// </para>
 /// <para>
 /// ⛔ <b>A plain <c>{Binding}</c> with no <c>x:CompileBindings</c> around it is taken as compiled.</b> The project
@@ -62,18 +62,23 @@ public sealed class UncheckedBindingRule : IXamlRule
 
     private static IEnumerable<(string Kind, string Text)> BindingsOf(XElement element)
     {
-        if (Bindings.KindOf(element.Name.LocalName) is { } kind)
+        if (Bindings.KindOf(element.Name.LocalName) is { } kind
+            && IsAPath(element.Attribute("Path")?.Value ?? element.Elements().FirstOrDefault(child => child.Name.LocalName.EndsWith(".Path", StringComparison.Ordinal))?.Value))
         {
             yield return (kind, $"<{element.Name.LocalName}>");
         }
 
         foreach ((string Kind, string Text) binding in element.Attributes()
                      .Where(attribute => !attribute.IsNamespaceDeclaration)
-                     .SelectMany(attribute => Bindings.In(attribute.Value)))
+                     .SelectMany(attribute => Bindings.In(attribute.Value))
+                     .Where(binding => MarkupExtension.Parse(binding.Text) is { } extension && IsAPath(extension.Positional(0) ?? extension.Argument("Path"))))
         {
             yield return binding;
         }
     }
+
+    /// <summary>Whether a binding's path names anything: an empty one, and <c>.</c>, are the data itself.</summary>
+    private static bool IsAPath(string? path) => path is not null && CompiledPaths.Unquoted(path) is not ("" or ".");
 
     private static string? Why(string kind, string text, XElement element) => kind switch
     {

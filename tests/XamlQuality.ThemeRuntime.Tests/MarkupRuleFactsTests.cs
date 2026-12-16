@@ -123,6 +123,32 @@ public sealed class MarkupRuleFactsTests
     }
 
     /// <summary>
+    /// The same ring given to some controls of a type, or to one that cannot have focus, is not there when focus arrives, so a
+    /// control checked while it has focus is left without it.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("ToggleButton", true)]
+    [InlineData("ToggleButton.accent", false)]
+    [InlineData("ToggleButton:disabled", false)]
+    public void A_ring_given_plainly_is_worn_whatever_the_state_and_one_given_to_some_is_not(string plain, bool worn)
+    {
+        var view = Load<UserControl>(
+            $"<UserControl {Namespaces}><UserControl.Resources><FocusAdornerTemplate x:Key=\"R\"><Border Name=\"Given\" /></FocusAdornerTemplate></UserControl.Resources><UserControl.Styles>"
+            + $"<Style Selector=\"{plain}\"><Setter Property=\"FocusAdorner\" Value=\"{{StaticResource R}}\" /></Style>"
+            + "<Style Selector=\"ToggleButton:checked\"><Setter Property=\"FocusAdorner\" Value=\"{StaticResource R}\" /></Style></UserControl.Styles><ToggleButton /></UserControl>");
+        var toggle = (ToggleButton)view.Content!;
+
+        Show(view, _ =>
+        {
+            toggle.Focus(NavigationMethod.Tab);
+            Dispatcher.UIThread.RunJobs();
+            toggle.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(worn, Ring(toggle) == "Given");
+        });
+    }
+
+    /// <summary>
     /// A ring around a control of 40 px in an ancestor that clips 4 px outside it, so that the whole ring has room: which of its
     /// edges are drawn, the near ones <paramref name="near"/> from the control's corner and the far ones <paramref name="far"/>.
     /// Its root's margin moves the clip by its left and top.
@@ -151,6 +177,27 @@ public sealed class MarkupRuleFactsTests
             Assert.Equal(drawn, string.Join(' ', edges
                 .Where(edge => Pixel(frame, adorned.TranslatePoint(edge.At, window)!.Value) == RingColour)
                 .Select(edge => edge.Name)));
+        });
+    }
+
+    /// <summary>A badge of 10 px aligned to a corner is drawn whole, though the margin that moves it over the corner is negative.</summary>
+    [AvaloniaTheory]
+    [InlineData("Right", "0,-4,-4,0", 34)]
+    [InlineData("Left", "-4,-4,0,0", -4)]
+    public void A_badge_over_a_corner_is_drawn_whole(string side, string margin, int left)
+    {
+        var ancestor = Load<Border>(
+            $"<Border {Namespaces} Width=\"48\" Height=\"48\" ClipToBounds=\"True\"><Border Width=\"40\" Height=\"40\"><AdornerLayer.Adorner>"
+            + $"<Border Width=\"10\" Height=\"10\" HorizontalAlignment=\"{side}\" VerticalAlignment=\"Top\" Margin=\"{margin}\" Background=\"#FF0000\" />"
+            + "</AdornerLayer.Adorner></Border></Border>");
+
+        Show(ancestor, window =>
+        {
+            using WriteableBitmap frame = window.CaptureRenderedFrame()!;
+            int drawn = Enumerable.Range(0, 100).Count(index => Pixel(
+                frame, ancestor.Child!.TranslatePoint(new Point(left + (index % 10) + 0.5, -4 + (index / 10) + 0.5), window)!.Value) == RingColour);
+
+            Assert.Equal(100, drawn);
         });
     }
 

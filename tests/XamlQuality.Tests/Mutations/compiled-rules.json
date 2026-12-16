@@ -114,16 +114,16 @@
       "name": "another owner's property of the name is taken for the same",
       "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
       "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
-      "old": "return !spellings.Any(spelling => Beyond(OwnerIn(spelling.Local)) == owner) || IsDirect()",
-      "new": "return spellings.All(spelling => Beyond(OwnerIn(spelling.Local)) == \"None\") || IsDirect()",
+      "old": "return !spellings.Any(spelling => Beyond(OwnerIn(spelling.Local)) == owner) || !IsStyled()",
+      "new": "return spellings.All(spelling => Beyond(OwnerIn(spelling.Local)) == \"None\") || !IsStyled()",
       "killer": "APropertyOfThatNameAfterAnotherOwner_IsNamedInSkipped"
     },
     {
       "name": "a direct property is ranked by priority",
       "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
       "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
-      "old": "== owner) || IsDirect() ? null",
-      "new": "== owner) || (IsDirect() && part.IsEmpty && part.Parent is null) ? null",
+      "old": "StartsWith(\"DirectProperty\", StringComparison.Ordinal) is not true);",
+      "new": "StartsWith(\"DirectProperty\", StringComparison.Ordinal) is not null);",
       "killer": "ADirectProperty_WhichHoldsWhateverIsSetLast_IsNamedInSkipped"
     },
     {
@@ -255,11 +255,11 @@
       "killer": "ADataContextsBinding_IsReadAgainstTheDataTypeAroundIt"
     },
     {
-      "name": "a null passed as the variant is taken for one",
+      "name": "a null passed as the variant after the key is taken for one",
       "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
       "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
-      "old": "takesVariant && !withNull",
-      "new": "takesVariant",
+      "old": "!(variant < keyed ? nullBefore : nullAfter)",
+      "new": "!(variant < keyed && nullBefore)",
       "killer": "EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote"
     },
     {
@@ -274,8 +274,8 @@
       "name": "a literal before another call is taken for the key",
       "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
       "file": "src/XamlQuality/CompiledStrings.cs",
-      "old": "                literals.Clear();\n                withNull = false;",
-      "new": "                withNull = false;",
+      "old": "                }\n\n                literals.Clear();\n",
+      "new": "                }\n",
       "killer": "AKeyNoLiteralLookupNames_IsNotInspected"
     },
     {
@@ -301,6 +301,142 @@
       "old": "name = name[1..close];",
       "new": "name = name[..close];",
       "killer": "EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote"
+    },
+    {
+      "name": "a null anywhere after the key is taken for the variant",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "nullAfter |= last == OpCodes.Ldstr;",
+      "new": "nullAfter = true;",
+      "killer": "ALookupThatPassesTheVariant_IsClean_WhateverNullIsNearIt"
+    },
+    {
+      "name": "a null one arm of a conditional gives is taken for the variant",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "nullBefore = last == OpCodes.Ldnull && beforeLast.FlowControl != FlowControl.Branch && beforeLast != OpCodes.Pop;",
+      "new": "nullBefore = last == OpCodes.Ldnull && beforeLast != OpCodes.Pop;",
+      "killer": "ALookupThatPassesTheVariant_IsClean_WhateverNullIsNearIt"
+    },
+    {
+      "name": "a null passed as the variant before the key is taken for one",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "!(variant < keyed ? nullBefore : nullAfter)",
+      "new": "!(variant > keyed && nullAfter)",
+      "killer": "EveryLookupThatPassesNoVariant_IsReported_ByTheMethodTheSourceWrote"
+    },
+    {
+      "name": "a literal that is returned is taken for the key of the next lookup",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "code.FlowControl is FlowControl.Return or FlowControl.Throw || (code.FlowControl == FlowControl.Branch && Stores(last))",
+      "new": "code.FlowControl is FlowControl.Throw || (code.FlowControl == FlowControl.Branch && Stores(last) && last == OpCodes.Nop)",
+      "killer": "AKeyNoLiteralLookupNames_IsNotInspected"
+    },
+    {
+      "name": "a dictionary asked itself is taken for a lookup through the tree",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "old": "\"Avalonia.Controls.IResourceProvider\") is not true",
+      "new": "\"Avalonia.Controls.IResourceProvider\") is not null",
+      "killer": "AKeyNoLiteralLookupNames_IsNotInspected"
+    },
+    {
+      "name": "a binding that only writes back is read",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "use.Mode == \"OneWayToSource\"",
+      "new": "use.Mode == \"Nowhere\"",
+      "killer": "APathWithNoStepToTake_OrThatIsNotCompiled_IsNotInspected"
+    },
+    {
+      "name": "an ancestor's level is passed over",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "&& level-- == 0",
+      "new": "&& level-- >= 0",
+      "killer": "AnAncestorsDataContext_IsTypedByWhatTheAncestorDeclares"
+    },
+    {
+      "name": "an ancestor's data context is read as a property of it",
+      "class": "XamlQuality.Tests.Rules.NullablePathStepRuleTests",
+      "file": "src/XamlQuality/Rules/NullablePathStepRule.cs",
+      "old": "bool ofContext = element is not null && cast is null",
+      "new": "bool ofContext = element is null && cast is null",
+      "killer": "AnAncestorsDataContext_IsTypedByWhatTheAncestorDeclares"
+    },
+    {
+      "name": "a container query is no condition",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "selector || InAQuery(style)\n",
+      "new": "selector\n",
+      "killer": "AStyleInAContainerQuery_HasACondition"
+    },
+    {
+      "name": "what stands between the template and the part is passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/StyleSelectors.cs",
+      "old": "template != compounds.Count - 2",
+      "new": "template == compounds.Count - 1",
+      "killer": "ASelectorThatNamesAnythingBeforeThePart_IsNamedInSkipped_SinceAPresenterMayMakeThePart"
+    },
+    {
+      "name": "a part whose type does not resolve is taken to have a styled property",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "                BindingUse.TypeOf(_types, part) is { } type\n                && ((owner",
+      "new": "                BindingUse.TypeOf(_types, part) is not { } type\n                || ((owner",
+      "killer": "APartWhoseTypeTheScanDoesNotResolve_IsNamedInSkipped"
+    },
+    {
+      "name": "a theme an element is given from outside the scan is passed over",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "if (_themedElsewhere.Contains(host)\n                ||",
+      "new": "if (",
+      "killer": "AControlGivenAThemeTheScanDoesNotHold_IsNamedInSkipped"
+    },
+    {
+      "name": "a theme the scan holds is taken to be elsewhere",
+      "class": "XamlQuality.Tests.Rules.OutrankedTemplateStyleRuleTests",
+      "file": "src/XamlQuality/Rules/OutrankedTemplateStyleRule.cs",
+      "old": "_scope.DefinitionsOf(key).Count == 0",
+      "new": "key.Length > 0",
+      "killer": "AThemeTheScanHolds_OrAnotherControlsTheme_LeavesTheStyleAsked"
+    },
+    {
+      "name": "a template binding is taken to bind as its target does",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/Rules/ThrowingConvertBackRule.cs",
+      "old": "use.Kind == \"TemplateBinding\" ? \"OneWay\" : !use",
+      "new": "use.Kind.Length == 0 ? \"OneWay\" : !use",
+      "killer": "ATemplateBindingThatDoesNot_WritesNothingBack_WhateverTheTargetDoes"
+    },
+    {
+      "name": "a template binding is not read",
+      "class": "XamlQuality.Tests.Rules.ThrowingConvertBackRuleTests",
+      "file": "src/XamlQuality/BindingUse.cs",
+      "old": "is \"TemplateBinding\" or \"TemplateBindingExtension\" ? \"TemplateBinding\" : null);",
+      "new": "is \"TemplateBindingExtension\" ? \"TemplateBinding\" : null);",
+      "killer": "ATemplateBindingThatSaysTwoWay_IsReported"
+    },
+    {
+      "name": "a derived type that notifies is passed over",
+      "class": "XamlQuality.Tests.Rules.DataErrorInfoRuleTests",
+      "file": "src/XamlQuality/Rules/DataErrorInfoRule.cs",
+      "old": "ElementTypes.IsAssignable(type, candidate)",
+      "new": "type == candidate",
+      "killer": "ATypeWhoseDerivedTypeAnswersWhatIsAsked_IsNamedInSkipped"
+    },
+    {
+      "name": "a null that stands in for no variant is taken for the variant",
+      "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
+      "file": "src/XamlQuality/CompiledStrings.cs",
+      "old": "nullBefore = last == OpCodes.Ldnull && beforeLast.FlowControl != FlowControl.Branch && beforeLast != OpCodes.Pop;",
+      "new": "nullBefore = last == OpCodes.Ldnull && beforeLast.FlowControl != FlowControl.Branch;",
+      "killer": "ALookupThatPassesTheVariant_IsClean_WhateverNullIsNearIt"
     }
   ]
 }

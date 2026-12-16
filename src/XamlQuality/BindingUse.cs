@@ -13,7 +13,7 @@ internal sealed record BindingArgument(string Name, Setting Value);
 /// <param name="Target">The element whose property it sets.</param>
 /// <param name="Property">That property, without an owner.</param>
 /// <param name="Owner">The owner the property is written after, or <c>null</c> where it is the element's own name or there is none.</param>
-/// <param name="Kind">The kind of binding, as <see cref="Bindings.KindOf"/> names it.</param>
+/// <param name="Kind">The kind of binding, as <see cref="Bindings.KindOf"/> names it, or <c>TemplateBinding</c>.</param>
 /// <param name="Shown">The binding as a message shows it.</param>
 /// <param name="Path">Its path, trimmed, and empty where it gives none.</param>
 /// <param name="Arguments">Every other argument it is given.</param>
@@ -34,6 +34,25 @@ internal sealed record BindingUse(
     /// <summary>Whether the XAML compiler checks it, as far as markup says: a plain <c>{Binding}</c> is taken to be, as <c>BNXQ1012</c> takes it.</summary>
     internal bool IsCompiled => Kind == "CompiledBinding" || (Kind == "Binding" && Bindings.CompileBindingsOff(Target) is null);
 
+    /// <summary>Its <c>Mode</c>, written as a name or through <c>x:Static</c>, and <c>Default</c> where it gives none.</summary>
+    internal string Mode
+    {
+        get
+        {
+            if (Argument("Mode") is not { } written)
+            {
+                return "Default";
+            }
+
+            string text = written.Text?.Trim() ?? written.Shown;
+            return MarkupExtension.Parse(text) is { } extension && StaticMember(extension) is { } member ? member[(member.LastIndexOf('.') + 1)..] : text;
+        }
+    }
+
+    /// <summary>The member an <c>x:Static</c> names, as it is written, or <c>null</c> where the extension is not one.</summary>
+    internal static string? StaticMember(MarkupExtension extension) =>
+        extension.Name[(extension.Name.LastIndexOf(':') + 1)..] is "Static" or "StaticExtension" ? extension.Positional(0) ?? extension.Argument("Member") : null;
+
     /// <summary>Whether its target is a <c>Setter</c>, whose control its markup does not hold.</summary>
     internal bool InASetter => Target.Name.LocalName == "Setter";
 
@@ -47,7 +66,7 @@ internal sealed record BindingUse(
         {
             foreach (XAttribute attribute in element.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration && attribute.Name.Namespace != Xaml))
             {
-                if (MarkupExtension.Parse(attribute.Value) is { } extension && Bindings.KindOf(extension.Name) is { } kind)
+                if (MarkupExtension.Parse(attribute.Value) is { } extension && KindOf(extension.Name) is { } kind)
                 {
                     string[] positional = [.. Enumerable.Range(0, extension.Arguments.Count).Select(extension.Positional).OfType<string>()];
                     List<BindingArgument> named =
@@ -56,7 +75,7 @@ internal sealed record BindingUse(
                 }
             }
 
-            if (Bindings.KindOf(element.Name.LocalName) is { } written && Holder(element) is var (target, property))
+            if (KindOf(element.Name.LocalName) is { } written && Holder(element) is var (target, property))
             {
                 List<BindingArgument> named =
                 [
@@ -107,6 +126,9 @@ internal sealed record BindingUse(
             [.. named.Where(argument => argument != path)], at);
     }
 
+    private static string? KindOf(string written) =>
+        Bindings.KindOf(written) ?? (written[(written.LastIndexOf(':') + 1)..] is "TemplateBinding" or "TemplateBindingExtension" ? "TemplateBinding" : null);
+
     /// <summary>The element and the property a binding written as an element sets, or <c>null</c> where it sets none.</summary>
     private static (XElement Target, XName Property)? Holder(XElement binding)
     {
@@ -117,7 +139,7 @@ internal sealed record BindingUse(
 
         return slot.Name.LocalName == "Setter" ? (slot, "Value")
             : slot.Name.LocalName.Contains('.', StringComparison.Ordinal) && slot.Parent is { } target
-              && target.Name.LocalName is not ("MultiBinding" or "PriorityBinding") && Bindings.KindOf(target.Name.LocalName) is null
+              && target.Name.LocalName is not ("MultiBinding" or "PriorityBinding") && KindOf(target.Name.LocalName) is null
                 ? (target, slot.Name)
                 : null;
     }

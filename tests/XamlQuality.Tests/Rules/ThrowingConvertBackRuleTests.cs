@@ -125,4 +125,16 @@ public sealed class ThrowingConvertBackRuleTests
     [Fact]
     public void WpfMarkup_IsLeftOut() =>
         AssertNothing(Run("<StackPanel />", $"<TextBox {MarkupFolder.Wpf} xmlns:m=\"clr-namespace:XamlQuality.Tests.Rules.CompiledFakes\" Text=\"{{Binding Sum, Mode=TwoWay, {Static}}}\" />"));
+
+    [Fact]
+    public void ATemplateBindingThatSaysTwoWay_IsReported() =>
+        Assert.Contains(
+            "its Mode is TwoWay, so the control's own value is lost as soon as its template is shown. Give",
+            Assert.Single(Run($"<m:Display Value=\"{{TemplateBinding Tag, Mode=TwoWay, {Static}}}\" />").Findings).Message,
+            StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("<m:Entry Value=\"{TemplateBinding Tag, " + Static + "}\" />")]
+    [InlineData("<m:Entry Value=\"{TemplateBinding Tag, Mode=OneWay, " + Static + "}\" />")]
+    public void ATemplateBindingThatDoesNot_WritesNothingBack_WhateverTheTargetDoes(string content) => AssertNothing(Run(content));
 }

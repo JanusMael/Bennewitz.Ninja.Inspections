@@ -81,4 +81,17 @@ public sealed class DataErrorInfoRuleTests
         Assert.Empty(result.Findings);
         Assert.Equal(0, result.Inspected);
     }
+
+    /// <summary>What is bound may be the one that reports them both ways, whose errors show.</summary>
+    [Theory]
+    [InlineData("m:SharedModel")]
+    [InlineData("m:IRowErrors")]
+    public void ATypeWhoseDerivedTypeAnswersWhatIsAsked_IsNamedInSkipped(string declared)
+    {
+        XamlRuleResult result = Run($"<StackPanel x:DataType=\"{declared}\" />");
+
+        Assert.Empty(result.Findings);
+        Assert.Equal(0, result.Inspected);
+        Assert.Contains("NotifyingRow, which may be what is bound", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
+    }
 }

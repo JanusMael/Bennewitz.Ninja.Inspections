@@ -202,7 +202,7 @@ public sealed class UnloadableBuildOutputTests : IDisposable
         Assert.Equal("f:Thing", Assert.Single(result.Skipped).Subject);
     }
 
-    /// <summary>⛔ BNXQ1018 reads markup whose control and part do not load, by their names.</summary>
+    /// <summary>⛔ BNXQ1018 names a style whose part does not load, since it cannot tell a styled property from a direct one there.</summary>
     [Fact]
     public void BNXQ1018_AControlThatDoesNotLoad_DoesNotThrow()
     {
@@ -211,7 +211,8 @@ public sealed class UnloadableBuildOutputTests : IDisposable
             + "<f:Thing Name=\"Part\" Tag=\"1\" /></ControlTemplate></Setter><Style Selector=\"^ /template/ f|Thing#Part\">"
             + "<Setter Property=\"Tag\" Value=\"2\" /></Style></ControlTheme></UserControl.Resources>"));
 
-        Assert.Single(result.Findings);
+        Assert.Empty(result.Findings);
+        Assert.Single(result.Skipped);
     }
 
     /// <summary>⛔ BNXQ1019 names a converter that does not load.</summary>
