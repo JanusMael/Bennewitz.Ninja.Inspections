@@ -419,6 +419,15 @@ the desktop itself took the person's focus and gave one false failure.
   either: the person's own copy may be the same file.
 - **It is a second window manager as well as a second display.** The first maximise there found a defect no run on the
   desktop had shown, the one the [gotchas](avalonia-gotchas.md) list under `WindowState`.
+- **Move the pointer into a corner before the program starts**, `xdotool mousemove 0 <height - 1>`. On a new `Xvnc`
+  display it stands in the middle of the screen, at 960,600 of 1920 × 1200, so a window that opened there had one row
+  drawn in its pointer-over style. No harness failed for it: a picture compared with the desktop's showed it, and with
+  the pointer moved the difference was gone.
+- ⚠ **Compare a picture with one from the same kind of display, or allow a tolerance.** Of one build showing the same
+  content, three cropped views of a log drawn on `Xvnc` without a GPU and on GNOME with one differed in 6 to 15 percent of
+  their pixels, nearly all at the edges of text and icons and by 5 levels of 255 or fewer. The largest difference was 20
+  levels, in one pixel at the corner of each highlighted word. The renderer was not separated from whatever else differs
+  between the two.
 - **What it leaves out is the GPU and the desktop's own window manager.** Run the set on the real desktop once in each
   plan, with somebody's leave.
 
