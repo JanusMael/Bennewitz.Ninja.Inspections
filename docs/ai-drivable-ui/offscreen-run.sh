@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+#
+# Runs one command on an X display of its own that is on no screen, so that a window it opens covers nothing and takes
+# no focus. The display is TigerVNC's Xvnc with the openbox window manager, and it ends with the command.
+#
+#   offscreen-run.sh [options] -- <command> [arguments]
+#
+#   --env NAME        give the command this variable of the caller's, when it is set
+#   --env NAME=VALUE  give the command this variable with this value
+#   --size WxH        the screen's size; 1920x1200 without it
+#   --out FOLDER      keep the logs there: the server's, the window manager's, the viewer's, display.txt, which names
+#                     the display and its processes, and refused.log, the requests to open something
+#   --watch           show the display in a window on the caller's own, which can only look
+#   --no-manager      no window manager, to see what needs one
+#   --help            this text
+#
+# The command's environment is built, not inherited, so that nothing of the caller's desktop leaks in. It holds HOME,
+# PATH, LANG, XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS as the caller has them, DISPLAY and XAUTHORITY of the new
+# display, WAYLAND_DISPLAY empty, since a program that finds it unset looks for the desktop's own compositor, and what
+# --env names. An Avalonia 12.1.3 application logs a warning at every start without SESSION_MANAGER, whatever
+# AVALONIA_X11_USE_SESSION_MANAGEMENT says: give it with --env SESSION_MANAGER.
+#
+# PATH begins with stand-ins for xdg-open, open, gnome-open and kfmclient, which would open a file, a folder or a link
+# on the caller's desktop. Each writes down the request and refuses it, and the run says so at its end. The D-Bus
+# session is the caller's own, so a program that asks the desktop itself over it, for a file dialog or a notification,
+# still gets one there.
+#
+# The pointer waits in the bottom left corner. A display starts with it in the middle of the screen, where it lights up
+# whatever opens under it.
+#
+# No other user can reach the display. It has no network port, it takes only a program that knows its cookie, and that
+# is in a private folder under XDG_RUNTIME_DIR. The viewers' socket is there too, and without --watch no viewer can use
+# it at all. With --watch the server ignores a viewer's keys, pointer, clipboard and resizing.
+#
+# Exit: the command's own code; 2 for an argument that is wrong; 4 when the display failed: something it needs is
+# missing, it did not start, or its server or window manager was gone when the command ended. 130 or 143 when it was
+# interrupted or terminated. A failure of its own is a FAIL line on standard error, which tells a 2 or a 4 of its own
+# from the command's.
+#
+# A launcher killed outright takes the server, the window manager and the command with it, and leaves its private
+# folder behind. Terminating it alone waits for the command to end: signal its process group, as Ctrl+C does.
+#
+# Linux only: it needs setpriv, to tie the display to this process, and /proc. On Debian its packages are
+# tigervnc-standalone-server, openbox, xauth, x11-xserver-utils, x11-utils, xdotool and util-linux, and for --watch
+# tigervnc-viewer.
+
+set -eEu -o pipefail
+
+if [ -t 2 ]; then cRed=$'\033[31m' cYellow=$'\033[33m' cGrey=$'\033[90m' cOff=$'\033[0m'; else cRed='' cYellow='' cGrey='' cOff=''; fi
+note() { printf '%s..    %s%s\n' "$cGrey" "$*" "$cOff" >&2; }
+warn() { printf '%swarn  %s%s\n' "$cYellow" "$*" "$cOff" >&2; }
+stop() { local code="$1"; shift; printf '%sFAIL  %s%s\n' "$cRed" "$*" "$cOff" >&2; exit "$code"; }
+
+# ----------------------------------------------------------------------------------------------------- the arguments
+
+out='' size='1920x1200' manager='openbox' watch='' given=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --env|--size|--out)
+            [ $# -gt 1 ] && [ "$2" != -- ] || stop 2 "$1 needs a value; --help lists the options."
+            case "$1" in --env) given+=("$2") ;; --size) size="$2" ;; --out) out="$2" ;; esac
+            shift 2 ;;
+        --watch) watch=yes; shift ;;
+        --no-manager) manager=''; shift ;;
+        --help) awk 'NR > 2 && !/^#/ { exit } NR > 2 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; exit 0 ;;
+        --) shift; break ;;
+        *) stop 2 "'$1' is not an option; --help lists them, and the command comes after --." ;;
+    esac
+done
+[ $# -gt 0 ] || stop 2 'there is no command: it comes after --.'
+case "$size" in
+    *[!0-9x]*|x*|*x|*x*x*) stop 2 "--size is '$size', which is not a width and a height such as 1920x1200." ;;
+    *x*) ;;
+    *) stop 2 "--size is '$size', which is not a width and a height such as 1920x1200." ;;
+esac
+
+passed=() path="$PATH"
+take() { case "$1" in PATH=*) path="${1#PATH=}" ;; *) passed+=("$1") ;; esac; }
+for item in ${given[@]+"${given[@]}"}; do
+    case "${item%%=*}" in
+        ''|[0-9]*|*[!A-Za-z0-9_]*) stop 2 "--env is '$item', which names no variable." ;;
+        DISPLAY|XAUTHORITY|WAYLAND_DISPLAY) stop 2 "--env is '$item', which is the display's own to set." ;;
+    esac
+    case "$item" in
+        *=*) take "$item" ;;
+        # From the environment this script was started with, so that a name it uses itself is not mistaken for one.
+        *) while IFS= read -r -d '' entry; do case "$entry" in "$item="*) take "$entry" ;; esac; done < "/proc/$$/environ" ;;
+    esac
+done
+
+# ----------------------------------------------------------------------------------------------------- what it needs
+
+need() { command -v "$1" > /dev/null || stop 4 "$1 is missing: --help names the packages."; }
+server="$(command -v Xtigervnc || command -v Xvnc || true)"
+[ -n "$server" ] || need Xtigervnc
+for tool in xauth mcookie xrdb xprop xdotool setpriv; do need "$tool"; done
+[ -z "$manager" ] || need "$manager"
+if [ -n "$watch" ]; then
+    need xtigervncviewer
+    [ -n "${DISPLAY:-}" ] || stop 4 'there is no display here to watch on: DISPLAY is not set.'
+fi
+
+logs=''
+if [ -n "$out" ]; then
+    mkdir -p -- "$out" && logs="$(CDPATH='' cd -- "$out" && pwd)" && [ -w "$logs" ] || stop 2 "--out is '$out', which is no folder it can write to."
+    rm -f "$logs/display.txt"
+fi
+
+# ----------------------------------------------------------------------------------------------------- the end
+
+private='' serverPid='' managerPid='' viewerPid=''
+end() {
+    # Asks one of this run's own processes to end, and after five seconds ends it.
+    [ -n "$1" ] || return 0
+    kill -TERM "$1" 2> /dev/null || return 0
+    local tries=0
+    while kill -0 "$1" 2> /dev/null && [ "$tries" -lt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+    kill -KILL "$1" 2> /dev/null || true
+}
+# A second Ctrl+C would stop the clean-up part way, so it is not heard from here on.
+finish() { trap '' INT TERM HUP; trap - EXIT; set +e; end "$viewerPid"; end "$managerPid"; end "$serverPid"; [ -z "$private" ] || rm -rf "$private"; }
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+private="$(mktemp -d "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/offscreen-run.XXXXXX")" || stop 4 'there is nowhere to keep the display private.'
+[ -n "$logs" ] || logs="$private/logs"
+mkdir -p "$logs" "$private/bin" "$private/config" "$private/cache" "$private/home"
+
+# ----------------------------------------------------------------------------------------------------- the stand-ins
+
+: > "$logs/refused.log"
+for name in xdg-open open gnome-open kfmclient; do
+    {
+        printf '%s\n' '#!/usr/bin/env bash'
+        printf 'printf "%%s\\n" "%s $*" >> %q\n' "$name" "$logs/refused.log"
+        printf '%s\n' 'exit 1'
+    } > "$private/bin/$name"
+    chmod 700 "$private/bin/$name"
+done
+
+# ----------------------------------------------------------------------------------------------------- the server
+
+# The server takes every cookie in its file, whatever display the entry names, so it can start before its number is
+# known. It will not start with neither a port nor a socket for viewers, so it has a socket in the private folder, and
+# no viewer can use it unless one was asked for: the password it would want is never set.
+cookie="$(mcookie)" || stop 4 'mcookie could not make a cookie.'
+write_cookie() {
+    # Through standard input: every user of the machine can read a process's arguments.
+    printf 'add :%s . %s\n' "$2" "$cookie" | xauth -q -f "$1" source - 2>> "$logs/xauth.log" || stop 4 "xauth could not write a cookie: $(tail -1 "$logs/xauth.log")"
+}
+write_cookie "$private/server-auth" 0
+security=VncAuth
+[ -z "$watch" ] || security=None
+: > "$private/number"
+# --pdeathsig: the kernel ends the server when this process ends, however it ends. sh looks first whether it has ended
+# already, which setpriv would not notice.
+env -i HOME="$private/home" PATH="$PATH" setpriv --pdeathsig TERM sh -c '[ "$PPID" = "$0" ] && exec "$@"' $$ \
+    "$server" -displayfd 3 -auth "$private/server-auth" -nolisten tcp -geometry "$size" -depth 24 -rendernode '' \
+    -rfbport -1 -rfbunixpath "$private/viewer" -rfbunixmode 0600 -SecurityTypes "$security" \
+    -AcceptKeyEvents=0 -AcceptPointerEvents=0 -AcceptCutText=0 -SendCutText=0 -SendPrimary=0 -SetPrimary=0 \
+    -AcceptSetDesktopSize=0 3> "$private/number" > "$logs/server.log" 2>&1 &
+serverPid=$!
+disown "$serverPid"     # or bash would report its death itself, beside this script's own line
+number='' tries=0
+while [ "$tries" -lt 100 ]; do
+    if read -r number < "$private/number" && [ -n "$number" ]; then break; fi
+    kill -0 "$serverPid" 2> /dev/null || break
+    sleep 0.1; tries=$((tries + 1))
+done
+[ -n "$number" ] || stop 4 "the display did not start: $(grep -v -F 'Xvnc TigerVNC' "$logs/server.log" | tail -2 | tr '\n' ' ')"
+write_cookie "$private/auth" "$number"
+
+world=(PATH="$private/bin:$path" LANG="${LANG:-C.UTF-8}" DISPLAY=":$number" XAUTHORITY="$private/auth" WAYLAND_DISPLAY=)
+for name in HOME XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do [ -z "${!name:-}" ] || world+=("$name=${!name}"); done
+onDisplay() { env -i "${world[@]}" "$@"; }
+
+printf 'Xft.dpi: 96\n' > "$private/resources"
+onDisplay xrdb -nocpp -merge "$private/resources" 2> "$logs/xrdb.log" || stop 4 "xrdb could not set the display's scale: $(tail -1 "$logs/xrdb.log")"
+onDisplay xdotool mousemove 0 "$((10#${size#*x} - 1))" 2> "$logs/pointer.log" || stop 4 "xdotool could not move the pointer out of the way: $(tail -1 "$logs/pointer.log")"
+
+# ----------------------------------------------------------------------------------------------------- what runs on it
+
+# The window manager and the viewer end with the display.
+if [ -n "$manager" ]; then
+    env -i "${world[@]}" XDG_CONFIG_HOME="$private/config" XDG_CACHE_HOME="$private/cache" "$manager" --sm-disable > "$logs/manager.log" 2>&1 &
+    managerPid=$!
+    disown "$managerPid"
+    tries=0
+    until onDisplay xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q -F 'window id'; do
+        [ "$tries" -lt 50 ] || stop 4 "$manager did not start: $(tail -2 "$logs/manager.log" | tr '\n' ' ')"
+        sleep 0.1; tries=$((tries + 1))
+    done
+fi
+
+if [ -n "$watch" ]; then
+    env -i HOME="$private/home" PATH="$PATH" LANG="${LANG:-C.UTF-8}" DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-${HOME:-}/.Xauthority}" \
+        xtigervncviewer -SecurityTypes=None "$private/viewer" > "$logs/viewer.log" 2>&1 &
+    viewerPid=$!
+    disown "$viewerPid"
+    sleep 1
+    kill -0 "$viewerPid" 2> /dev/null || stop 4 "the viewer ended at once: $(tail -2 "$logs/viewer.log" | tr '\n' ' ')"
+    note "watching display :$number; closing that window ends the watching, not the run"
+fi
+
+{
+    printf 'display %s\nsize %s\nserver %s\n' ":$number" "$size" "$serverPid"
+    [ -z "$managerPid" ] || printf 'manager %s\n' "$managerPid"
+    [ -z "$viewerPid" ] || printf 'viewer %s\n' "$viewerPid"
+} > "$logs/display.txt"
+
+code=0
+env -i "${world[@]}" ${passed[@]+"${passed[@]}"} setpriv --pdeathsig TERM -- "$@" || code=$?
+
+[ ! -s "$logs/refused.log" ] || warn "refused $(wc -l < "$logs/refused.log") request(s) to open something on the desktop, the last: $(tail -1 "$logs/refused.log")"
+# The display is asked, not only looked for: a server told to end is still there for a moment after it stops answering.
+onDisplay xprop -root _NET_SUPPORTING_WM_CHECK > /dev/null 2>&1 || stop 4 "the display was gone when the command ended, with exit code $code"
+[ -z "$managerPid" ] || kill -0 "$managerPid" 2> /dev/null || stop 4 "$manager was gone when the command ended, with exit code $code"
+exit "$code"
