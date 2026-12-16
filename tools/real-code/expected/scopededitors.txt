@@ -35,3 +35,4 @@ BNXQ1018: inspected 0, findings 0, skipped 6
 BNXQ1019: inspected 0, findings 0, skipped 0
 BNXQ1020: inspected 11, findings 0, skipped 0
 BNXQ1021: inspected 0, findings 0, skipped 0
+BNXQ1022: inspected 0, findings 0, skipped 0

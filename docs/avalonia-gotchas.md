@@ -456,6 +456,8 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 Measured on Avalonia 12.1.3, headless on Windows, drawn by `DrawnColourTests`, each use of the entry. The cause is inferred from the exception and from what the lookup returns, not read in the source.
 
+⭐ **Checked by [`BNXQ1022`](xamlquality.md#rules)**: every such entry in the markup, however it is taken.
+
 ---
 
 ### An unresolvable `avares://` URI fails in FOUR different ways, and only the fallback list is silent

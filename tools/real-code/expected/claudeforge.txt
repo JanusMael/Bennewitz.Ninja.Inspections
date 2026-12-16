@@ -529,3 +529,4 @@ BNXQ1020: inspected 39, findings 2, skipped 16
   skipped ClaudeForge/Controls/ScopeLegend.axaml:92 TextBlock.Text: The path #LegendRoot.Items[2].Meaning is not read: Items[2] is more than a property's name. So whether it steps through a null is not decided.
   skipped ClaudeForge/Controls/ScopeLegend.axaml:97 Border.Background: The path #LegendRoot.Items[3].BadgeBrush is not read: Items[3] is more than a property's name. So whether it steps through a null is not decided.
 BNXQ1021: inspected 0, findings 0, skipped 0
+BNXQ1022: inspected 1059, findings 0, skipped 0
