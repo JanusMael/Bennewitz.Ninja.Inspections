@@ -179,7 +179,7 @@ was wrong for weeks when it was taken by grepping for a tool's name.
 
 **Drive through patterns, not input**: `InvokePattern` (buttons), `TogglePattern`,
 `SelectionItemPattern.Select()`, `ValuePattern`, `ExpandCollapsePattern`, `WindowPattern`
-(minimise, restore, close), `RangeValuePattern.SetValue` on a scrollbar, which on Avalonia moves the
+(minimise, restore, close), `RangeValuePattern.SetValue` on a scrollbar, which before Avalonia 12.1.5 moves the
 view and then [never follows it again](avalonia-gotchas.md#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good):
 read the rows after it. None needs the foreground, none touches the user's keyboard or mouse.
 **Check what a pattern actually returns before building on it** — see rule 4.

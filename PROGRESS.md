@@ -576,7 +576,7 @@ documents, by the developer's decision of 2026-10-12.
 | 2026-12-16 | One of our WPF-to-Avalonia ports | The script that gives one command an X display on no screen, under this repository's licence, with its hash | `docs/ai-drivable-ui/offscreen-run.sh`, which section 5 of the guide names. It is the sender's text but for the packages it needs, named in its help in place of the sender's own installer. Here it was linted and its argument checks run; no display was started, for want of `Xvnc`. The sender's test of it, in PowerShell, was offered if asked for |
 | 2026-12-16 | DiffView | Eight points on the gotchas' entries on headless dispatches and hit-tests, each measured: the warm-up fixture hangs a run of `[AvaloniaFact]` tests, its `ForceYielding` leaving the rest on the session's thread; an error in the application's setup loses a test and the run passes; and a mend for `PerTest` | Landed in the entries on `PerTest` isolation, on blocking on `Dispatch` and on hit-tests, and in the sample under `BNCQ3004` in `docs/codequality.md`. Measured here on 2026-12-16, on Windows: where each way to await goes on, what the fixture's check then answers, the hang behind a plain `await` and behind `ForceYielding`, and the lost test. The rest is marked as not reproduced here. This repository's own `[AvaloniaFact]`s could be lost unseen, so CI and the release now run `scripts/assert-no-lost-tests.cs` |
 | 2026-12-15 | DiffView | The theme audit's digest depends on where a checkout sits for a row whose files come from two trees: moving its reference checkouts from `reference/` to `reference/src/`, changing no file, kept its `Semi` row's digest and moved its `Semi + compat` row's from `d2eff5d2b9b0` to `61141963aac9`. Nothing blocked there, and no reply asked | Confirmed in the code, and fixed on the developer's word of the same day as PR #200: each file is rooted at its own source, as the request suggested, through how the walk reached it. Released in XamlQuality `2026.4.1216` |
-| 2026-12-16 | One of our WPF-to-Avalonia ports | Setting a `ScrollBar` through automation unhooks it from its `ScrollViewer` for good, measured over AT-SPI on X11 and its cause read in the source at 12.1.3 | An entry of its own in `docs/avalonia-gotchas.md`, beside the one on a `ListBox`'s `ScrollPattern`, whose fix had recommended the write. Measured here on 2026-12-16, headless under Fluent, Simple and Semi, with what the sender had not tried: the `ScrollViewer`'s peer, a peer that uses `SetCurrentValue`, paging from the stale bar, and a bound `Slider`, which keeps a binding written on it and loses one a style gives it |
+| 2026-12-16 | One of our WPF-to-Avalonia ports | Setting a `ScrollBar` through automation unhooks it from its `ScrollViewer` for good, measured over AT-SPI on X11 and its cause read in the source at 12.1.3 | An entry of its own in `docs/avalonia-gotchas.md`, beside the one on a `ListBox`'s `ScrollPattern`, whose fix had recommended the write. Measured here on 2026-12-16, headless under Fluent, Simple and Semi, with what the sender had not tried: the `ScrollViewer`'s peer, a peer that uses `SetCurrentValue`, paging from the stale bar, and a bound `Slider`, which keeps a binding written on it and loses one a style gives it. Found later that day: Avalonia had mended it on 2026-10-26, in 12.1.5 and 11.3.23, which the same probe confirms at 12.1.5, so the entry names those versions and nothing is to be reported upstream |
 
 ### Rule backlog
 
@@ -588,7 +588,7 @@ The rules were written in the order decided on 2026-09-23, and all of them are n
 and `BNXQ1009`, the `ToString()` containers. One candidate came in since, the row that takes no
 click where it draws nothing, from the gotchas entry on a row whose `Background` is null, and it is
 written as `BNXQ1010`, by the developer's decision of 2026-09-28. The five that read markup alone are `BNXQ1012` to `BNXQ1016`,
-and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all written on 2026-12-15. Three candidates are open:
+and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all written on 2026-12-15. Four candidates are open:
 
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
@@ -606,15 +606,20 @@ and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all
   `Height`, or its `ClientSize`, followed from a handler of a move or a resize to where it is saved, with nothing on
   the way comparing it with the screen's working area. A test of `WindowState` does not count as that check, since on
   Win32 the bounds change before the state does, as the gotchas entry on `WindowState` says. A CodeQuality rule, to be
-  planned, by the developer's decision of 2026-12-16. Two codes have the mistake: one of our WPF-to-Avalonia ports'
+  planned, by the developer's decision of 2026-12-16. The plan is a draft, and by a second decision that day its
+  measurements, on Win32 and over public applications, are taken before it is approved. Two codes have the mistake: one of our WPF-to-Avalonia ports'
   before its fix, and ClaudeForge's `MainWindow.axaml.cs`, read and not run, which was told. The plan's pass mark:
   both are reported and the port's fixed code is not; a rule that cannot tell them apart is dropped. No id until it
   is written.
 - **A dispatch awaited and not left:** `await` of a `HeadlessUnitTestSession.Dispatch` with no `await Task.Yield()` after
   it, in a compilation that has an `[AvaloniaFact]` or `[AvaloniaTheory]`, whose next such test then waits for the thread
   it is on. From the gotchas entry on blocking on `Dispatch`, measured on 2026-12-16; `BNCQ3002` cannot see it, since the
-  wait is Avalonia's own. A CodeQuality rule, beside `BNCQ3004`, whose own sample had the mistake. It waits for the
-  developer. No id until it is written.
+  wait is Avalonia's own. A CodeQuality rule, beside `BNCQ3004`, whose own sample had the mistake. To be built, by the
+  developer's decision of 2026-12-16. No id until it is written.
+- **A `<DynamicResource>` written as a dictionary's entry:** it builds, draws where a `{StaticResource}` takes it, and
+  throws where a `{DynamicResource}` does, as the gotchas entry on it says. A XamlQuality rule, from markup alone, to be
+  built, by the developer's decision of 2026-12-16, though no markup of Fluent, Simple or Semi, or of the real code the
+  comparison pins, writes one. No id until it is written.
 
 **Not a rule, kept here:** the contrast check scoring a translucent stroke over both its grounds. A `Border`'s
 stroke lies half over its own `Background` and half over what is beneath the border, as the entry on such a stroke in
@@ -666,15 +671,16 @@ None open.
   dictionary holds twice, or two theme dictionaries a merge brings together both hold, throws where Avalonia loads it, and the audit
   gives it a colour. Of merges three deep, the compiler's answer rests on the order it compiles the documents in, which markup does
   not show, and the audit takes each merged file as compiled before the one that merges it. None is in a report the family commits.
-- **A theme dictionary the XAML compiler drops without a word, a candidate nobody has decided on.** An include keyed for a variant that
+- **A theme dictionary the XAML compiler drops without a word, to be named by the audit, by the developer's decision of 2026-12-16.** An include keyed for a variant that
   an earlier theme dictionary of the same merge already has is lost with every key it holds, and the build is clean. `MergePlan` knows
-  each one, so the audit could name it, or a rule could report it.
+  each one, so `theme-audit` is to list each with its file, line and variant, and no rule is written for it. A report changes only
+  where an include is lost.
 - **A `<DynamicResource>` entry of a dictionary is documented, not audited (PR #130's measurement).** Taken by
   `{DynamicResource}` it throws, as the gotchas entry on it says and
   `DrawnColourTests.A_dynamic_alias_taken_dynamically_is_no_brush` holds; taken by `{StaticResource}` it draws. The
   audit resolves both as an alias. No markup of Fluent, Simple or Semi, or of the real code the comparison pins, writes
-  one, so telling the two apart would add a finding to the report that nothing has. A rule could report the entry itself
-  from markup alone: a candidate nobody has decided on.
+  one, so telling the two apart would add a finding to the report that nothing has. A rule is to report the entry itself
+  from markup alone, by the developer's decision of 2026-12-16: it is in the rule backlog above.
 - **The brand language takes no colour a caller supplies (PR #85's review).** A block replaces a
   placeholder whole, so a figure that composites a colour only a consumer's own code knows, as the
   port's search colours, is worked out by that consumer's program, with its own arithmetic, and its
