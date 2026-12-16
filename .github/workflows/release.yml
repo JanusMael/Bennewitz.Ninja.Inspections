@@ -128,7 +128,12 @@ jobs:
 
       - name: Test
         if: env.RELEASING == 'true'
-        run: dotnet test --solution Inspections.slnx --no-build -c Release
+        run: dotnet test --solution Inspections.slnx --no-build -c Release --report-xunit
+
+      # ⛔ A run that loses a test passes, as ci.yml says.
+      - name: Refuse a run that lost a test
+        if: env.RELEASING == 'true'
+        run: dotnet run --file scripts/assert-no-lost-tests.cs
 
       # A family's release packs only that family's projects, found by their evaluated PackageId:
       # another family's packages are not this release's, at this version or any other.
