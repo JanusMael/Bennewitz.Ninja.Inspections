@@ -725,7 +725,11 @@ interface method or a delegate.
 
 public sealed class HeadlessWarmUp : IAsyncLifetime
 {
-    public async ValueTask InitializeAsync() => await Session.Dispatch(() => { }, CancellationToken.None);
+    public async ValueTask InitializeAsync()
+    {
+        await Session.Dispatch(() => { }, CancellationToken.None);
+        await Task.Yield();   // leaves the session's thread, or the first [AvaloniaFact] waits for itself
+    }
 
     public ValueTask DisposeAsync() => default;
 }
