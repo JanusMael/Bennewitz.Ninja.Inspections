@@ -919,7 +919,38 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, hea
 
 **Cause:** In `ItemsControlAutomationPeer`, every `IScrollProvider` member reads a private `_scroller` field, and the only assignment to it is inside the `protected virtual Scroller` getter, which nothing in `ItemsControlAutomationPeer`, `SelectingItemsControlAutomationPeer` or `ListBoxAutomationPeer` calls. The field stays null, so every member falls back to its default. The same getter holds a second defect: it marks the search done even when `ListBox.Scroll` is still null, so a peer created before its template is applied would stay inert even if the getter were called. Read in Avalonia's source at tag 12.1.3. Reported upstream as [AvaloniaUI/Avalonia#22038](https://github.com/AvaloniaUI/Avalonia/issues/22038), which its author closed without a fix.
 
-**Fix:** Drive scrolling through the `ScrollViewer`'s peer, or through the scrollbar's `RangeValue` pattern, never through the list's `ScrollPattern`. A test that reads the list's scroll values is reading constants. Over AT-SPI, a list that had rows when it was first asked leaves its scroll bars out of the tree; see the entry on them under Linux platform integration.
+**Fix:** Drive scrolling through the `ScrollViewer`'s peer, never through the list's `ScrollPattern`. The scrollbar's `RangeValue` pattern scrolls too, but a write through it [leaves the bar behind for good](#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good). A test that reads the list's scroll values is reading constants. Over AT-SPI, a list that had rows when it was first asked leaves its scroll bars out of the tree; see the entry on them under Linux platform integration.
+
+### Setting a `ScrollBar` through automation leaves it behind its `ScrollViewer` for good
+
+**Symptom:** An assistive tool or a UI test sets a list's scroll bar once, through `RangeValue`. The view moves there. From then on the view scrolls and the bar stands still: its thumb is drawn where it was set, and its value reads what was set, wherever the view is. Setting the same value again does nothing, though the view has moved, so a test's second "scroll to the top" is ignored while the bar still reads 0 from the first. Paging from the bar starts at the bar's stale value, so the view jumps: with the list back at the top and the bar left at 3727, Page Down on the bar moved the view to 4027, a page past the stale value (4025 under Simple, whose page is shorter).
+
+**Cause:** Read in the source at 12.1.3. `RangeBaseAutomationPeer.SetValue` is `Owner.Value = value`, a local value. A `ScrollBar` binds its own `Value` to its `ScrollViewer`'s offset, in `AttachToScrollViewer`, at `BindingPriority.Template`, which a local value outranks. Dragging the thumb, the line buttons and the paging keys all use `SetCurrentValue`, which keeps the binding, so only a write through the peer does this.
+
+**Fix:** On Windows, scroll through the `ScrollViewer`'s peer, by `IScrollProvider.SetScrollPercent`, which moves the offset and leaves the bar following. Where a client can reach only the bar, read the position from the rows after it, never from the bar. An application can undo it with `bar.ClearValue(RangeBase.ValueProperty)`, or keep it from happening with a `ScrollBar` subclass in its own `ScrollViewer` template, whose peer writes as the thumb does:
+
+```csharp
+public sealed class FollowingScrollBarPeer(ScrollBar owner) : ScrollBarAutomationPeer(owner), IRangeValueProvider
+{
+    void IRangeValueProvider.SetValue(double value) => Owner.SetCurrentValue(RangeBase.ValueProperty, value);
+}
+```
+
+Measured here on Avalonia 12.1.3, headless, with a list of 400 rows under Fluent, Simple and Semi.Avalonia 12.1.0.1, all three alike. The peer above was run on the list's own bar, not through a `ScrollBar` subclass in a template:
+
+| Step | View | Bar |
+|---|---|---|
+| The bar set to 3727 through its peer | 3727 | 3727 |
+| The view then moved to 0, to 2000 and to its end | follows | 3727 each time |
+| `ClearValue` with the view at 1000, then the view moved to 1500 | 1500 | 1000, then 1500 |
+| The `ScrollViewer`'s peer set to 50 percent, then the view moved to 1000 | 1000 | 1000 |
+| The peer above set to 3727, then the view moved to 1000 | 1000 | 1000 |
+
+⚠ **Over AT-SPI no client can take the first fix, so on Linux it has to be in the application.** Read in the bridge's source at 12.1.3: nothing in it calls `SetScrollPercent`. It offers `IScrollProvider` only as the actions "scroll up", "scroll down" and their sideways pair, a line at a time, on a node whose view could scroll when the bridge built the node. A list offers none, since its own scroll provider [answers nothing](#a-listbox-advertises-scrollpattern-but-its-scroll-provider-never-resolves--unfixed-as-of-1213), and a list that has rows [leaves its `ScrollViewer` out of the tree](#over-at-spi-a-list-that-had-rows-when-first-asked-has-no-scroll-bars-in-the-tree). A UI test suite run on both platforms found the same: on Linux only the bars' values moved a list.
+
+⚠ **Any `RangeBase` whose `Value` is bound below local priority loses its binding the same way,** by a style or a template. A `Slider` whose `Value` a style binds kept 40 after its peer set it, when its model went to 70. A binding written on the `Slider` itself, one-way or two-way, is at local priority and went on working.
+
+Measured elsewhere, not reproduced here: the same on a real display, on Linux over AT-SPI, with the thumb drawn halfway down while the last row showed. A UI Automation client on Windows goes through the same peer, which was not measured.
 
 ### A `MenuItem` offers UI Automation no way to open or run it, and on Windows a checkable one no `Toggle` either
 
@@ -1829,7 +1860,7 @@ Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not repro
 
 **Fix:** Surface the bars from a parent. Give the control that hosts the list a peer whose `GetChildrenCore` appends the `ScrollBar` peers found under the list's `ScrollViewer`, and that calls `InvalidateChildren()` once the list's template is applied. The bridge gives each bar `Value`, and writing half the vertical bar's maximum scrolled a 300-line list to its 145th line. Do it off Windows only: UI Automation's control view already shows the bars under the list, since the template parts between them are not control elements, so surfacing them would list them twice, which was not measured. Measured on Windows, in Windows Sandbox: a list's children in the control view were its realised rows and its `PART_VerticalScrollBar`.
 
-⚠ **A write leaves the bar behind.** The bar's peer sets `ScrollBar.Value` as a local value, which outranks the binding that keeps it at the list's offset. Measured: after the application scrolled the list back to line 21, the bar still answered 5500, over AT-SPI and in the application. After writing a bar, read the position from the rows, never from the bar.
+⚠ **A write leaves the bar behind,** for the reason [the entry on setting a `ScrollBar`](#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good) gives. Measured: after the application scrolled the list back to line 21, the bar still answered 5500, over AT-SPI and in the application. After writing a bar, read the position from the rows, never from the bar.
 
 ### Over AT-SPI, `SelectChild` adds to a multiple-selection list's selection
 
