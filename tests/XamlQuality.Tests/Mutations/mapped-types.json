@@ -44,28 +44,28 @@
     },
     {
       "name": "a DataContext's binding is read against the element's own data type",
-      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "file": "src/XamlQuality/CompiledPaths.cs",
       "old": "TypeRead(setting, element, file, element.Parent, \"that\")",
       "new": "TypeRead(setting, element, file, element.Parent?.Parent, \"that\")",
       "killer": "ADataContextOnTheWay_StartsTheBindingAtItsType"
     },
     {
       "name": "a DataContext set on the way is passed over",
-      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "file": "src/XamlQuality/CompiledPaths.cs",
       "old": "if (ThemeReader.MaySet(element, \"DataContext\"))",
       "new": "if (ThemeReader.MaySet(element, \"DataContexts\"))",
       "killer": "ADataContextOnTheWay_StartsTheBindingAtItsType"
     },
     {
       "name": "a DataContext written as an element is read as one written as an attribute",
-      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "file": "src/XamlQuality/CompiledPaths.cs",
       "old": "(written.Element is not null || written.At != element)",
       "new": "(written.Element is not null && written.At == element)",
       "killer": "WhereTheDataTypeIsNotRead_TheRowsAreSkipped"
     },
     {
       "name": "control: a reason's words do not decide",
-      "file": "src/XamlQuality/Rules/ItemContainerNameRule.cs",
+      "file": "src/XamlQuality/CompiledPaths.cs",
       "old": "does not resolve to one type among the scanned assemblies and the assemblies they reference, whose \"",
       "new": "does not resolve to one type among the scanned assemblies and those that they reference, whose \"",
       "expect": "green",

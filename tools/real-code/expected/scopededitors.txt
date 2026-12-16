@@ -19,3 +19,19 @@ BNXQ1011: inspected 12, findings 10, skipped 0
   finding Controls/PropertyEditorWrapper.axaml:367 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding Controls/PropertyEditorWrapper.axaml:388 This TextBox has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding Controls/PropertyEditorWrapper.axaml:393 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
+BNXQ1012: inspected 97, findings 0, skipped 0
+BNXQ1013: inspected 0, findings 0, skipped 0
+BNXQ1014: inspected 0, findings 0, skipped 0
+BNXQ1015: inspected 0, findings 0, skipped 0
+BNXQ1016: inspected 0, findings 0, skipped 0
+BNXQ1017: inspected 10, findings 0, skipped 0
+BNXQ1018: inspected 0, findings 0, skipped 6
+  skipped Themes/AccessibilityNames.axaml:108 Style NumericUpDown /template/ TextBox#PART_TextBox: The scanned markup holds no theme NumericUpDown has by default, so whether a template outranks what it sets is not decided from markup.
+  skipped Themes/AccessibilityNames.axaml:113 Style AutoCompleteBox /template/ TextBox#PART_TextBox: The scanned markup holds no theme AutoCompleteBox has by default, so whether a template outranks what it sets is not decided from markup.
+  skipped Themes/AccessibilityNames.axaml:143 Style Expander /template/ ToggleButton#ExpanderHeader: The scanned markup holds no theme Expander has by default, so whether a template outranks what it sets is not decided from markup.
+  skipped Themes/AccessibilityNames.axaml:43 Style ButtonSpinner /template/ RepeatButton#PART_IncreaseButton: The scanned markup holds no theme ButtonSpinner has by default, so whether a template outranks what it sets is not decided from markup.
+  skipped Themes/AccessibilityNames.axaml:48 Style ButtonSpinner /template/ RepeatButton#PART_DecreaseButton: The scanned markup holds no theme ButtonSpinner has by default, so whether a template outranks what it sets is not decided from markup.
+  skipped Themes/AccessibilityNames.axaml:81 Style TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron: The scanned markup holds no theme TreeViewItem has by default, so whether a template outranks what it sets is not decided from markup.
+BNXQ1019: inspected 0, findings 0, skipped 0
+BNXQ1020: inspected 11, findings 0, skipped 0
+BNXQ1021: inspected 0, findings 0, skipped 0

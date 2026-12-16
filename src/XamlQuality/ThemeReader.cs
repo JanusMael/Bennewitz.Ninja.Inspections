@@ -93,6 +93,13 @@ internal sealed record Owner(string Local, XNamespace? Namespace, XNamespace? Ma
     /// </summary>
     public string? Clr => ClrOf(Namespace);
 
+    /// <summary>
+    /// Whether a file's markup may be Avalonia's: its root is in neither WPF's nor MAUI's namespace. A root a consumer's
+    /// own namespace holds is taken to be.
+    /// </summary>
+    internal static bool IsAvaloniaMarkup(XamlFile file) =>
+        file.Document?.Root is { } root && !OtherFrameworkUris.Contains(root.GetDefaultNamespace().NamespaceName, StringComparer.Ordinal);
+
     /// <summary>Whether the owner's XML namespace is none or the framework's, where its type is found by its name.</summary>
     public bool IsFramework =>
         Namespace is { } ns

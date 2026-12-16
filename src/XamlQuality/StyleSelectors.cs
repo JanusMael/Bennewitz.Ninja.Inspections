@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 
@@ -31,6 +32,14 @@ internal enum RowsPick
     /// <summary>Markup cannot say whether it picks every row.</summary>
     Unknown,
 }
+
+/// <summary>The part of a control's template an alternative of a style's selector picks, where it asks for nothing beyond types and a name.</summary>
+/// <param name="Host">The control whose template it reaches into, by its type's name; <c>null</c> for the one its <c>ControlTheme</c> targets.</param>
+/// <param name="HostIsIs">Whether the host is picked by a base, with <c>:is()</c>.</param>
+/// <param name="Part">The part's type, or <c>null</c> when the selector names none.</param>
+/// <param name="PartIsIs">Whether the part is picked by a base, with <c>:is()</c>.</param>
+/// <param name="Name">The part's name, or <c>null</c> when the selector asks for none.</param>
+internal sealed record TemplateAim(string? Host, bool HostIsIs, string? Part, bool PartIsIs, string? Name);
 
 /// <summary>What a style's selector picks, read the way Avalonia matches one, as far as markup shows it.</summary>
 /// <remarks>
@@ -217,6 +226,244 @@ internal static class StyleSelectors
 
         return style.Parent is { Name.LocalName: "Style" } parent && IsConditional(parent);
     }
+
+    /// <summary>
+    /// What a style asks for beyond a type and a name, in its selector or in a style it is nested in, each as it is
+    /// written: <c>:checked</c>, <c>.accent</c>, <c>[IsChecked=True]</c>; what a <c>:not()</c> holds is asked for too. A
+    /// selector with an alternative that asks for nothing asks for nothing.
+    /// </summary>
+    internal static IEnumerable<string> ConditionsOf(XElement style)
+    {
+        IEnumerable<string> outer = style.Parent is { Name.LocalName: "Style" } parent ? ConditionsOf(parent) : [];
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return outer;
+        }
+
+        List<List<string>> alternatives =
+            [.. AtDepthZero(selector, ',').Select(alternative => Compounds(alternative).SelectMany(ConditionsIn).ToList())];
+        return alternatives.Any(conditions => conditions.Count == 0) ? outer : alternatives.SelectMany(conditions => conditions).Concat(outer);
+    }
+
+    /// <summary>What a compound selector asks for beyond its type and name, as <see cref="ConditionsOf"/> gives it.</summary>
+    private static IEnumerable<string> ConditionsIn(string compound)
+    {
+        for (int index = 0; index < compound.Length; index++)
+        {
+            char character = compound[index];
+            if (character == '[')
+            {
+                int close = PastGroup(compound, index, '[', ']');
+                yield return compound[index..close];
+                index = close - 1;
+            }
+            else if (character is '.' or ':')
+            {
+                int end = index + 1;
+                while (end < compound.Length && IsClassCharacter(compound[end]))
+                {
+                    end++;
+                }
+
+                string condition = compound[index..end];
+                if (end < compound.Length && compound[end] == '(')
+                {
+                    int close = PastGroup(compound, end, '(', ')');
+                    if (condition == ":not")
+                    {
+                        foreach (string inner in AtDepthZero(compound[(end + 1)..Math.Max(end + 1, close - 1)], ',').SelectMany(Compounds).SelectMany(ConditionsIn))
+                        {
+                            yield return inner;
+                        }
+                    }
+                    else if (condition != ":is")
+                    {
+                        yield return condition;
+                    }
+
+                    index = close - 1;
+                }
+                else
+                {
+                    yield return condition;
+                    index = end - 1;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The types a style styles, each by its name alone, with <c>:is()</c> around one it picks by a base: its selector's,
+    /// the style's it is nested in where the selector starts <c>^</c>, or the type its <c>ControlTheme</c> targets.
+    /// Empty where an alternative names none or reaches into a template.
+    /// </summary>
+    internal static IReadOnlyList<string> SubjectsOf(XElement style)
+    {
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return ControlThemes.TargetTypeOf(style) is { } target ? [target] : [];
+        }
+
+        List<string> subjects = [];
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            List<string> compounds = [.. Compounds(alternative)];
+            if (compounds.Count == 0 || compounds.Contains(Template))
+            {
+                return [];
+            }
+
+            if (compounds[^1].StartsWith('^'))
+            {
+                if (style.Parent is not { } parent || SubjectsOf(parent) is not { Count: > 0 } outer)
+                {
+                    return [];
+                }
+
+                subjects.AddRange(outer);
+                continue;
+            }
+
+            (string? type, bool isIs, _) = Split(compounds[^1]);
+            if (type is null)
+            {
+                return [];
+            }
+
+            subjects.Add(isIs ? $":is({type})" : type);
+        }
+
+        return subjects;
+    }
+
+    /// <summary>
+    /// What a style aims into a template with no condition: each alternative of its selector that reaches through one
+    /// <c>/template/</c> and asks for no class, pseudo-class or property, on the part, its host or a context, in a style
+    /// nested in none that does; or <c>null</c> for one that is written in a way this does not read.
+    /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Alternative by alternative.</b> Avalonia's <c>OrSelector</c> at 12.1.3 gives a style no activator for a control
+    /// one alternative matches outright, whatever the others ask for. One with anything between <c>/template/</c> and the part
+    /// is not read: only what stands first after it must be the template's own, so <c>ContentPresenter TextBlock</c> was
+    /// measured reaching the text a presenter made, and not the one the template holds. A style in a <c>ContainerQuery</c>
+    /// asks for what its query does, which ranks it as a condition.
+    /// </remarks>
+    internal static IEnumerable<(string Written, TemplateAim? Aim)> AimsOf(XElement style)
+    {
+        if (style.Attribute("Selector")?.Value is not { } selector || InAQuery(style)
+            || (style.Parent is { Name.LocalName: "Style" } outer && IsConditional(outer)))
+        {
+            yield break;
+        }
+
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            List<string> compounds = [.. Compounds(alternative)];
+            int template = compounds.IndexOf(Template);
+            if (template < 0 || compounds.Any(HasCondition))
+            {
+                continue;
+            }
+
+            string written = alternative.Trim();
+            (string? part, bool partIsIs, string qualifiers) = Split(compounds[^1]);
+            if (template == 0 || template != compounds.Count - 2
+                || (qualifiers.Length > 0 && !(qualifiers[0] == '#' && IsClassName(qualifiers[1..]))))
+            {
+                yield return (written, null);
+                continue;
+            }
+
+            string? name = qualifiers.Length > 0 ? qualifiers[1..] : null;
+            foreach ((string? Host, bool IsIs)? host in HostsOf(style, compounds[template - 1]))
+            {
+                yield return (written, host is var (type, isIs) ? new TemplateAim(type, isIs, part, partIsIs, name) : null);
+            }
+        }
+    }
+
+    /// <summary>Whether a style is in a <c>ContainerQuery</c>, and applies only while its container's size answers it.</summary>
+    private static bool InAQuery(XElement style) => style.Ancestors().Any(ancestor => ancestor.Name.LocalName == "ContainerQuery");
+
+    /// <summary>
+    /// The types a style styles whatever state they are in once they have keyboard focus, each as <see cref="SubjectsOf"/>
+    /// names it: those of the alternatives of its selector, and of the styles it is nested in, that are a type alone, or a type
+    /// and the states keyboard focus brings.
+    /// </summary>
+    internal static IReadOnlyList<string> FocusedSubjectsOf(XElement style)
+    {
+        if (InAQuery(style))
+        {
+            return [];
+        }
+
+        if (style.Attribute("Selector")?.Value is not { } selector)
+        {
+            return ControlThemes.TargetTypeOf(style) is { } target ? [target] : [];
+        }
+
+        List<string> subjects = [];
+        foreach (string alternative in AtDepthZero(selector, ','))
+        {
+            if (Compounds(alternative).ToList() is not [var only])
+            {
+                continue;
+            }
+
+            if (only.StartsWith('^'))
+            {
+                subjects.AddRange(BroughtByFocus(only[1..]) && style.Parent is { } parent ? FocusedSubjectsOf(parent) : []);
+            }
+            else if (Split(only) is ({ } type, var isIs, var qualifiers) && BroughtByFocus(qualifiers))
+            {
+                subjects.Add(isIs ? $":is({type})" : type);
+            }
+        }
+
+        return subjects;
+
+        static bool BroughtByFocus(string qualifiers) => qualifiers is "" or ":focus" or ":focus-visible" or ":focus-within";
+    }
+
+    /// <summary>The controls a compound before <c>/template/</c> picks, each <c>null</c> in its type for the one a <c>ControlTheme</c> targets, or <c>null</c> where it is not read.</summary>
+    private static IEnumerable<(string? Type, bool IsIs)?> HostsOf(XElement style, string compound)
+    {
+        if (!compound.StartsWith('^'))
+        {
+            (string? type, bool isIs, _) = Split(compound);
+            return [type is null ? null : (type, isIs)];
+        }
+
+        XElement? holder = style.Parent;
+        while (holder is { Name.LocalName: "Style" } && holder.Attribute("Selector")?.Value.Trim() == "^")
+        {
+            holder = holder.Parent;
+        }
+
+        return holder switch
+        {
+            { Name.LocalName: "ControlTheme" } => [(null, false)],
+            { Name.LocalName: "Style" } outer when outer.Ancestors().All(ancestor => ancestor.Name.LocalName != "ControlTheme")
+                                                   && SubjectsOf(outer) is { Count: > 0 } subjects =>
+                subjects.Select(subject => ((string? Type, bool IsIs)?)(subject.StartsWith(":is(", StringComparison.Ordinal) ? (subject[4..^1], true) : (subject, false))),
+            _ => [null],
+        };
+    }
+
+    /// <summary>Whether a style's selector, or one it is nested in, reaches into a control's template.</summary>
+    internal static bool ReachesIntoATemplate(XElement style) =>
+        (style.Attribute("Selector")?.Value is { } selector && AtDepthZero(selector, ',').SelectMany(Compounds).Contains(Template))
+        || (style.Parent is { Name.LocalName: "Style" } parent && ReachesIntoATemplate(parent));
+
+    /// <summary>Whether a selector can name a class, by the grammar Avalonia's <c>StyleClassParser</c> reads one by at 12.1.3.</summary>
+    internal static bool IsClassName(string name) =>
+        name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_') && name.All(IsClassCharacter);
+
+    private static bool IsClassCharacter(char character) =>
+        char.IsLetter(character)
+        || character is '_' or '-'
+        || CharUnicodeInfo.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+            or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.Format or UnicodeCategory.DecimalDigitNumber;
 
     /// <summary>Whether a compound selector asks for a class, a pseudo-class other than <c>:is()</c>, or a property.</summary>
     private static bool HasCondition(string compound)

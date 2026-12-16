@@ -500,3 +500,32 @@ BNXQ1011: inspected 280, findings 182, skipped 0
   finding ClaudeForge/Views/PermissionsListsView.axaml:31 This TextBox has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding ClaudeForge/Views/SaveChangesDialog.axaml:131 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
   finding ClaudeForge/Views/SaveChangesDialog.axaml:136 This Button has no tooltip, so nothing tells the person pointing at it what it does. Give it a ToolTip.Tip that says what it does.
+BNXQ1012: inspected 1084, findings 0, skipped 0
+BNXQ1013: inspected 0, findings 0, skipped 0
+BNXQ1014: inspected 19, findings 0, skipped 0
+BNXQ1015: inspected 0, findings 0, skipped 0
+BNXQ1016: inspected 0, findings 0, skipped 0
+BNXQ1017: inspected 84, findings 0, skipped 0
+BNXQ1018: inspected 0, findings 0, skipped 0
+BNXQ1019: inspected 4, findings 0, skipped 1
+  skipped ClaudeForge/Views/MainWindow.axaml:682 Setter.Value: The ConvertBack of BoolToAccessibilityViewConverter only throws, and whether what this setter styles binds two-way is not read, so whether an edit is lost is not decided.
+BNXQ1020: inspected 39, findings 2, skipped 16
+  finding ClaudeForge/Views/BackupRestoreView.axaml:536 This path, MsixStatus.VirtualisedPath, steps through MsixStatus, which BackupRestoreViewModel declares nullable, so Avalonia logs a Warning for it wherever that is null, whatever its FallbackValue. Write it MsixStatus?.VirtualisedPath, and give a target that takes no null a TargetNullValue.
+  finding ClaudeForge/Views/BackupRestoreView.axaml:540 This path, MsixStatus.StandardPath, steps through MsixStatus, which BackupRestoreViewModel declares nullable, so Avalonia logs a Warning for it wherever that is null, whatever its FallbackValue. Write it MsixStatus?.StandardPath, and give a target that takes no null a TargetNullValue.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:101 TextBlock.Text: The path #LegendRoot.Items[3].Name is not read: Items[3] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:104 TextBlock.Text: The path #LegendRoot.Items[3].Path is not read: Items[3] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:108 TextBlock.Text: The path #LegendRoot.Items[3].Meaning is not read: Items[3] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:49 Border.Background: The path #LegendRoot.Items[0].BadgeBrush is not read: Items[0] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:53 TextBlock.Text: The path #LegendRoot.Items[0].Name is not read: Items[0] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:56 TextBlock.Text: The path #LegendRoot.Items[0].Path is not read: Items[0] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:60 TextBlock.Text: The path #LegendRoot.Items[0].Meaning is not read: Items[0] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:65 Border.Background: The path #LegendRoot.Items[1].BadgeBrush is not read: Items[1] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:69 TextBlock.Text: The path #LegendRoot.Items[1].Name is not read: Items[1] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:72 TextBlock.Text: The path #LegendRoot.Items[1].Path is not read: Items[1] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:76 TextBlock.Text: The path #LegendRoot.Items[1].Meaning is not read: Items[1] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:81 Border.Background: The path #LegendRoot.Items[2].BadgeBrush is not read: Items[2] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:85 TextBlock.Text: The path #LegendRoot.Items[2].Name is not read: Items[2] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:88 TextBlock.Text: The path #LegendRoot.Items[2].Path is not read: Items[2] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:92 TextBlock.Text: The path #LegendRoot.Items[2].Meaning is not read: Items[2] is more than a property's name. So whether it steps through a null is not decided.
+  skipped ClaudeForge/Controls/ScopeLegend.axaml:97 Border.Background: The path #LegendRoot.Items[3].BadgeBrush is not read: Items[3] is more than a property's name. So whether it steps through a null is not decided.
+BNXQ1021: inspected 0, findings 0, skipped 0
