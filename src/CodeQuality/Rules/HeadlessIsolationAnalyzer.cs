@@ -93,7 +93,7 @@ internal sealed class HeadlessIsolationAnalyzer : ScopedAnalyzer<HeadlessIsolati
             {
                 foreach (IInvocationOperation call in block.DescendantsAndSelf().OfType<IInvocationOperation>())
                 {
-                    if (IsDispatch(call.TargetMethod, scope))
+                    if (IsDispatch(call.TargetMethod, scope.Session))
                     {
                         body.Dispatches = true;
                         dispatches.Add(Calls.NameOf(call));
@@ -182,7 +182,8 @@ internal sealed class HeadlessIsolationAnalyzer : ScopedAnalyzer<HeadlessIsolati
         && isolation.ConstructorArguments[0] is { Type: INamedTypeSymbol level, Value: { } value }
         && level.GetMembers("PerAssembly").OfType<IFieldSymbol>().Any(field => field.HasConstantValue && Equals(field.ConstantValue, value));
 
-    private static bool IsHeadlessTest(INamedTypeSymbol? attribute)
+    /// <summary>Whether an attribute is <c>[AvaloniaFact]</c>, <c>[AvaloniaTheory]</c> or one derived from either.</summary>
+    internal static bool IsHeadlessTest(INamedTypeSymbol? attribute)
     {
         for (INamedTypeSymbol? type = attribute; type is not null; type = type.BaseType)
         {
@@ -196,11 +197,12 @@ internal sealed class HeadlessIsolationAnalyzer : ScopedAnalyzer<HeadlessIsolati
         return false;
     }
 
-    private static bool IsDispatch(IMethodSymbol method, Scope scope) =>
-        method.Name == "Dispatch" && SymbolEqualityComparer.Default.Equals(method.ContainingType, scope.Session);
+    /// <summary>Whether the method is one of <c>HeadlessUnitTestSession</c>'s <c>Dispatch</c> overloads.</summary>
+    internal static bool IsDispatch(IMethodSymbol method, INamedTypeSymbol session) =>
+        method.Name == "Dispatch" && SymbolEqualityComparer.Default.Equals(method.ContainingType, session);
 
     /// <summary>A call whose target the code names: not virtual, abstract or an interface's, and declared in this compilation.</summary>
-    private static bool Followable(IMethodSymbol method) =>
+    internal static bool Followable(IMethodSymbol method) =>
         !method.IsVirtual && !method.IsAbstract && !method.IsOverride
         && method.ContainingType?.TypeKind != TypeKind.Interface
         && method.Locations.Any(location => location.IsInSource);
