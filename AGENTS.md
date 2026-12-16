@@ -75,6 +75,7 @@ packable case.
 | Packages resolve from nuget.org only | A second source added later silently starts supplying packages | `NuGet.config`, `packageSourceMapping` |
 | Versions are pinned centrally, one pin per package for the whole repository | Two projects drift to different versions of one dependency | `Directory.Packages.props` |
 | Warnings are errors | A warning ships | `Directory.Build.props`; `ci.yml` builds with `-warnaserror` |
+| A test run that lost a test fails: every test project's xUnit report exists and holds no error from outside a test | An `[AvaloniaFact]` whose application fails to set up never starts, the platform drops the error, and the run passes with a test missing | `scripts/assert-no-lost-tests.cs`, run by `ci.yml` and `release.yml` after the tests |
 | Every library is trimmable, or exempted with its reason | A consumer's trimmed publish keeps an unmarked assembly whole | `src/Directory.Build.props`; `repo-conventions check`; `XamlQuality`'s exemption in `.github/repository.json` |
 | The repository meets the family conventions | Documentation or settings go missing unnoticed | `scripts/repo-conventions.cs`, run by CI and by the release |
 
@@ -82,7 +83,8 @@ packable case.
 
 ```bash
 dotnet build Inspections.slnx -c Release -warnaserror
-dotnet test --solution Inspections.slnx -c Release
+dotnet test --solution Inspections.slnx -c Release --report-xunit
+dotnet run --file scripts/assert-no-lost-tests.cs
 dotnet pack Inspections.slnx -c Release --output ./packages/Release
 dotnet run --file scripts/assert-packages.cs -- ./packages/Release
 dotnet run --file scripts/repo-conventions.cs -- check

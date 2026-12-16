@@ -47,7 +47,12 @@ jobs:
       # nothing on a case-sensitive filesystem if it was written against Windows. That class of
       # bug only ever appears in a consumer's CI.
       - name: Test
-        run: dotnet test --solution Inspections.slnx --no-build -c Release
+        run: dotnet test --solution Inspections.slnx --no-build -c Release --report-xunit
+
+      # ⛔ A run that loses a test passes: an [AvaloniaFact] whose application fails to set up never
+      # starts, and the platform drops the error. xunit's report names it.
+      - name: Refuse a run that lost a test
+        run: dotnet run --file scripts/assert-no-lost-tests.cs
 
   pack:
     runs-on: ubuntu-latest
