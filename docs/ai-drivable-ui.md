@@ -402,6 +402,11 @@ reproduced here: all 31 harnesses passed unchanged, where 28 could run beside so
 took 15.9 minutes, against 15.6 on the desktop; three at a time, 5.6 minutes with no harness slower. Three at a time on
 the desktop itself took the person's focus and gave one false failure.
 
+[`offscreen-run.sh`](ai-drivable-ui/offscreen-run.sh) is that setup: `offscreen-run.sh -- <command>` runs one command on
+such a display and ends the display with it. It sees to the traps below but the run's id, which is the harness's to
+give, with `--env`, and the picture comparison. `--help` lists its options, its exit codes and the packages it needs. It
+was run on that one machine alone: no other distribution, and no machine without a desktop session, such as a CI runner.
+
 - **Start a window manager too.** With none, a harness that looks for a window finds none at all. openbox was ready in
   0.1 s.
 - ⚠ **Give `Xvnc` a socket if you take its port away.** With `-rfbport -1` alone it refuses to start, "No path or port
