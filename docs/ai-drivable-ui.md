@@ -424,9 +424,10 @@ the desktop itself took the person's focus and gave one false failure.
   drawn in its pointer-over style. No harness failed for it: a picture compared with the desktop's showed it, and with
   the pointer moved the difference was gone.
 - ⚠ **Compare a picture with one from the same kind of display, or allow a tolerance.** Of one build showing the same
-  content, a cropped view of text drawn on `Xvnc` without a GPU and on GNOME with one differed in 12 to 15 percent of
-  its pixels, all along the edges of text, by 5 levels of 255 or fewer but for three pixels, by 20. The renderer was not
-  separated from whatever else differs between the two.
+  content, three cropped views of a log drawn on `Xvnc` without a GPU and on GNOME with one differed in 6 to 15 percent of
+  their pixels, nearly all at the edges of text and icons and by 5 levels of 255 or fewer. The largest difference was 20
+  levels, in one pixel at the corner of each highlighted word. The renderer was not separated from whatever else differs
+  between the two.
 - **What it leaves out is the GPU and the desktop's own window manager.** Run the set on the real desktop once in each
   plan, with somebody's leave.
 
