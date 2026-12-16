@@ -179,9 +179,10 @@ was wrong for weeks when it was taken by grepping for a tool's name.
 
 **Drive through patterns, not input**: `InvokePattern` (buttons), `TogglePattern`,
 `SelectionItemPattern.Select()`, `ValuePattern`, `ExpandCollapsePattern`, `WindowPattern`
-(minimise, restore, close), `RangeValuePattern.SetValue` on a scrollbar. None needs the foreground,
-none touches the user's keyboard or mouse. **Check what a pattern actually returns before building
-on it** — see rule 4.
+(minimise, restore, close), `RangeValuePattern.SetValue` on a scrollbar, which on Avalonia moves the
+view and then [never follows it again](avalonia-gotchas.md#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good):
+read the rows after it. None needs the foreground, none touches the user's keyboard or mouse.
+**Check what a pattern actually returns before building on it** — see rule 4.
 
 **Survey every pattern the running application advertises before deciding what is assertable**, on
 every element, not only on those a filter picked. Measured in Windows Sandbox at Avalonia 12.1.3 with
