@@ -71,3 +71,12 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BNCQ1014 | Bennewitz.Ninja.CodeQuality | Warning | A view-model names a colour
 BNCQ1015 | Bennewitz.Ninja.CodeQuality | Warning | A string resource is read nowhere, or read by name
+
+## Release 2026.4.1221
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ3007 | Bennewitz.Ninja.CodeQuality | Warning | A window's bounds are saved as it moves, with nothing checking them against the screen
+BNCQ3008 | Bennewitz.Ninja.CodeQuality | Warning | A test or a fixture ends on the headless session's thread
