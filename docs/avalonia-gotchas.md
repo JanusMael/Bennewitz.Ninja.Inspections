@@ -1912,6 +1912,14 @@ Measured once on Avalonia 12.1.3 on Linux, on a nested Xephyr display, not repro
 
 Measured on Avalonia 12.1.3, not reproduced here: the fix on X11, under openbox, and in one run on a GNOME desktop, under mutter with the application on Xwayland, where a window closed maximised saved its normal 820 × 560. On Win32 the wrong save was measured, 5136 × 1408 kept for a window of 820 × 560 after a maximise through UI Automation, and the fix was only tested against events fed in Win32's order; no minimise was tried there.
 
+Measured here since on Win32, on Avalonia 12.1.3 in Windows Sandbox, nine windows of 820 × 560 at (140, 100), three each maximised and minimised by setting `WindowState`, by the title bar's own message and by `ShowWindow`. A handler that stored the bounds while the state read `Normal` stored (-8, -8) and 4080 × 1040 on a maximise, and (-32000, -32000) on a minimise, 6 of 6 each by the message or `ShowWindow`, and kept them after the window was restored, when the state again changes last.
+
+⚠ **A test that sets `WindowState` hides the mistake.** Asked that way, the state changes first, and the same handler was right 3 of 3 on each. Drive the title bar, or send `WM_SYSCOMMAND`.
+
+⚠ **Reading later is safer, not safe.** Read in a job posted from the handler, or from a 300 ms timer, with the same test, the bounds were right 18 of 18 each way on Win32; on X11 the state can be later than either, as above, so compare the bounds with the working area there too. In the handler that comparison is not enough alone: the move came before the size 12 of 12, at (-8, -8) with the old 820 × 560, which fill nothing.
+
+⭐ **Checked by [`BNCQ3007`](codequality.md#bncq3007)**, in Bennewitz.Ninja.CodeQuality: a window's position and size kept on a path from a move or a resize, with no read of a screen's area on it, nor of `WindowState` on a part that runs later. A test of the state in the handler does not count.
+
 ### Avalonia on X11 logs a warning at every start where no session manager runs, and the setting for it does not stop that
 
 **Symptom:** With `SESSION_MANAGER` unset, as on a display of its own with a bare window manager, the log gains a Warning at every start, `SMLib/ICELib reported a new error: …`. A harness that fails a run on any warning fails there. `AVALONIA_X11_USE_SESSION_MANAGEMENT=0` changes nothing.
