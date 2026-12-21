@@ -404,9 +404,10 @@ took 15.9 minutes, against 15.6 on the desktop; three at a time, 5.6 minutes wit
 the desktop itself took the person's focus and gave one false failure.
 
 [`offscreen-run.sh`](ai-drivable-ui/offscreen-run.sh) is that setup: `offscreen-run.sh -- <command>` runs one command on
-such a display and ends the display with it. It sees to the traps below but the run's id, which is the harness's to
-give, with `--env`, and the picture comparison. `--help` lists its options, its exit codes and the packages it needs. It
+such a display, with a D-Bus session of its own, and ends both with it. It sees to the traps below but the run's id, which
+is the harness's to give, with `--env`, and the picture comparison. `--help` lists its options, its exit codes and the packages it needs. It
 was run on that one machine alone: no other distribution, and no machine without a desktop session, such as a CI runner.
+The copy here differs from the one that was run only in a comment and two messages, and has not been run itself.
 
 - **Start a window manager too.** With none, a harness that looks for a window finds none at all. openbox was ready in
   0.1 s.
@@ -434,10 +435,50 @@ was run on that one machine alone: no other distribution, and no machine without
   their pixels, nearly all at the edges of text and icons and by 5 levels of 255 or fewer. The largest difference was 20
   levels, in one pixel at the corner of each highlighted word. The renderer was not separated from whatever else differs
   between the two.
+- **Give the run a D-Bus session that can start the accessibility service and nothing else.** On a
+  session that could start every service, the application's start alone brought up services that mounted two folders the
+  run could not remove. With the one service, a file dialog asked for 16 to 20 changes to the desktop's stored settings,
+  nothing was there to make them, and the toolkit drew the dialog itself, on the display.
+- ⚠ **Start that session with `setsid`.** A closed terminal's SIGHUP ended the accessibility service's parent and not the
+  service's own bus, which then stayed. Away from the run's process group neither hears the signal, and both end when the
+  run ends the session.
+- ⚠ **Read what was asked of it with two things in mind.** `dbus-send` sends a signal unless it is given
+  `--type=method_call`. And `dbus-monitor` shows a service asked for by name alone as `StartServiceByName` on the bus
+  itself, with the name in the argument, so a search by destination misses it.
 - **What it leaves out is the GPU and the desktop's own window manager.** Run the set on the real desktop once in each
   plan, with somebody's leave.
 
-Reach for it only where the application cannot run headless. The toolkit's own offscreen platform comes
+**Real mouse and keyboard input belongs on such a display, where nobody is working.** Measured with the same application
+and display, through `xdotool` and the X server's test input, not reproduced here: a key took 18 ms and a click 106 ms.
+Three of that application's 34 harnesses send input, and the rest still work through the accessibility tree; all 34 pass
+three at a time, in 6.0 minutes.
+
+- **Aim at a control found in the tree at that moment, at its middle, never at a position.** Refuse a target that is not
+  shown exactly once, or whose middle is outside the window.
+- ⛔ **Refuse the person's desktop in the function that sends, not only in the script that calls it, and do not take a
+  variable's word for it.** A setting that says "off screen" can be made by hand. The launcher gives the display's own name
+  a second time, as `OFFSCREEN_DISPLAY`, and the sender compares it with `DISPLAY`.
+- **Show that input arrives before saying what it did.** A parked window opens without the focus, so the click that gives
+  it the focus is the proof. Without one, "nothing happened" has two meanings.
+- **Start each act from something else, and check that it did.** A drag harness clicked elsewhere before each drag and did
+  not check the click. A build deaf to every press after its first drag passed eight drags, on the selection the first had
+  left.
+- **The tree shows only the rows on the page, so it cannot say that nothing else is selected.** A build in which a plain
+  click kept a row selected off the page passed. What Ctrl+C copies shows it.
+- **Send a key only while a window of the application holds the focus, and count its own dialogs**: under a file dialog the
+  active window is another window of the same process.
+- **Keep a list of the controls that open something outside the application, and refuse them** unless the test is about
+  that. Derive the list from the source by the commands, not by how a view writes the binding: a first search missed five
+  ways of writing one. Refuse a key by the key and not by its spelling, since `ctrl+o` has several.
+- **Wait for the answer, read until it is right and then once more**, so that a state only passed through is not taken. A
+  reading that throws is no answer yet: rows being removed vanish between being listed and being asked about.
+- ⚠ **Type printable ASCII only.** A character the keyboard layout lacks, an e with an acute accent, was lost in 2 of 4
+  rounds on a busy machine. The loss is measured. The cause, `xdotool` giving it a spare key for the moment, is a reading
+  and not proved.
+- ⚠ **Never pipe into `xclip` from PowerShell**: it leaves a child holding the pipe, and the call does not return. Start it
+  with a `ProcessStartInfo`.
+
+Reach for a display of its own only where the application cannot run headless. The toolkit's own offscreen platform comes
 first, Avalonia.Headless or Qt's `QT_QPA_PLATFORM=offscreen`, and on Linux a display of its own, as above, or the
 offscreen platform does this job.
 The port's helper, [`HarnessWindowPlacement.cs`](ai-drivable-ui/HarnessWindowPlacement.cs), does all
@@ -488,6 +529,9 @@ because the old code happened to share its outcome.
 - **To prove a runtime harness discriminates**, build the base commit in a detached worktree and
   point the harness at that executable. A harness that has only ever passed has not been shown to
   test anything.
+- ⛔ **A break can do real harm, so put a decoy behind what it removes.** A copy of the launcher with its stand-in for
+  `x-www-browser` taken out started the machine's real browser, off screen but with the person's home, and left a new profile
+  there.
 - **Know which branch of the check failed.** A harness that failed only through its "not inside the
   window" branch has still not shown that its ink branch can fail.
 - **A test that passes either way says so in its own comment** — the whole-row viewport sizes that

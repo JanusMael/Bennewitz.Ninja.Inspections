@@ -57,7 +57,10 @@ reaches the console session; its console showed despite `-WindowStyle Hidden`, a
 starts should not expect the foreground. `AppliedDPI` lagged Settings, so read the scale from
 `RenderScaling`. An application that cannot run headless can run on a Windows desktop of its own
 (`CreateDesktopW`, then `lpDesktop`), where no input reaches it: drive it from inside, and bound every run,
-since a native dialog there blocks unseen.
+since a native dialog there blocks unseen. On Linux an X display of its own, on no screen, takes real
+input too, with nobody's desktop in reach: the guide's `offscreen-run.sh` starts one for a command. Have the
+function that sends compare `DISPLAY` with the `OFFSCREEN_DISPLAY` it sets, show that a click arrives before
+saying what it did, and start each act from a state it has checked.
 
 ## 4. Write the check, then break it
 
