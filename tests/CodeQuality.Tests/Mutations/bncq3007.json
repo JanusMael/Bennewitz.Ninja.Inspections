@@ -1,0 +1,497 @@
+{
+  // BNCQ3007's own set, by plans/00019: the gate shut and open, each start of decision 3 left out and what is none taken in,
+  // each step of decision 4 unfollowed and what runs later or in the handler taken for the other, each check of decision 5
+  // missed or counted where it is none, each store of decision 6 missed or made of what keeps nothing, the place, the
+  // message, and a control. Run with this repository's build of the tool:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3007.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/WindowBoundsTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "return window is null || screen is null",
+      "new": "return window is null || screen is null || window.Name.Length > 0",
+      "killer": "Each_event_of_a_move_or_a_resize_starts_a_path"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "return window is null || screen is null",
+      "new": "window ??= compilation.ObjectType; screen ??= compilation.ObjectType; return window is null || screen is null",
+      "killer": "Without_Avalonia_or_in_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "the gate opens in a test project",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length == 0)",
+      "killer": "Without_Avalonia_or_in_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "the message gives the comparison alone",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "in a job posted to the dispatcher, and, for Linux, compare the bounds with the screen's working area there too.\",",
+      "new": "or compare the bounds with the screen's working area.\",",
+      "killer": "By_default_it_is_a_warning_that_names_the_handler_and_the_mend"
+    },
+    {
+      "name": "a finding is placed where no pragma reaches",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "Diagnostic.Create(Rule, store.Location, store.Handler)",
+      "new": "Diagnostic.Create(Rule, Location.None, store.Handler)",
+      "killer": "A_pragma_suppresses_it"
+    },
+    {
+      "name": "PositionChanged starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "{ \"PositionChanged\", \"Resized\",",
+      "new": "{ \"Resized\",",
+      "killer": "Each_event_of_a_move_or_a_resize_starts_a_path"
+    },
+    {
+      "name": "Resized starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"PositionChanged\", \"Resized\",",
+      "new": "\"PositionChanged\",",
+      "killer": "Each_event_of_a_move_or_a_resize_starts_a_path"
+    },
+    {
+      "name": "SizeChanged starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"Resized\", \"SizeChanged\" }",
+      "new": "\"Resized\" }",
+      "killer": "Each_event_of_a_move_or_a_resize_starts_a_path"
+    },
+    {
+      "name": "an override of OnResized starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "{ \"OnResized\", \"OnSizeChanged\" }",
+      "new": "{ \"OnSizeChanged\" }",
+      "killer": "An_override_of_a_resize_in_a_window_starts_a_path"
+    },
+    {
+      "name": "an override of OnSizeChanged starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "{ \"OnResized\", \"OnSizeChanged\" }",
+      "new": "{ \"OnResized\" }",
+      "killer": "An_override_of_a_resize_in_a_window_starts_a_path"
+    },
+    {
+      "name": "an override in any control starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (isWindow && member is IMethodSymbol",
+      "new": "if ((isWindow || member.Name.Length > 0) && member is IMethodSymbol",
+      "killer": "An_override_of_a_resize_in_a_window_starts_a_path"
+    },
+    {
+      "name": "any method of two parameters starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "member is IMethodSymbol { IsOverride: true } method && (",
+      "new": "member is IMethodSymbol method && (method.Parameters.Length == 2 || ",
+      "killer": "What_the_rule_cannot_see_is_silent"
+    },
+    {
+      "name": "ClientSizeProperty names no bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"ClientSizeProperty\", \"BoundsProperty\",",
+      "new": "\"BoundsProperty\",",
+      "killer": "An_override_of_OnPropertyChanged_that_names_the_bounds_starts_a_path"
+    },
+    {
+      "name": "BoundsProperty names no bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"ClientSizeProperty\", \"BoundsProperty\",",
+      "new": "\"ClientSizeProperty\",",
+      "killer": "An_override_of_OnPropertyChanged_that_names_the_bounds_starts_a_path"
+    },
+    {
+      "name": "WidthProperty names no bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"WidthProperty\", \"HeightProperty\" }",
+      "new": "\"HeightProperty\" }",
+      "killer": "An_override_of_OnPropertyChanged_that_names_the_bounds_starts_a_path"
+    },
+    {
+      "name": "HeightProperty names no bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "\"WidthProperty\", \"HeightProperty\" }",
+      "new": "\"WidthProperty\" }",
+      "killer": "An_override_of_OnPropertyChanged_that_names_the_bounds_starts_a_path"
+    },
+    {
+      "name": "an override of OnPropertyChanged that names no bounds starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "method.Name == \"OnPropertyChanged\" && NamesBounds(block)",
+      "new": "method.Name == \"OnPropertyChanged\"",
+      "killer": "A_handler_of_anything_else_starts_no_path"
+    },
+    {
+      "name": "a handler of PropertyChanged that names no bounds starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "handler == \"PropertyChanged\" && !bodies.Any(NamesBounds)",
+      "new": "handler.Length == 0",
+      "killer": "A_handler_of_anything_else_starts_no_path"
+    },
+    {
+      "name": "any control's event starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "&& IsWindow(Unwrap(instance).Type)\n",
+      "new": "&& instance.Type is not null\n",
+      "killer": "A_handler_of_anything_else_starts_no_path"
+    },
+    {
+      "name": "a handler taken off starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "IEventAssignmentOperation { Adds: true, EventReference: IEventReferenceOperation { Instance: { } instance } reference } assignment",
+      "new": "IEventAssignmentOperation { EventReference: IEventReferenceOperation { Instance: { } instance } reference } assignment",
+      "killer": "A_handler_of_anything_else_starts_no_path"
+    },
+    {
+      "name": "a local function is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "Add(_bodies, Method(function.Symbol), body);",
+      "new": "_ = (function, body);",
+      "killer": "A_path_goes_through_what_the_type_calls"
+    },
+    {
+      "name": "a property's getter is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "foreach (IOperation body in _reader.BodiesOf(getter))",
+      "new": "foreach (IOperation body in _reader.BodiesOf(getter).Take(0))",
+      "killer": "A_path_goes_through_what_the_type_calls"
+    },
+    {
+      "name": "a delegate called is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (method.MethodKind == MethodKind.DelegateInvoke && ",
+      "new": "if (method.Name.Length == 0 && ",
+      "killer": "A_path_goes_through_what_the_type_calls"
+    },
+    {
+      "name": "a delegate in a local is not read",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "|| held.Count != 1)",
+      "new": "|| held.Count != 0)",
+      "killer": "A_path_goes_through_what_the_type_calls"
+    },
+    {
+      "name": "what the dispatcher invokes at once is later",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "method.Name == \"Invoke\" && ",
+      "new": "method.Name == \"InvokeNever\" && ",
+      "killer": "A_path_goes_through_what_the_type_calls"
+    },
+    {
+      "name": "a timer's Start is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (method.Name == \"Start\" && ",
+      "new": "if (method.Name == \"StartNever\" && ",
+      "killer": "Bounds_handed_on_from_a_timer_with_no_test_fire"
+    },
+    {
+      "name": "a timer's IsEnabled is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "Property.Name: \"IsEnabled\"",
+      "new": "Property.Name: \"IsEnabledNever\"",
+      "killer": "What_runs_later_is_silent_with_a_state_test_and_fires_without"
+    },
+    {
+      "name": "a timer's constructor callback is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "in creation.Arguments.SelectMany(argument => Delegates(argument.Value)))",
+      "new": "in creation.Arguments.Take(0).SelectMany(argument => Delegates(argument.Value)))",
+      "killer": "What_runs_later_is_silent_with_a_state_test_and_fires_without"
+    },
+    {
+      "name": "a timer made in a local is not found by its field",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "bool grew = true;",
+      "new": "bool grew = false;",
+      "killer": "What_runs_later_is_silent_with_a_state_test_and_fires_without"
+    },
+    {
+      "name": "what follows an await is in the handler",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "operation.Syntax.SpanStart >= awaited",
+      "new": "operation.Syntax.SpanStart < 0",
+      "killer": "What_runs_later_is_silent_with_a_state_test_and_fires_without"
+    },
+    {
+      "name": "what precedes an await is later too",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "operation.Syntax.SpanStart >= awaited",
+      "new": "awaited < int.MaxValue",
+      "killer": "What_precedes_an_await_is_not_later"
+    },
+    {
+      "name": "a state read later clears what the handler stores",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (_now.Contains(store) || !_readsStateLater)",
+      "new": "if (!_readsStateLater)",
+      "killer": "What_precedes_an_await_is_not_later"
+    },
+    {
+      "name": "a state read in the handler counts as later",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_readsStateLater |= when.Late;",
+      "new": "_readsStateLater |= when.Late || named.Name.Length > 0;",
+      "killer": "A_state_test_before_the_timer_is_not_enough"
+    },
+    {
+      "name": "a state written counts as read",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (IsWritten(property) || !IsAvalonias(named)",
+      "new": "if (!IsAvalonias(named)",
+      "killer": "Setting_the_state_later_is_no_check"
+    },
+    {
+      "name": "a working area read checks nothing",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "named.Name is \"WorkingArea\" or \"Bounds\")",
+      "new": "named.Name is \"Bounds\")",
+      "killer": "A_screen_read_anywhere_on_the_path_is_silent"
+    },
+    {
+      "name": "a screen's bounds check nothing",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "named.Name is \"WorkingArea\" or \"Bounds\")",
+      "new": "named.Name is \"WorkingArea\")",
+      "killer": "A_screen_read_anywhere_on_the_path_is_silent"
+    },
+    {
+      "name": "no screen read checks anything",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_readsScreen = true;",
+      "new": "_readsScreen = named.Name.Length == 0;",
+      "killer": "Bounds_that_go_on_with_the_working_area_are_silent"
+    },
+    {
+      "name": "a screen read anywhere in the type is a check",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (_readsScreen || ",
+      "new": "if (_readsScreen || _reader._references.Keys.Any(key => key.Name == \"WorkingArea\") || ",
+      "killer": "A_screen_read_no_handler_reaches_is_no_check"
+    },
+    {
+      "name": "what LINQ is handed runs later",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "== \"System.Linq\"",
+      "new": "== \"System.LinqNever\"",
+      "killer": "What_LINQ_is_handed_runs_in_the_handler"
+    },
+    {
+      "name": "a function handed to a call is not read",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "foreach (IOperation body in Handed(call.Arguments))",
+      "new": "foreach (IOperation body in Handed(call.Arguments).Take(0))",
+      "killer": "A_function_handed_to_another_type_is_on_the_path"
+    },
+    {
+      "name": "a function handed to a constructor is not read",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "Later(Handed(creation.Arguments), here);",
+      "new": "Later(Handed(creation.Arguments).Take(0), here);",
+      "killer": "A_function_handed_to_another_type_is_on_the_path"
+    },
+    {
+      "name": "what runs for another property is a move",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "IsForAnotherProperty(conditional.Condition) ?",
+      "new": "conditional.Syntax is null ?",
+      "killer": "What_runs_for_another_property_alone_is_on_no_path"
+    },
+    {
+      "name": "one alternative for another property is enough",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "IsForAnotherProperty(either.LeftOperand) && ",
+      "new": "IsForAnotherProperty(either.LeftOperand) || ",
+      "killer": "What_runs_for_another_property_alone_is_on_no_path"
+    },
+    {
+      "name": "both conditions must be for another property",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "IsForAnotherProperty(both.LeftOperand) || ",
+      "new": "IsForAnotherProperty(both.LeftOperand) && ",
+      "killer": "What_runs_for_another_property_alone_is_on_no_path"
+    },
+    {
+      "name": "the bounds' own property is another",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "{ IsStatic: true } field } && !BoundsProperties.Contains(field.Name);",
+      "new": "{ IsStatic: true } field } && field.Name.Length > 0;",
+      "killer": "An_override_of_OnPropertyChanged_that_names_the_bounds_starts_a_path"
+    },
+    {
+      "name": "a finding goes where only the state changed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": ".Where(_moving.Contains)",
+      "new": "",
+      "killer": "A_size_kept_as_it_changes_beside_a_position_kept_with_the_state_fires_at_the_size"
+    },
+    {
+      "name": "what runs for another property is not read at all",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "waiting.Push((child, other || child == branch));",
+      "new": "if (child != branch) { waiting.Push((child, other)); }",
+      "killer": "A_size_kept_as_it_changes_beside_a_position_kept_with_the_state_fires_at_the_size"
+    },
+    {
+      "name": "a value is not followed into a with expression",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "or IMemberInitializerOperation or IWithOperation:",
+      "new": "or IMemberInitializerOperation:",
+      "killer": "Each_way_to_keep_both_fires"
+    },
+    {
+      "name": "a member of the object being made is a store",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "ReferenceKind: InstanceReferenceKind.ImplicitReceiver } } })",
+      "new": "ReferenceKind: InstanceReferenceKind.PatternInput } } })",
+      "killer": "Each_way_to_keep_both_fires"
+    },
+    {
+      "name": "a value is not followed into a parameter",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "FollowUses(taken, stores, followed);",
+      "new": "_ = taken;",
+      "killer": "Each_way_to_keep_both_fires"
+    },
+    {
+      "name": "a yes or no keeps the bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": " && value.Type?.SpecialType != SpecialType.System_Boolean)",
+      "new": ")",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "text keeps the bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "&& !IsText(value.Type) ",
+      "new": "",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a local its handlers capture is no store",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "when SymbolEqualityComparer.Default.Equals(local.Local.ContainingSymbol, FunctionOf(assignment)):",
+      "new": "when local.Local.Name.Length > 0:",
+      "killer": "A_captured_local_is_a_store"
+    },
+    {
+      "name": "a property of Avalonia's is a store",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "case IPropertyReferenceOperation property when !IsAvalonias(property.Property):",
+      "new": "case IPropertyReferenceOperation property when property.Property.Name.Length > 0:",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a local given two values is followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "&& values.Count == 1)",
+      "new": "&& values.Count >= 1)",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a call into another type keeps nothing",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "stores.Add(call);",
+      "new": "_ = call;",
+      "killer": "Bounds_handed_to_a_history_fire_once_at_the_first_store"
+    },
+    {
+      "name": "native code keeps the bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "bool isKept = !method.IsExtern",
+      "new": "bool isKept = method.Name.Length > 0",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a log line keeps the bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "&& !IsLog(type)",
+      "new": "&& type is not null",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "another window keeps the bounds",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "|| !Is(Unwrap(call.Instance).Type, _reader._scope.Control));",
+      "new": "|| call.Instance.Type is not null);",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a partial method's implementation is another method",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "(method.PartialDefinitionPart ?? method.ReducedFrom ?? method)",
+      "new": "(method.ReducedFrom ?? method)",
+      "killer": "A_path_crosses_the_halves_of_a_partial_type"
+    },
+    {
+      "name": "a partial method's parameter is read in its declaration alone",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "yield return implementation.Parameters[ordinal];",
+      "new": "yield return definition.Parameters[implementation.Parameters.Length > 0 ? ordinal : 0];",
+      "killer": "A_path_crosses_the_halves_of_a_partial_type"
+    },
+    {
+      "name": "what a member returns is not followed",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "uses.Where(use => !IsWritten(use)) : [];",
+      "new": "uses.Where(use => use.Syntax is null) : [];",
+      "killer": "Bounds_kept_in_a_field_behind_a_state_test_in_the_handler_fire"
+    },
+    {
+      "name": "two windows' bounds are one's",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "kept.TryGetValue(position.Key, out List<IOperation>? stores) ? stores : [];",
+      "new": "kept.Values.FirstOrDefault() is { } stores ? stores : [];",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a width alone is a size",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "Of(\"Width\").Count > 0 && Of(\"Height\").Count > 0",
+      "new": "Of(\"Width\").Count > 0 || Of(\"Height\").Count > 0",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a position alone is enough",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (position.Value.Count == 0 || size.Count == 0)",
+      "new": "if (position.Value.Count == 0 && size.Count == 0)",
+      "killer": "What_keeps_less_or_nothing_is_silent"
+    },
+    {
+      "name": "a handler's finding is at its last store",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (first is null || Before(location, first))",
+      "new": "if (first is null || Before(first, location))",
+      "killer": "Each_way_to_keep_both_fires"
+    },
+    {
+      "name": "a type's finding is at its last handler's store",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "Before(found, first.Location)",
+      "new": "Before(first.Location, found)",
+      "killer": "A_type_has_one_finding_at_its_first_store"
+    },
+    {
+      "name": "a delegate in a field is read",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (Calls.LocalReference(value) is not { } local || !_values.TryGetValue(local.Local, out",
+      "new": "if (Named(Unwrap(value)) is not { } local || !_values.TryGetValue(local, out",
+      "killer": "A_delegate_read_from_a_field_is_not_followed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "/// <summary>The symbols the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The symbols against which the rule compares, resolved once per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

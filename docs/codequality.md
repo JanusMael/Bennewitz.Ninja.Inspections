@@ -46,6 +46,7 @@ where warnings are errors.
 | [`BNCQ3004`](#bncq3004) | on | A headless test assembly does not state its isolation, or states PerAssembly with no warm-up |
 | [`BNCQ3005`](#bncq3005) | on | Whether an application exists decides whether work runs on the UI thread |
 | [`BNCQ3006`](#bncq3006) | on | A converter reads the application's theme |
+| [`BNCQ3007`](#bncq3007) | on | A window's bounds are saved as it moves, with nothing checking them against the screen |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -783,6 +784,83 @@ message names the method that reads the member.
 The fix is to take the theme from the binding, as a `MultiBinding` value or a converter parameter, or to
 resolve the brush in the view. Inert in a compilation that does not reference `Avalonia.Base`, directly or
 through another package or project, or cannot name `Avalonia.Application`.
+
+### BNCQ3007
+
+**A window's bounds are saved as it moves, with nothing checking them against the screen.** No counterpart.
+
+Avalonia keeps no normal bounds of a window, so an application that reopens its window where it was records the
+position and the size as they change, usually behind a test that `WindowState` is `Normal`. On Windows that test
+lets the wrong ones by: a maximise or a minimise changes the bounds first and the state last. Measured on Avalonia
+12.1.3, with a maximise and a minimise asked by the title bar's message or by `ShowWindow`: the handler recorded the
+screen's bounds 6 times of 6, and (-32000, -32000) 6 of 6, with the state still `Normal`, and kept them after the
+window was restored. The window then reopens as large as the screen, or off every screen.
+
+```csharp
+PositionChanged += (_, _) => Remember();
+Resized += (_, _) => Remember();
+
+void Remember()
+{
+    if (WindowState == WindowState.Normal)
+        _normal = new PixelRect(Position, PixelSize.FromSize(ClientSize, 1));   // BNCQ3007
+}
+```
+
+⚠ **A test that maximises by setting `WindowState` passes on this code**, since the state then changes first. Drive
+the title bar, or send the window `WM_SYSCOMMAND`.
+
+The fix is to read the bounds and the state together in a job posted to the dispatcher, by when the state has
+changed, 18 of 18 measured from a posted job and 18 of 18 from a timer:
+
+```csharp
+void Remember() => Dispatcher.UIThread.Post(() =>
+{
+    if (WindowState == WindowState.Normal)
+        _normal = new PixelRect(Position, PixelSize.FromSize(ClientSize, 1));
+});
+```
+
+⚠ **For Linux, compare the bounds with the screen's working area there too.** On X11 a window restored maximised can
+read `Normal` for up to nearly a second, so later is safer and not safe. The comparison is no mend by itself in the
+handler, on Windows: the move arrives before the size, so bounds at (-8, -8) with the old size fill nothing.
+
+**What it reads.** A path starts at a handler of a window's `PositionChanged`, `Resized` or `SizeChanged`, at an
+override of `OnResized` or `OnSizeChanged` in a window, or at a handler of its `PropertyChanged`, or an override of
+`OnPropertyChanged`, that names `ClientSizeProperty`, `BoundsProperty`, `WidthProperty` or `HeightProperty`. It goes on
+through the type's own methods, local functions, lambdas and property getters, and ends at a call into another type,
+except for a function handed to that call. The rule reports the first place on it that keeps one window's `Position`
+and its size, both: in a field, a property, an element or a local the handlers share, or by a call into another type.
+One finding for a type.
+
+**What silences it**, and how far to trust the silence:
+
+- **A read of `Screen.WorkingArea` or `Screen.Bounds` anywhere on the path**, whether it checks anything or not. One
+  in the handler is taken for a check too, though the comparison alone is not enough there.
+- **A read of the window's `WindowState` on a part that runs later**: in a `DispatcherTimer`'s `Tick`, in what is posted
+  to the dispatcher, after an `await`, or in a function handed to another type. Right on Windows; on X11, see above.
+- **A `WindowState` test in the handler itself never does.** It is the mistake.
+
+**What it does not see:** a handler attached in XAML or by `AddClassHandler`, an Rx subscription, a handler in another
+type, a delegate read from a field, a timer handed in, a local given more than one value, the position or size an
+event's arguments carry, and bounds saved as one string. An application that saves its bounds only as the window
+closes has no order to get wrong, and is not read either: it needs the state test, and the rule does not ask for it.
+
+It is silent where the bounds go to another window, a control, a log or native code. Code that keeps a window's bounds
+and never saves them, such as a backdrop that follows its window, a preview placed beside it, or a file compiled for
+Linux alone, looks the same as the mistake. Suppress it there, with the reason:
+
+```csharp
+#pragma warning disable BNCQ3007 // The glass behind this window follows it; its bounds are never saved.
+_backdrop.MoveTo(Position, ClientSize);
+#pragma warning restore BNCQ3007
+```
+
+Inert in a test project, one that references xUnit, NUnit or MSTest, and where the compilation cannot name
+`Avalonia.Controls.Window` and `Avalonia.Platform.Screen`. The order of the events, and how the bounds go wrong under
+openbox on X11, are in
+[the entry on `WindowState`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#windowstate-changes-after-a-windows-bounds-on-win32-and-can-change-before-them-on-x11-so-the-last-bounds-seen-while-normal-saves-the-maximised-ones)
+of `docs/avalonia-gotchas.md`.
 
 ## Licence
 
