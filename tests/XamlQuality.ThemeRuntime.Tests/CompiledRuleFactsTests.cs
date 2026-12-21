@@ -157,9 +157,10 @@ public sealed class CompiledRuleFactsTests
     }
 
     /// <summary>
-    /// A converter that only throws back is asked to on a target that binds two-way unless told, at once and at every edit, and
-    /// the edit never reaches the source. What the source is left with is the binding's kind: a compiled one leaves it alone, and
-    /// a reflection one writes its type's default over it. One way, nothing is asked.
+    /// A converter that only throws back is asked to at every edit, on a target that binds two-way unless told, and the edit
+    /// never reaches the source. What the source is left with is the binding's kind: a compiled one leaves it alone, and a
+    /// reflection one writes its type's default over it. Binding it asks nothing, and one way, nothing is asked at all.
+    /// Avalonia 12.1.3 asked as the binding attached too, and a reflection binding wrote its default then.
     /// </summary>
     [AvaloniaTheory]
     [InlineData("Binding", "Number", "", 3, true)]
@@ -181,8 +182,8 @@ public sealed class CompiledRuleFactsTests
             box.DataContext = numbers;
             Dispatcher.UIThread.RunJobs();
         });
-        Assert.Equal(left, path == "Number" ? numbers.Number : numbers.ReadOnly);
-        Assert.True(warned == bound.Count > 0, "bound: " + string.Join("\n", bound));
+        Assert.Equal(3, path == "Number" ? numbers.Number : numbers.ReadOnly);
+        Assert.True(bound.Count == 0, "bound: " + string.Join("\n", bound));
 
         Warnings edited = Logged(() => Show(box, _ =>
         {
@@ -191,6 +192,33 @@ public sealed class CompiledRuleFactsTests
         }));
         Assert.Equal(left, path == "Number" ? numbers.Number : numbers.ReadOnly);
         Assert.True(warned == edited.Count > 0, "edited: " + string.Join("\n", edited));
+    }
+
+    /// <summary>
+    /// A value the source takes is shown and never converted back, whatever the binding's kind: only an edit is. Avalonia 12.1.3
+    /// converted it back, and a reflection binding wrote its type's default over it, so its source held nothing else.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Binding")]
+    [InlineData("ReflectionBinding")]
+    public void A_converter_that_only_throws_back_is_not_asked_when_the_source_changes(string kind)
+    {
+        NotifyingNumber numbers = new();
+        var box = Load<TextBox>(
+            $"<TextBox {Namespaces} x:DataType=\"local:NotifyingNumber\" Text=\"{{{kind} Number, Converter={{x:Static local:OneWayOnly.Instance}}}}\" />");
+        box.DataContext = numbers;
+
+        Show(box, _ =>
+        {
+            Warnings changed = Logged(() =>
+            {
+                numbers.Number = 7;
+                Dispatcher.UIThread.RunJobs();
+            });
+            Assert.Equal(7, numbers.Number);
+            Assert.Equal("7", box.Text);
+            Assert.True(changed.Count == 0, "changed: " + string.Join("\n", changed));
+        });
     }
 
     /// <summary>A text that a block only shows binds one way, so its converter is never asked to convert back.</summary>
@@ -482,6 +510,24 @@ public sealed class Numbers
     public int Number { get; set; } = 3;
 
     public int ReadOnly => 3;
+}
+
+/// <summary>A source whose number says when it changes.</summary>
+public sealed class NotifyingNumber : INotifyPropertyChanged
+{
+    private int number = 3;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public int Number
+    {
+        get => number;
+        set
+        {
+            number = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Number)));
+        }
+    }
 }
 
 /// <summary>Converts one way and throws at the other.</summary>

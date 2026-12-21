@@ -9,10 +9,10 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// <remarks>
 /// <para>
 /// ⭐ <b>The edit is lost, and nothing throws.</b> A <c>ConvertBack</c> that throws is the usual way to say "one way only", and a
-/// target that binds two-way by default, <c>TextBox.Text</c> among them, does not know. Measured headless on 12.1.3, binding an
-/// <c>int</c> holding 3: Avalonia asked for the conversion as soon as the binding attached and at every edit, logged a Warning
-/// each time, and the edit never reached the source. A compiled binding left the source at 3; a reflection one wrote 0 over it,
-/// its type's default.
+/// target that binds two-way by default, <c>TextBox.Text</c> among them, does not know. Measured headless on 12.2.2, binding an
+/// <c>int</c> holding 3: Avalonia asked for the conversion at every edit, logged a Warning each time, and the edit never reached
+/// the source. A compiled binding left the source as it was; a reflection one wrote 0 over it, its type's default. 12.1.3 asked
+/// as the binding attached and whenever the source changed too, so a reflection binding's source held nothing but 0.
 /// </para>
 /// <para>
 /// ⚠ <b>"Only throws" is read from IL: a body that throws and never returns.</b> One that throws for some values, or calls a
