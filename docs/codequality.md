@@ -47,6 +47,7 @@ where warnings are errors.
 | [`BNCQ3005`](#bncq3005) | on | Whether an application exists decides whether work runs on the UI thread |
 | [`BNCQ3006`](#bncq3006) | on | A converter reads the application's theme |
 | [`BNCQ3007`](#bncq3007) | on | A window's bounds are saved as it moves, with nothing checking them against the screen |
+| [`BNCQ3008`](#bncq3008) | on | A test or a fixture ends on the headless session's thread |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -655,7 +656,8 @@ The rule reports the task's `Wait`, in any overload, its `Result`, `GetAwaiter()
 dispatched action, which blocks the session's thread on itself every time. A task held in a field, a
 parameter or a return value is not followed.
 
-The fix is to await the dispatch, or return its task, and make the test `async Task`. A wait inside a
+The fix is to await the dispatch and make the test `async Task`; where the assembly has an `[AvaloniaFact]`,
+[`BNCQ3008`](#bncq3008) asks for an `await Task.Yield()` after it. A wait inside a
 delegate that `Task.Run` runs, before any `await` in it, never runs on the session's thread, and neither
 does a `Result` read after the task was awaited: suppress such a finding where it is, with the reason, or
 take the value from the `await`. Inert in a compilation that cannot name
@@ -860,6 +862,53 @@ Inert in a test project, one that references xUnit, NUnit or MSTest, and where t
 `Avalonia.Controls.Window` and `Avalonia.Platform.Screen`. The order of the events, and how the bounds go wrong under
 openbox on X11, are in
 [the entry on `WindowState`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#windowstate-changes-after-a-windows-bounds-on-win32-and-can-change-before-them-on-x11-so-the-last-bounds-seen-while-normal-saves-the-maximised-ones)
+
+### BNCQ3008
+
+**A test or a fixture ends on the headless session's thread.** No counterpart.
+
+Avalonia's `HeadlessUnitTestSession` completes the task `Dispatch` returns on its one thread, so what follows an
+awaited dispatch runs there, xUnit's start of the next test included. An `[AvaloniaFact]` or `[AvaloniaTheory]`
+blocks on a dispatch of its own as it starts. Started on that thread, it waits for itself, and the run never ends.
+Nothing in your code blocks, so [`BNCQ3002`](#bncq3002) has nothing to report. Whether it happens depends on the
+order the tests run in.
+
+```csharp
+[Fact]
+public async Task Shows()
+{
+    await Session.Dispatch(() => new MainWindow().Show(), CancellationToken.None);   // BNCQ3008
+}
+
+[Fact]
+public async Task Shows()
+{
+    await Session.Dispatch(() => new MainWindow().Show(), CancellationToken.None);
+    await Task.Yield();   // leaves the session's thread: clean
+}
+```
+
+Each form was measured on Avalonia 12.1.3, twice, with an `[AvaloniaFact]` run after it:
+
+| The run hung | The run went on |
+|---|---|
+| The dispatch awaited, or its task returned | `await Task.Yield()` after it |
+| `ConfigureAwait(false)`, or `ForceYielding` | A delay, or other work, awaited after it |
+| A local that holds the task, `Task.WhenAll`, `Task.Run` around it | A task held in a local that had finished before the test came to it |
+| A finished task, or `Task.Delay(0)`, awaited after it | `await Task.Yield()` in a `finally` |
+| The same in a helper, or in a fixture's `InitializeAsync` or `DisposeAsync` | `await Task.Yield()` in the helper |
+
+The rule starts from what xUnit calls, a test or a step of an `IAsyncLifetime`, and follows the helpers it ends in.
+The finding is on the `Dispatch` call, once however many tests reach it, since a yield after it there mends them all.
+
+It takes the last `await` in the source as what the method ends on, and an `await` of anything it does not know as
+leaving the thread. So it misses a dispatch that is last in one branch with another `await` further down, and one in
+a helper that is virtual, a local function or in another project. Inert in a compilation that cannot name
+`Avalonia.Headless.XUnit.AvaloniaFactAttribute`, and silent in one that has no `[AvaloniaFact]` or
+`[AvaloniaTheory]`: where every test awaits its dispatches, nothing blocks.
+
+What was measured is in
+[the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
 of `docs/avalonia-gotchas.md`.
 
 ## Licence

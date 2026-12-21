@@ -20,6 +20,9 @@ public sealed record ConsumerScan(
     IReadOnlyList<ContrastPair> Pairs,
     string Digest)
 {
+    /// <summary>The theme dictionaries the XAML compiler drops from the consumer's tokens entry, or from a file it includes. Empty unless set.</summary>
+    public IReadOnlyList<DroppedThemeDictionary> Dropped { get; init; } = [];
+
     /// <summary>Where it defines each key and what holds it, and what holds each reference, by plans/00007; internal.</summary>
     internal ConsumerReading Reading { get; init; } = new([], []);
 
@@ -156,7 +159,7 @@ public static class AuditRunner
         return new ThemeTarget(theme, inventory, variants, surfaces, Digest(inventory.SourcedFiles, config.ConfigDirectory));
     }
 
-    private static ThemeSource TokensSource(AuditConfig config, TokensConfig tokens, ThemeConfig theme)
+    private static ThemeSource TokensSource(AuditConfig config, TokensConfig tokens, ThemeConfig? theme)
     {
         string entry = config.Resolve(tokens.Entry);
         string baseDirectory = tokens.BaseDirectory is not null
@@ -165,7 +168,7 @@ public static class AuditRunner
         return new ThemeSource(entry, baseDirectory)
         {
             AssemblyName = tokens.Assembly,
-            Inheritance = theme.Inheritance,
+            Inheritance = theme?.Inheritance,
         };
     }
 
@@ -176,6 +179,7 @@ public static class AuditRunner
         HashSet<string> own = new(StringComparer.Ordinal);
         List<string> excluded = consumer.Exclude?.Select(config.Resolve).ToList() ?? [];
         List<(string File, string Directory, string Named)> read = [];
+        IReadOnlyList<DroppedThemeDictionary> dropped = [];
 
         foreach ((int index, PathCandidates candidates) in consumer.Paths.Index())
         {
@@ -196,6 +200,7 @@ public static class AuditRunner
             }
 
             own.UnionWith(ThemeDefinitionScanner.ScanFile(entry).Select(d => d.Key));
+            dropped = ThemeInventory.Build(TokensSource(config, tokens, theme: null)).Dropped;
             if (!read.Any(file => string.Equals(Path.GetFullPath(file.File), entry, StringComparison.Ordinal)))
             {
                 // A tokens entry outside the scanned directories is written below its own base directory.
@@ -211,6 +216,7 @@ public static class AuditRunner
 
         return new ConsumerScan(consumer, [.. files.Select(file => file.File)], references, own, pairs, Digest(files, config.ConfigDirectory))
         {
+            Dropped = dropped,
             Reading = ConsumerReading.Read(read),
             NamesDirectories = read.Select(file => file.Named).Distinct(StringComparer.Ordinal).Count() > 1,
         };

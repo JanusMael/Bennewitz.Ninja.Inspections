@@ -89,6 +89,9 @@ internal sealed class MergePlan
         return _themes.TryGetValue(slot, out (int Rank, XElement Leader) placed) ? placed : null;
     }
 
+    /// <summary>Whether a <paramref name="slot"/> the compiler drops takes something with it: an inline one that holds nothing does not.</summary>
+    public static bool Loses(XElement slot) => !IsInline(slot) || HoldsMore(slot);
+
     /// <summary>Where <paramref name="merged"/> comes among the merged dictionaries.</summary>
     public int RankOf(XElement merged) => _merged.GetValueOrDefault(merged, int.MaxValue);
 

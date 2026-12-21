@@ -28,6 +28,7 @@ public static class MarkdownReport
           .Append("a digest covers the files read, so the report changes exactly when its inputs do.\n\n");
 
         RenderThemes(sb, result);
+        RenderDropped(sb, result);
         RenderConsumers(sb, result);
         RenderUndefined(sb, result);
         RenderUnseen(sb, result);
@@ -196,6 +197,36 @@ public static class MarkdownReport
                   .Append(" | ").Append(Cell(include.Reason))
                   .Append(" |\n");
             }
+        }
+
+        sb.Append('\n');
+    }
+
+    /// <summary>The theme dictionaries the compiler drops, in a section a report with none does not have.</summary>
+    private static void RenderDropped(StringBuilder sb, AuditResult result)
+    {
+        List<(string Of, DroppedThemeDictionary Dictionary)> dropped =
+        [
+            .. result.Themes.SelectMany(theme => theme.Inventory.Dropped.Select(one => (theme.Config.Name, one))),
+            .. result.Consumers.SelectMany(consumer => consumer.Dropped.Select(one => (consumer.Config.Name, one))),
+        ];
+        if (dropped.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("## Dropped theme dictionaries\n\n");
+        sb.Append("A theme dictionary whose keys no application has: `MergeResourceInclude` brings it together with an earlier ")
+          .Append("one for the same variant, and the XAML compiler keeps the first and drops this one without a word. Merge the ")
+          .Append("file with `ResourceInclude` instead, or write both theme dictionaries inline.\n\n");
+        sb.Append("| Theme or consumer | At | Variant | Dropped |\n|---|---|---|---|\n");
+        foreach ((string of, DroppedThemeDictionary dictionary) in dropped)
+        {
+            sb.Append("| ").Append(Cell(of))
+              .Append(" | ").Append(Code(RelativeIfInside(result.Config, dictionary.SourceFile) + ":" + dictionary.Line.ToString(CultureInfo.InvariantCulture)))
+              .Append(" | ").Append(Cell(dictionary.Variant))
+              .Append(" | ").Append(Code(dictionary.Source))
+              .Append(" |\n");
         }
 
         sb.Append('\n');

@@ -1,5 +1,5 @@
 {
-  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016, and what they read through Bindings and
+  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016 and BNXQ1022, and what they read through Bindings and
   // StyleSelectors: each decision put wrong, killed by the test that holds it, and a control. Run as:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/markup-rules.json --swap src/XamlQuality/XamlQuality.csproj
   "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
@@ -229,6 +229,46 @@
       "old": "path is not null && CompiledPaths.Unquoted(path) is not (\"\" or \".\")",
       "new": "(path is null || path.Length >= 0)",
       "killer": "ABindingWithNoPath_HasNoneToBeWrong"
+    },
+    {
+      "name": "a DynamicResource entry is not reported",
+      "class": "XamlQuality.Tests.Rules.DynamicResourceEntryRuleTests",
+      "file": "src/XamlQuality/Rules/DynamicResourceEntryRule.cs",
+      "old": "StartsWith(\"Dynamic\", ",
+      "new": "StartsWith(\"Dynamics\", ",
+      "killer": "ADynamicResourceEntry_IsReported"
+    },
+    {
+      "name": "a StaticResource entry is reported",
+      "class": "XamlQuality.Tests.Rules.DynamicResourceEntryRuleTests",
+      "file": "src/XamlQuality/Rules/DynamicResourceEntryRule.cs",
+      "old": "StartsWith(\"Dynamic\", StringComparison.Ordinal)",
+      "new": "EndsWith(\"Resource\", StringComparison.Ordinal)",
+      "killer": "WhatADynamicResourceCanTake_IsClean"
+    },
+    {
+      "name": "the extension's own name is not read",
+      "class": "XamlQuality.Tests.Rules.DynamicResourceEntryRuleTests",
+      "file": "src/XamlQuality/Rules/DynamicResourceEntryRule.cs",
+      "old": " or \"DynamicResourceExtension\"",
+      "new": "",
+      "killer": "EverySpellingOfTheEntry_IsReported"
+    },
+    {
+      "name": "a DynamicResource that is no entry is reported",
+      "class": "XamlQuality.Tests.Rules.DynamicResourceEntryRuleTests",
+      "file": "src/XamlQuality/Rules/DynamicResourceEntryRule.cs",
+      "old": "element.Attribute(Key) is not { } key ||",
+      "new": "(element.Attribute(Key) ?? element.FirstAttribute) is not { } key ||",
+      "killer": "WhatADynamicResourceCanTake_IsClean"
+    },
+    {
+      "name": "WPF's markup is read",
+      "class": "XamlQuality.Tests.Rules.DynamicResourceEntryRuleTests",
+      "file": "src/XamlQuality/Rules/DynamicResourceEntryRule.cs",
+      "old": "context.ParsedFiles.Where(Owner.IsAvaloniaMarkup)",
+      "new": "context.ParsedFiles",
+      "killer": "WpfsMarkup_IsLeftOut"
     }
   ]
 }

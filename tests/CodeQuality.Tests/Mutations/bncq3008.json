@@ -1,0 +1,230 @@
+{
+  // BNCQ3008's own set: the gate shut and open, what xUnit calls left unread, each form measured hanging the next
+  // [AvaloniaFact] and each measured leaving the thread, what a helper's dispatch is reported for, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3008.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/HeadlessThreadKeptTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "return session is null || task is null",
+      "new": "return session is null || session.Name.Length > 0 || task is null",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "the gate opens without the xUnit integration",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Headless.XUnit.AvaloniaFactAttribute\") is null",
+      "new": "GetTypeByMetadataName(\"Avalonia.Headless.XUnit.AvaloniaFactAttribute\") is null && false",
+      "killer": "Without_the_xUnit_integration_the_rule_registers_nothing"
+    },
+    {
+      "name": "an assembly with no headless test is judged",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "if (headless.IsEmpty)",
+      "new": "if (headless.IsEmpty && called.IsEmpty)",
+      "killer": "An_assembly_with_no_headless_test_is_clean"
+    },
+    {
+      "name": "a headless test's own awaits are read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "                headless.Add(method);\n",
+      "new": "                headless.Add(method);\n                called.Add(method);\n",
+      "killer": "A_headless_tests_own_awaits_are_not_read"
+    },
+    {
+      "name": "a plain test is not read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "if (method.GetAttributes().Any(attribute => Implements(attribute.AttributeClass, scope.Fact)))",
+      "new": "if (method.GetAttributes().Any(attribute => Implements(attribute.AttributeClass, scope.Lifetime)))",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a fixture is not read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "return method.Name.EndsWith(\"Async\", StringComparison.Ordinal)",
+      "new": "return method.Name.EndsWith(\"Asink\", StringComparison.Ordinal)",
+      "killer": "A_fixture_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a fixture's tear-down is not read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "scope.Lifetime.AllInterfaces.Add(scope.Lifetime)",
+      "new": "scope.Lifetime.AllInterfaces.Clear().Add(scope.Lifetime)",
+      "killer": "A_fixture_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "any Async method of a fixture is read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": ".Any(step => SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(step), method))",
+      "new": ".Any(step => method.ContainingType.FindImplementationForInterfaceMember(step) is not null)",
+      "killer": "A_fixture_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a returned dispatch is not read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "operations.OfType<IReturnOperation>()",
+      "new": "operations.OfType<IReturnOperation>().Where(returned => returned.Syntax is null)",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "an await using is passed over",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "IUsingDeclarationOperation { IsAsynchronous: true }",
+      "new": "IUsingDeclarationOperation { IsAsynchronous: false }",
+      "killer": "A_test_that_leaves_the_thread_is_clean"
+    },
+    {
+      "name": "a finished task is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": ".Where(awaited => !IsFinished(awaited.Operation, scope))",
+      "new": "",
+      "killer": "A_finished_task_after_the_dispatch_leaves_no_thread"
+    },
+    {
+      "name": "CompletedTask is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "\"CompletedTask\" } => true",
+      "new": "\"CompletedTask\" } => false",
+      "killer": "A_finished_task_after_the_dispatch_leaves_no_thread"
+    },
+    {
+      "name": "FromResult is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "{ TargetMethod.Name: \"FromResult\" }",
+      "new": "{ TargetMethod.Name: \"FromResults\" }",
+      "killer": "A_finished_task_after_the_dispatch_leaves_no_thread"
+    },
+    {
+      "name": "a default is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "IDefaultValueOperation => true",
+      "new": "IDefaultValueOperation => false",
+      "killer": "A_finished_task_after_the_dispatch_leaves_no_thread"
+    },
+    {
+      "name": "a delay of nothing is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "{ HasValue: true, Value: 0 }",
+      "new": "{ HasValue: true, Value: 1 }",
+      "killer": "A_finished_task_after_the_dispatch_leaves_no_thread"
+    },
+    {
+      "name": "every constant delay is taken as finished",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "{ HasValue: true, Value: 0 }",
+      "new": "{ HasValue: true }",
+      "killer": "A_test_that_leaves_the_thread_is_clean"
+    },
+    {
+      "name": "the first await decides",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "Of(awaits[awaits.Count - 1].Operation, scope)",
+      "new": "Of(awaits[0].Operation, scope)",
+      "killer": "A_test_that_leaves_the_thread_is_clean"
+    },
+    {
+      "name": "awaits are taken in no order",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": ".OrderBy(awaited => awaited.Syntax.Span.End)",
+      "new": ".OrderByDescending(awaited => awaited.Syntax.Span.End)",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a dispatch that may have finished is reported",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "awaited.Syntax.Span.End > started && ",
+      "new": "awaited.Syntax.Span.End > int.MaxValue - 1 && ",
+      "killer": "A_test_that_leaves_the_thread_is_clean"
+    },
+    {
+      "name": "a wait before the dispatch began silences it",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "awaited.Syntax.Span.End > started && ",
+      "new": "",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "ConfigureAwait is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "\"ConfigureAwait\", Instance",
+      "new": "\"ConfigureAwaits\", Instance",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "WhenAll is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "Name: \"WhenAll\"",
+      "new": "Name: \"WhenEach\"",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "WhenAll beside other work is reported",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "each.Any(ending => ending.IsEmpty) ? [] : ",
+      "new": "",
+      "killer": "A_test_that_leaves_the_thread_is_clean"
+    },
+    {
+      "name": "Task.Run is taken to leave",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "{ Name: \"Run\", IsStatic: true }",
+      "new": "{ Name: \"Runs\", IsStatic: true }",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a helper is not followed",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "case IInvocationOperation call when HeadlessIsolationAnalyzer.Followable(call.TargetMethod):",
+      "new": "case IInvocationOperation call when false && HeadlessIsolationAnalyzer.Followable(call.TargetMethod):",
+      "killer": "A_helper_is_followed_to_its_dispatch"
+    },
+    {
+      "name": "a local is not followed",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "case ILocalReferenceOperation held when Locals.OnlyValueOf(held) is { } value:",
+      "new": "case ILocalReferenceOperation held when held.IsDeclaration && Locals.OnlyValueOf(held) is { } value:",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a wrapped task is not read",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "Type.Name: \"ValueTask\"",
+      "new": "Type.Name: \"ValueTasks\"",
+      "killer": "A_fixture_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a dispatch is reported for each test",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "ending.Dispatch is { } dispatch && reported.Add(dispatch)",
+      "new": "ending.Dispatch is { } dispatch && (reported.Add(dispatch) || true)",
+      "killer": "A_helper_is_followed_to_its_dispatch"
+    },
+    {
+      "name": "every dispatch is reported",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "foreach (IMethodSymbol start in called.OrderBy(",
+      "new": "foreach (IMethodSymbol start in called.Concat(endings.Keys).OrderBy(",
+      "killer": "A_helper_nothing_ends_in_is_clean"
+    },
+    {
+      "name": "a lambda's awaits are the test's",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "if (child is not (IAnonymousFunctionOperation or ILocalFunctionOperation))",
+      "new": "if (child is not ILocalFunctionOperation)",
+      "killer": "A_test_that_ends_on_a_dispatch_fires"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/HeadlessThreadKeptAnalyzer.cs",
+      "old": "/// <summary>The types the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The types the rule compares against, resolved a single time per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

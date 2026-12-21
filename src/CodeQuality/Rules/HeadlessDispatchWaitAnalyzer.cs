@@ -50,11 +50,11 @@ internal sealed class HeadlessDispatchWaitAnalyzer : ScopedAnalyzer<HeadlessDisp
     private static readonly DiagnosticDescriptor Rule = new(
         Id,
         title: "A wait blocks on the task a headless dispatch returns",
-        messageFormat: "This wait can hang the test run: Avalonia's headless session completes a dispatch on its one thread, where the code after an awaited dispatch runs, so a wait there waits on itself. Await the dispatch, or return its task.",
+        messageFormat: "This wait can hang the test run: Avalonia's headless session completes a dispatch on its one thread, where the code after an awaited dispatch runs, so a wait there waits on itself. Await the dispatch.",
         Catalog.Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Avalonia's HeadlessUnitTestSession completes the task Dispatch returns on its one consumer thread, without RunContinuationsAsynchronously, so the rest of a test that awaited a dispatch, and the start of the next test, can run on that thread. A wait there for another dispatch, by Wait, Result, GetAwaiter().GetResult(), Task.WaitAll or Task.WaitAny, waits on the only thread that could run it, and the run never ends. Await the dispatch, or return its task, and make the test async.",
+        description: "Avalonia's HeadlessUnitTestSession completes the task Dispatch returns on its one consumer thread, without RunContinuationsAsynchronously, so the rest of a test that awaited a dispatch, and the start of the next test, can run on that thread. A wait there for another dispatch, by Wait, Result, GetAwaiter().GetResult(), Task.WaitAll or Task.WaitAny, waits on the only thread that could run it, and the run never ends. Await the dispatch, and make the test async.",
         helpLinkUri: Catalog.HelpLink(Id));
 
     /// <inheritdoc />

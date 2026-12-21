@@ -456,6 +456,8 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 Measured on Avalonia 12.1.3, headless on Windows, drawn by `DrawnColourTests`, each use of the entry. The cause is inferred from the exception and from what the lookup returns, not read in the source.
 
+⭐ **Checked by [`BNXQ1022`](xamlquality.md#rules)**: every such entry in the markup, however it is taken.
+
 ---
 
 ### An unresolvable `avares://` URI fails in FOUR different ways, and only the fallback list is silent
@@ -510,7 +512,7 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 ⚠ **Two dictionaries brought together that share a key throw `ArgumentException` when they load,** where two merged dictionaries would let the last one win.
 
-**Fix:** Include the second file with `ResourceInclude` in `MergedDictionaries`, which keeps it a dictionary of its own, or write the variant's theme dictionaries inline on both sides. The theme audit reads merged files as the compiler does, so a key lost this way is undefined in its report.
+**Fix:** Include the second file with `ResourceInclude` in `MergedDictionaries`, which keeps it a dictionary of its own, or write the variant's theme dictionaries inline on both sides. The theme audit reads merged files as the compiler does, so a key lost this way is undefined in its report, which lists each theme dictionary dropped from a theme, or from a consumer's `tokens`, with its file, line and variant.
 
 Measured on Avalonia 12.1.3, headless on Windows, each group of files compiled together at run time by `AvaloniaRuntimeXamlLoader.LoadGroup`, and drawn by `DrawnColourTests`.
 
@@ -2144,7 +2146,7 @@ It is no help beside a thread that never stops reading. Measured elsewhere, not 
 - **`[AvaloniaFact]` and `[AvaloniaTheory]` are such waits by construction.** `AvaloniaTestCase.Run`, in `Avalonia.Headless.XUnit`, waits for its test with `GetAwaiter().GetResult()`, to keep xUnit's limit on concurrency, as its comment says. So after any fixture or test that awaits a dispatch and does not leave the session's thread, the next such test hangs the run, and none of your own code blocks.
 - **Test order decides whether it happens.** A blocking test hangs only when it follows an async one, in the order xUnit v3 picks. On xUnit v3 4.0 that order comes from IDs derived from the assembly's path, so a checkout at another path runs another order, and a worktree at the CI runner's path reproduces CI's. On 3.2.2, which `Avalonia.Headless.XUnit` 12.1.3 needs, that holds only within a class: the classes go by `UniqueID.GetHashCode()`, which .NET draws afresh for every process, so each run has an order of its own, and `--seed` does not fix it.
 
-**Fix:** Await the dispatch, or return its task, and never block on it. Make the test `async Task`, and its helpers with it. Where the assembly has an `[AvaloniaFact]` or `[AvaloniaTheory]`, follow every awaited dispatch, in a fixture or in a test, with `await Task.Yield()`, as the fixture in the entry above does.
+**Fix:** Await the dispatch, and never block on it. Make the test `async Task`, and its helpers with it. Where the assembly has an `[AvaloniaFact]` or `[AvaloniaTheory]`, follow every awaited dispatch, in a fixture or in a test, with `await Task.Yield()`, as the fixture in the entry above does. Returning the dispatch's task is no way out there: it hangs the next such test as awaiting it does.
 
 **Measured here**, on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and .NET 10, each form twice on Windows 11 and under WSL 2. A console program awaited one dispatch, then waited for a second, bounded by a 5 s watchdog.
 
@@ -2152,11 +2154,18 @@ It is no help beside a thread that never stops reading. Measured elsewhere, not 
 - **Every blocking form hung.** None of these returned within 5 s: `GetAwaiter().GetResult()`, `Result`, `Wait()`, `Task.WaitAll`, `Task.WaitAny`, and `ConfigureAwait(false).GetAwaiter().GetResult()`. `Wait` with a 3 s timeout returned false.
 - **The controls always returned.** The same wait returned when no `await` came before it, and when it came after `await Task.Yield()`.
 
+**Measured here too, what hangs the next `[AvaloniaFact]`**, with xUnit v3 on Windows 11, each form twice, before one such test in the same class, stopped at 25 s.
+
+- **These hung:** the dispatch awaited, with or without `ConfigureAwait(false)` or `ForceYielding`; its task returned, or wrapped in a `ValueTask`; held in a local and then awaited; given to `Task.WhenAll` or `Task.Run`; awaited by a helper; awaited and followed by `Task.CompletedTask`, `Task.FromResult` or `Task.Delay(0)`; and awaited last in an assembly or a class fixture's `InitializeAsync`, or in a test class's `InitializeAsync` or `DisposeAsync`.
+- **These went on:** the dispatch followed by `Task.Yield()`, in the test, its `finally`, its helper or its fixture; by `Task.Delay(20)`; or by a `Task.Run` of other work. So did a dispatch held in a local that had finished before the test awaited it.
+- **The isolation changes nothing.** Awaited, returned and wrapped hung under `PerTest` and `PerAssembly` alike, and a yield mended both.
+- **Between two classes it depends on the order.** With the dispatch in one class and the `[AvaloniaFact]` in another, 2 runs of 6 hung.
+
 **Measured elsewhere, with xUnit v3 4.0.3 on Microsoft.Testing.Platform, not reproduced here:** the CI hang, the order reproduced by the checkout's path, the stack dump, and `--timeout` failing to end it. With the blocking tests made async, the same order passed.
 
 **Measured elsewhere, with xUnit v3 3.2.2, not reproduced here:** four runs of one build took its classes in four orders. With `await Task.Yield()` after the dispatch, two window suites of `[AvaloniaFact]` tests ran to their end under `PerAssembly` in every order tried, on Windows and under WSL 2.
 
-⭐ **Checked by [`BNCQ3002`](codequality.md#bncq3002)**, in Bennewitz.Ninja.CodeQuality: `Wait`, `Result`, `GetAwaiter().GetResult()`, `Task.WaitAll` or `Task.WaitAny` on the task a `Dispatch` call returns, or on a local that holds it.
+⭐ **Checked by [`BNCQ3002`](codequality.md#bncq3002)**, in Bennewitz.Ninja.CodeQuality: `Wait`, `Result`, `GetAwaiter().GetResult()`, `Task.WaitAll` or `Task.WaitAny` on the task a `Dispatch` call returns, or on a local that holds it. **And by [`BNCQ3008`](codequality.md#bncq3008)**: a test or a fixture that ends on the session's thread, in an assembly that has an `[AvaloniaFact]` or `[AvaloniaTheory]`.
 
 ### A headless drag is a hover unless each move carries the button
 

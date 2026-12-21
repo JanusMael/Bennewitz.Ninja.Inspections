@@ -162,11 +162,12 @@ public sealed class ThemeInventory
     private readonly VariantInventory? _baseOnly;
 
     private ThemeInventory(IReadOnlyList<VariantInventory> variants, VariantInventory? baseOnly,
-                           IReadOnlyList<UnresolvedInclude> unresolved, IReadOnlyList<SourcedFile> files,
+                           IReadOnlyList<UnresolvedInclude> unresolved, IReadOnlyList<DroppedThemeDictionary> dropped, IReadOnlyList<SourcedFile> files,
                            IReadOnlyDictionary<string, string>? inheritance, ResourceApplication application, ThemeReading reading)
     {
         Variants = variants;
         Unresolved = unresolved;
+        Dropped = dropped;
         Files = [.. files.Select(file => file.File)];
         SourcedFiles = files;
         Application = application;
@@ -186,6 +187,12 @@ public sealed class ThemeInventory
 
     /// <summary>Every include or code-behind reference the walker could not resolve.</summary>
     public IReadOnlyList<UnresolvedInclude> Unresolved { get; }
+
+    /// <summary>
+    /// Every theme dictionary the XAML compiler drops without a word, in walk order: its keys are in no variant here, as
+    /// they are in none of the application's.
+    /// </summary>
+    public IReadOnlyList<DroppedThemeDictionary> Dropped { get; }
 
     /// <summary>Every file the walker read, in walk order — the material a digest is taken over.</summary>
     public IReadOnlyList<string> Files { get; }
@@ -276,7 +283,7 @@ public sealed class ThemeInventory
             : new VariantInventory(baseOnly.Key, baseOnly.DisplayName, baseOnly.Namespaces, application);
 
         ThemeReading reading = new(walk.Reads, walk.EntryUnresolved, walk.Scoped, walk.Entry, Path.GetFullPath(source.BaseDirectory));
-        return new ThemeInventory(inventories, baseOnlyFallback, walk.Unresolved, walk.Files, inheritance, application, reading);
+        return new ThemeInventory(inventories, baseOnlyFallback, walk.Unresolved, walk.Dropped, walk.Files, inheritance, application, reading);
     }
 }
 

@@ -15,7 +15,8 @@ internal sealed record VariantId(string Key, string DisplayName, IReadOnlyDictio
 /// dictionary its entry is and each one the configuration merges after it, any include or code-behind
 /// reference that could not be resolved, and every file walked with the source it was reached through; and, by
 /// plans/00007, the theme's own reading: every reference the entry's walk met outside a preview, what that walk left
-/// unresolved, and the definitions a control theme, a style or a template holds.
+/// unresolved, and the definitions a control theme, a style or a template holds; and each theme dictionary the XAML
+/// compiler drops.
 /// </summary>
 internal sealed record WalkResult(
     IReadOnlyList<VariantId> Variants,
@@ -25,7 +26,8 @@ internal sealed record WalkResult(
     IReadOnlyList<SourcedFile> Files,
     IReadOnlyList<ThemeRead> Reads,
     IReadOnlyList<UnresolvedInclude> EntryUnresolved,
-    IReadOnlySet<ResourceDefinition> Scoped);
+    IReadOnlySet<ResourceDefinition> Scoped,
+    IReadOnlyList<DroppedThemeDictionary> Dropped);
 
 /// <summary>
 /// One file a row of the audit reads, and the source of the row's configuration it came from: the theme itself, one of
@@ -171,7 +173,9 @@ internal static class ThemeGraphWalker
         private readonly List<ThemeRead> _reads = [];
         private readonly List<UnresolvedInclude> _entryUnresolved = [];
         private readonly HashSet<ResourceDefinition> _scoped = new(ReferenceEqualityComparer.Instance);
+        private readonly List<DroppedThemeDictionary> _dropped = [];
         private bool _inEntry;
+        private bool _inDropped;
         private int _quiet;
 
         /// <summary>
@@ -375,10 +379,17 @@ internal static class ThemeGraphWalker
         {
             if (merging.Plan.ThemeOf(slot) is not { } placed)
             {
-                bool inEntry = _inEntry;
-                _inEntry = false;
+                // Reached twice, a file may be dropped one way alone, and what a dropped one holds is lost with it.
+                DroppedThemeDictionary dropped = new(file, ThemeReads.LineOf(slot), variant.DisplayName, slot.Attribute("Source")?.Value.Trim() ?? slot.Name.LocalName);
+                if (!_inDropped && MergePlan.Loses(slot) && !_dropped.Contains(dropped))
+                {
+                    _dropped.Add(dropped);
+                }
+
+                (bool inEntry, bool inDropped) = (_inEntry, _inDropped);
+                (_inEntry, _inDropped) = (false, true);
                 Descend(slot, file, node, variant, variant.DisplayName, route);
-                _inEntry = inEntry;
+                (_inEntry, _inDropped) = (inEntry, inDropped);
                 return;
             }
 
@@ -658,7 +669,7 @@ internal static class ThemeGraphWalker
         public WalkResult ToResult(ResourceNode entry, IReadOnlyList<ResourceNode> merges)
         {
             return new WalkResult([.. _variants.Values], entry, merges, _unresolved,
-                                  [.. _files.Select(file => new SourcedFile(file, _sources[file]))], _reads, _entryUnresolved, _scoped);
+                                  [.. _files.Select(file => new SourcedFile(file, _sources[file]))], _reads, _entryUnresolved, _scoped, _dropped);
         }
     }
 }

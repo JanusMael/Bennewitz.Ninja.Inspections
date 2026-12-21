@@ -64,6 +64,7 @@ Avalonia either.
 | `BNXQ1019` | Every binding that writes back does so through a converter that can convert back. |
 | `BNXQ1020` | Every compiled path steps through a nullable property with ?., onto a target that can take the null. |
 | `BNXQ1021` | Every lookup by name of a resource that varies by theme passes the theme variant. |
+| `BNXQ1022` | No dictionary's entry is a DynamicResource, which a DynamicResource cannot take. |
 <!-- END GENERATED RULES -->
 
 The table above is rendered from the rule types — `Id` and `Summary` on each `IXamlRule` — and a
@@ -280,6 +281,13 @@ markup alone, and each claim about Avalonia was measured on 12.1.3, headless.
   resource or a binding is named in `Skipped`, and so is a root aligned or sized along the way its
   margin moves it, as a badge over a corner is, which was measured drawn whole.
 
+**`BNXQ1022`, a dictionary's entry that is a `<DynamicResource>`.** `<DynamicResource x:Key="B" ResourceKey="T" />`
+builds, and `{StaticResource B}` gives a property `T`. `{DynamicResource B}` throws `InvalidCastException`, since what it
+finds under `B` is the extension itself. Both were measured on 12.1.3. It reads markup alone and reports the entry
+however it is taken, since what takes it may be in another project. Write `<StaticResource x:Key="B" ResourceKey="T" />`,
+which both take, or, where `T` must be looked up again as the theme changes, take `T` itself. WPF's and MAUI's markup is
+left out.
+
 **`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
 than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles, and all five read
 compiled types, so pass the application's assembly to `WithAssemblies`. Each claim about Avalonia was
@@ -447,6 +455,13 @@ variant asked. So a theme's alias keeps the theme's own colour where a merged fi
 a token that aliases a theme key takes the theme's colour. A dictionary a theme holds by its class, as Semi holds its
 palettes, resolves its aliases when it is constructed, in itself alone. An alias Avalonia cannot resolve has no colour,
 though its key counts as defined.
+
+**A theme dictionary the XAML compiler drops is named.** Where a dictionary merges a file by `MergeResourceInclude` and
+both have a theme dictionary for one variant, the compiler keeps the first, adds a later inline one's entries to it, and
+drops a later `ResourceInclude` with every key in its file, and the build is clean. The report's section "Dropped theme
+dictionaries", there only where one is dropped, lists each in a theme, the files merged into it or a consumer's `tokens`,
+with its file, line and variant; `ThemeInventory.Dropped` and `ConsumerScan.Dropped` hold them for a test. An include
+among a consumer's own directories that its `tokens` do not reach is not followed, so one dropped there is not named.
 
 **A redefinition the theme does not see is reported.** A key a consumer redefines under a variant, with another value
 than the theme's own, changes nothing the theme draws where every read the theme has of it is a `StaticResource` that
