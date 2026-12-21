@@ -640,18 +640,18 @@ None open.
 
 ### Follow-ups
 
-- **Avalonia 12.2.2, measured on 2026-12-21; the pin waits on the developer's word.** The repository pins 12.1.3, and
-  12.1.5 mends the `ScrollBar` entry's bug, which no test here holds. Measured in a scratch worktree on Avalonia 12.2.2 and
-  Semi.Avalonia 12.2.0, CodeQuality's test references at 12.2.2 too: the solution builds with warnings as errors; XamlQuality's
-  suite passes 1381 of 1381 and CodeQuality's 430 of 430; and the headless probe's 700 cases print a table identical to
-  12.1.3's, its three open flags included. One fact moved, in
-  `CompiledRuleFactsTests.A_converter_that_only_throws_back_loses_the_edit`, six of its eight cases failing. At 12.1.3 a
-  binding through a converter whose `ConvertBack` only throws converted back as soon as it attached, with a Warning, and a
-  `{ReflectionBinding}` wrote 0 over the source's 3; at 12.2.2 nothing converts back when it attaches. At an edit both lose
-  it with one Warning, and a reflection binding writes 0, so what `BNXQ1019` reports holds. Moving the pin rewrites that
-  test's first half, and the sentences of the gotchas entry on such a converter and of `ThrowingConvertBackRule`'s remarks
-  that say it happens as the binding attaches. The documents' other claims that cite 12.1.3 are held again only where a test
-  or the probe holds them; those measured by hand are not measured again.
+- **Avalonia 12.2.2 is the pin, by the developer's decision of 2026-12-21, in a pull request of its own.** It was 12.1.3;
+  Semi.Avalonia moved with it to 12.2.0, and CodeQuality's test-time references to 12.2.2. Measured before the move: the
+  solution builds with warnings as errors; XamlQuality's suite passes 1381 of 1381 and CodeQuality's 430 of 430; and the
+  headless probe's 700 cases print a table identical to 12.1.3's, its three open flags included. One fact moved: a binding
+  through a converter whose `ConvertBack` only throws converts back at an edit alone, where 12.1.3 converted back as the
+  binding attached and whenever the source changed, a reflection binding writing its type's default each time. Measured
+  headless on both, with a source that says when it changes. What `BNXQ1019` reports, an edit lost with only a Warning,
+  holds on both. `CompiledRuleFactsTests.A_converter_that_only_throws_back_loses_the_edit` now holds 12.2.2's first half,
+  `A_converter_that_only_throws_back_is_not_asked_when_the_source_changes` holds the source's change, and the gotchas entry
+  and `ThrowingConvertBackRule`'s remarks say both versions. The documents' other claims that cite 12.1.3 stay as measured
+  there: they hold on 12.2.2 only where a test or the probe holds them, and those measured by hand were not measured again.
+  12.2.2 also carries 12.1.5's mending of the `ScrollBar` entry's bug, which no test here holds.
 - **The exception catalogue from one of our WPF-to-Avalonia ports, decided by the developer on 2026-10-31.** The shapes that are not
   Avalonia's, its Rx, DynamicData, task, timer, thread, event, teardown and `Lazy` shapes, are in a
   document of their own here, `docs/exception-resilience.md`, each claim measured again here on Windows

@@ -39,8 +39,8 @@
          the worst possible file to rewrite during a move.
          ⓘ The rules library itself references no test framework at all, so this choice binds
          nobody: a consumer asserts on findings with whatever runner they already use.
-         ⛔ Held on the 3.x line, which Avalonia.Headless.XUnit 12.1.3 is built against
-         (xunit.v3.extensibility.core 3.2.2): on 4.0 its discoverer does not hook in, and every
+         ⛔ Held on the 3.x line, which Avalonia.Headless.XUnit 12.2.2 takes
+         (xunit.v3.extensibility.core [3.2.2, 4.0.0)): on 4.0 its discoverer does not hook in, and every
          [AvaloniaFact] in tests/XamlQuality.ThemeRuntime.Tests would run as a plain test with no
          Application, as a family repository found on 12.1.2. -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
@@ -87,14 +87,15 @@
          theme check's source files and runs them headless, by plans/00003. ⛔ The rules LIBRARY takes
          none of these, as the Tool group says: it reads markup as text, and nothing under tools/
          ships. No other project in Inspections.slnx may take one, which AvaloniaConfinementTests
-         holds. 12.1.3 is the Avalonia the rules' framework claims were measured on. -->
-    <PackageVersion Include="Avalonia" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Headless" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Markup.Xaml.Loader" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Skia" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.3" />
-    <PackageVersion Include="Avalonia.Themes.Simple" Version="12.1.3" />
-    <PackageVersion Include="Semi.Avalonia" Version="12.1.0.1" />
+         holds. The rules' framework claims were measured on 12.1.3 and held again on 12.2.2 wherever a
+         test or the probe holds them; PROGRESS.md says what moved. -->
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Markup.Xaml.Loader" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Simple" Version="12.2.2" />
+    <PackageVersion Include="Semi.Avalonia" Version="12.2.0" />
   </ItemGroup>
 </Project>

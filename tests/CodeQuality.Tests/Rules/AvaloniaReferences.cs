@@ -23,25 +23,25 @@ namespace CodeQuality.Tests.Rules;
 internal static class AvaloniaReferences
 {
     public static readonly ReferenceAssemblies Assemblies =
-        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.1.3")]);
+        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.2.2")]);
 
     /// <summary>Avalonia and Avalonia.Headless, for the rules that read the headless session.</summary>
     public static readonly ReferenceAssemblies Headless =
-        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.1.3"), new PackageIdentity("Avalonia.Headless", "12.1.3")]);
+        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.2.2"), new PackageIdentity("Avalonia.Headless", "12.2.2")]);
 
     /// <summary>
     /// The same on .NET 10's reference assemblies, whose <c>Task.WaitAll</c> and <c>WaitAny</c> take a
     /// <c>params ReadOnlySpan&lt;Task&gt;</c>, which a call with loose tasks binds to.
     /// </summary>
     public static readonly ReferenceAssemblies HeadlessNet100 =
-        ReferenceAssemblies.Net.Net100.AddPackages([new PackageIdentity("Avalonia", "12.1.3"), new PackageIdentity("Avalonia.Headless", "12.1.3")]);
+        ReferenceAssemblies.Net.Net100.AddPackages([new PackageIdentity("Avalonia", "12.2.2"), new PackageIdentity("Avalonia.Headless", "12.2.2")]);
 
     /// <summary>
     /// Avalonia, Avalonia.Headless and Avalonia.Headless.XUnit, which brings xUnit v3 and its
     /// <c>AssemblyFixtureAttribute</c>, for the rule that reads a headless test assembly's attributes.
     /// </summary>
     public static readonly ReferenceAssemblies HeadlessXUnit =
-        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.1.3"), new PackageIdentity("Avalonia.Headless", "12.1.3"), new PackageIdentity("Avalonia.Headless.XUnit", "12.1.3")]);
+        ReferenceAssemblies.Net.Net80.AddPackages([new PackageIdentity("Avalonia", "12.2.2"), new PackageIdentity("Avalonia.Headless", "12.2.2"), new PackageIdentity("Avalonia.Headless.XUnit", "12.2.2")]);
 
     public static Task<ImmutableArray<MetadataReference>> HeadlessXUnitReferences() =>
         HeadlessXUnit.ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
