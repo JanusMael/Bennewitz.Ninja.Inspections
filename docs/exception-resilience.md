@@ -10,8 +10,10 @@ binding — are in [avalonia-gotchas.md](avalonia-gotchas.md), under *Dispatcher
 *Bindings / view-model* and *XAML / layout*.
 
 **Measured on** Windows 11 (10.0.26300), .NET 10.0.14 (SDK 10.0.403), System.Reactive 6.1.0 and
-DynamicData 9.4.33, 2026-10-31 and 2026-11-01. Each case threw once, ran in its own process, and ran twice, with the same
-outcome both times. Every case installs handlers that print a line when
+DynamicData 9.4.33, 2026-10-31 and 2026-11-01. The entries on retries, on a shared `Nullable<T>`, on
+values read from text and on saved data were measured on .NET 10.0.16, 2026-12-23. Each case ran in its own
+process, and ran twice, with the same outcome both times but for the counts and times an entry gives as
+about; each of the first set threw once. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -73,6 +75,9 @@ sample of each shape.
 | A producer whose `OnNext` sits in a try/catch | DEAD for every subscriber, SILENT | none |
 | A DynamicData operator's lambda, a cache subscriber | DEAD; thrown into the writer, or behind `AsObservableCache` not told at all | none |
 | `WhenValueChanged` and its kin | DEAD; thrown into the setter | none |
+| `RetryWhen` over `Take(n)` | the last try cut short, SILENT | none |
+| A retry that captured its first value | an older value applied last, SILENT | none |
+| A retry limit over a try that never answers | DEAD and SILENT | none |
 | async void | ENDS | none |
 | An async lambda where a void delegate is expected | ENDS, or SILENT | none |
 | A task nobody awaits | SILENT until a GC; a loop in it DEAD | CS4014, only inside async methods |
@@ -86,8 +91,14 @@ sample of each shape.
 | A `finally` or `Dispose` that can throw | the first exception lost; teardown stops | CA2219, throw statements only |
 | `Lazy<T>` whose factory can throw | DEAD: the exception is cached | none |
 | A static initialiser that can throw | DEAD: the type is unusable | CA1810, a performance rule |
+| `??=` then `.Value` on a shared `Nullable<T>` | throws, or gives a value nobody stored | none |
 | A semaphore taken without try/finally | DEAD: every later caller waits | none |
 | A busy flag reset without finally | DEAD: the feature is skipped | none |
+| `NaN` from text, then a range check | passes it, and something later throws | none |
+| A `StreamWriter` made before the seek | SILENT: a byte order mark inside the text | none |
+| One bad item in a saved list | every item lost at the next save, SILENT | CA1031, on the catch |
+| A catch that answers null, then `OfType` | the item lost at the next save, SILENT | CA1031, on the catch |
+| Text XML cannot hold | throws past a catch of `IOException`; a file saved over is cut short | none |
 | A `FileSystemWatcher` handler | Windows: ENDS. Linux: DEAD, told only to `Error` | none |
 | A `Process` event handler | ENDS | none |
 | A finalizer | ENDS | none |
@@ -237,6 +248,63 @@ exception (see the binding entry in [avalonia-gotchas.md](avalonia-gotchas.md)).
 
 **Fix:** Guard the handlers. A view model's property must never be a channel for its subscribers'
 failures.
+
+### `RetryWhen` over `Take(n)` ends the sequence as the last try starts, and no error reaches anyone
+
+**Symptom:** An operation that should have been retried a last time gives nothing: no value, no error, only a
+completion.
+
+**Cause:** The sequence `RetryWhen` hands its function decides when it all ends. `f.Take(n)` completes with the
+n-th failure, the one that starts the last retry, and `RetryWhen` completes with it, disposing a try that is
+still waiting. Whatever limits the failures by completing also turns the last failure into a completion.
+
+**Measured:** Two retries allowed, each after 30 ms, so three tries. All three were started every time.
+
+| The function | Third try succeeds at once | Third try succeeds after 60 ms | Every try fails |
+|---|---|---|---|
+| `f.Take(2).Delay(…)` | its value | **completed, no value** | completed, no error |
+| `f.TakeWhile((_, i) => i < 2).Delay(…)` | its value | its value | completed, no error |
+| `f.SelectMany((e, i) => i < 2 ? Observable.Timer(…) : Observable.Throw<long>(e))` | its value | its value | `onError`, with the last failure |
+
+**Fix:** The third form: wait while retries are left, and throw the failure on when they are not. `TakeWhile`
+lets the last try finish, but still ends in a completion that reads as success. A test whose tries fail or
+succeed at once passes on all three.
+
+### A retry that captured its first value applies it after a newer one
+
+**Symptom:** After a failure and a recovery, the screen shows the older of two values.
+
+**Cause:** `source.SelectMany(v => Work(v).RetryWhen(…))` retries with the `v` it began with, however long it
+waits, and nothing stops it when the source moves on.
+
+**Measured:** A failed once and waited 150 ms for its retry; B arrived 50 ms in and succeeded at once.
+
+| Form | Applied, in order |
+|---|---|
+| `source.SelectMany(v => Work(v))` | B, **then A** |
+| `source.Select(v => Work(v)).Switch()` | B |
+| `SelectMany`, each try reading the latest value | B, B |
+
+**Fix:** `Select(…).Switch()`, which drops the older value's retry as the newer one arrives. Where every value
+must be tried, have each try read the latest value rather than close over the first.
+
+### A limit on retries does not limit a try that never answers
+
+**Symptom:** An operation with a retry limit waits for ever.
+
+**Cause:** `Retry(n)` counts failures. A try that neither succeeds nor fails is never counted.
+
+**Measured:** A first try that failed and later ones that never answered:
+
+| Form | Ended |
+|---|---|
+| `Work().Retry(3)` | not within 3 s, on its second try |
+| `Work().Timeout(300 ms).Retry(3)` | `TimeoutException` after the third try, at about 600 ms |
+| `Work().Retry(3).Timeout(300 ms)` | `TimeoutException` at about 300 ms, on its second try |
+
+**Fix:** Bound the wait as well as the count. A `Timeout` ahead of the `Retry` bounds each try, so the whole can
+take that long for each of them; one after it bounds the time to the first value, retries included, which is
+what whoever is waiting notices. Give it a scheduler, and an `onError`.
 
 ### A `CompositeDisposable` stops at the first member that throws, and reads disposed
 
@@ -421,6 +489,27 @@ was gone**.
 **Fix:** No input or output in static initialisers. Load on first use, with retry. CA1810 fires on a static
 constructor, but for performance: it would move the same work into a field initialiser.
 
+### `??=` then `.Value` on a shared `Nullable<T>` throws, or gives a value nobody stored
+
+**Symptom:** "Nullable object must have a value", now and then, from a cached number that the line above has just
+filled.
+
+**Cause:** `_field ??= x; return _field.Value;` reads the field again after filling it, and another thread can
+set it to null in between. A `Nullable<long>` is also two pieces, a flag and a value, so one read of it can take
+the flag from before a write and the value from after.
+
+**Measured:** One thread calling the getter while another set the field to null, for 3 s, twice:
+
+| Getter | Threw `InvalidOperationException` | Gave 0, which nobody stored |
+|---|---|---|
+| `_field ??= x; return _field.Value;` | about 600,000 times, the first within 20 ms | about 230,000 times |
+| `long v = _field ?? x; _field = v; return v;` | never | **about 9 million times** |
+| One reference to an immutable object that holds the value | never | never, in over 140 million calls each run |
+
+**Fix:** A lock around both the getter and the reset, or a field that holds one reference to an immutable
+value, read once into a local. A local copy of the `Nullable<T>` itself stops the exception and leaves the torn
+read, which is the worse half: a wrong number and nothing thrown.
+
 ### A semaphore taken without try/finally stays taken
 
 **Measured:** One throw between `WaitAsync` and `Release` left the semaphore held. The next call had not
@@ -436,6 +525,103 @@ completed half a second later, and `CurrentCount` read 0.
 **Measured:** One throw left `busy` true, and every later refresh was skipped.
 
 **Fix:** Reset it in `finally`.
+
+---
+
+## Values read from text, and saved data
+
+### `NaN` parses as a number and passes every range check
+
+**Symptom:** A setting edited by hand to `NaN` gets through its validation, and something far from it throws.
+
+**Cause:** `double.TryParse` takes "NaN" and "nan". Every comparison with NaN is false, so a check that asks
+whether the value is out of range finds that it is not.
+
+**Measured:**
+
+- `Math.Clamp(NaN, 1, 30)` is NaN, and so is `Math.Min(Math.Max(NaN, 1), 30)`. `float` behaves the same.
+- `v < 1 || v > 30` is false for NaN, so it passes. `!(v >= 1 && v <= 30)` is true, so it is refused.
+- `TimeSpan.FromSeconds(NaN)` threw an `ArgumentException`, where the value was used and not where it was read.
+- `(int)Math.Clamp(NaN, 1, 30)` was 0, below the minimum.
+- "Infinity" and "1e999" parse too, as infinity, which `Math.Clamp` brings to 30.
+- `decimal.TryParse` and `int.TryParse` refuse "NaN", and `System.Text.Json` refuses it for a `double` by default.
+
+**Fix:** Test `double.IsFinite` before the clamp, and treat a value that fails it as one that did not parse.
+
+### A `StreamWriter` made before the seek writes a byte order mark inside the file
+
+**Symptom:** A line appended to a file does not equal the same text, or a parser refuses it. In an editor it
+looks right.
+
+**Cause:** A `StreamWriter` leaves the mark out only when the stream is already past its start as the writer is
+constructed. Made first and moved to the end afterwards, it takes the file for a new one.
+
+**Measured:** A file of one line, appended to twice, with UTF-8 with a mark (`Encoding.UTF8` is that) and with
+UTF-16:
+
+| How it was opened | Marks inside the text |
+|---|---|
+| `new StreamWriter(stream, encoding)`, then `BaseStream.Seek(0, SeekOrigin.End)` | **2, one for each append** |
+| the seek first, then the writer | 0 |
+| `FileMode.Append` | 0 |
+| `new StreamWriter(path, append: true, encoding)` | 0 |
+
+Each marked line read back with U+FEFF as its first character. With `new UTF8Encoding(false)`, which has no
+mark, all four were alike.
+
+**Fix:** Move the stream to its end before making the writer, or open it with `FileMode.Append`.
+
+### One bad saved item loses them all, and the next save makes it permanent
+
+**Symptom:** After an update or an edit by hand, a list the user had saved is empty, and then it is gone from
+the file too.
+
+**Cause:** `items.Select(Make).ToArray()` inside a catch that answers an empty list. One item that cannot be
+made ends the whole load, and the next save writes what was loaded.
+
+**Measured:** Four saved lines, the third of them bad: nothing loaded. The user added one and it was saved, and
+the file then held that one and none of the four.
+
+**Fix:** Make each item inside its own try, and log the one that failed. That alone still drops the bad item at
+the next save, as the next entry says.
+
+### A catch that answers null, then `OfType`, drops the item and the count
+
+**Symptom:** A saved list comes back one shorter, and nothing says so.
+
+**Cause:** `Select(MakeOrNull).OfType<T>()` turns a failure into an absence, which nothing downstream can tell
+from an item that was never there.
+
+**Measured:** The same four lines: three loaded, nothing was reported, and the next save wrote the three and the
+new one. The bad line's text was gone from the file.
+
+**Fix:** Log each failure with the text that caused it, and count them. Keep the text of an item that could not
+be read and write it back with the rest, or copy the file aside before the first save after a load that failed
+in part.
+
+### XML cannot hold every string, and says so only as it is written
+
+**Symptom:** Saving a setting throws once a user has pasted text from a terminal, or the settings file will not
+load again.
+
+**Cause:** XML 1.0 has no way to hold ESC, NUL, most other control characters or half of a surrogate pair.
+`XElement` takes the string without a word and throws an `ArgumentException` as it is written, which is not the
+`IOException` a save's catch usually expects.
+
+**Measured**, with a string holding ESC:
+
+- `new XElement("s", text)` did not throw. `ToString()` did, for an element's text and for an attribute.
+- `string xml = element.ToString(); try { File.WriteAllText(path, xml); } catch (Exception) { … }`: the
+  exception went past the catch, because the conversion ran before the try.
+- Converted inside a try that catches `IOException`: it went past that too.
+- **`XDocument.Save(path)` over a good file left it cut short**, and `XDocument.Load` then threw an
+  `XmlException`: the settings that were good went with the one that was not.
+- `System.Text.Json` wrote the same string and read it back unchanged.
+
+**Fix:** Put the conversion inside the try, with a catch that takes `ArgumentException`. Convert the whole
+document to a string, or to a temporary file, before touching the good one. To keep such text in XML, encode it,
+as Base64 does; `XmlConvert.IsXmlChar` tells which characters it can hold, a surrogate pair being asked about
+with `XmlConvert.IsXmlSurrogatePair`.
 
 ---
 
