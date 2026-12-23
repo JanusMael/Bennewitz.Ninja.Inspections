@@ -47,6 +47,13 @@ What remains of the plan for this repository:
 Each family releases alone, from a tag `<family>/vYYYY.Q.MMDD`; [docs/publishing.md](docs/publishing.md)
 is the runbook. Whether a family has anything to release is in its section below.
 
+**Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
+`release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
+what they read from git and gh, which .NET 11's SDK no longer gives them, and `check` fails a project on two
+versions of .NET and gives one NOTE for a repository still on `net10.0`. That release's other changes move a
+repository to `net11.0`, and this one moves last, as *The move to .NET 11* under *Follow-ups* says. No family's
+package changes.
+
 **Synced to Bennewitz.Ninja.Templates `2026.4.1126`** on 2026-11-30, the sync queued after plan 00011 by
 the maintainer's order of 2026-11-19. It brings Templates' `plans/00013` reference kit:
 `reference/fetch-reference.cs` and its three shields are Templates' copies, byte for byte; each source is
