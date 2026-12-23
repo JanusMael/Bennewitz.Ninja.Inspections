@@ -590,6 +590,8 @@ documents, by the developer's decision of 2026-10-12.
 | 2026-12-16 | One of our WPF-to-Avalonia ports | Setting a `ScrollBar` through automation unhooks it from its `ScrollViewer` for good, measured over AT-SPI on X11 and its cause read in the source at 12.1.3 | An entry of its own in `docs/avalonia-gotchas.md`, beside the one on a `ListBox`'s `ScrollPattern`, whose fix had recommended the write. Measured here on 2026-12-16, headless under Fluent, Simple and Semi, with what the sender had not tried: the `ScrollViewer`'s peer, a peer that uses `SetCurrentValue`, paging from the stale bar, and a bound `Slider`, which keeps a binding written on it and loses one a style gives it. Found later that day: Avalonia had mended it on 2026-10-26, in 12.1.5 and 11.3.23, which the same probe confirms at 12.1.5, so the entry names those versions and nothing is to be reported upstream |
 | 2026-12-16 | One of our WPF-to-Avalonia ports | Seventeen lessons from sending real mouse and keyboard input on an X display on no screen, each marked measured or read by the sender, and a newer version of the script that starts one, which gives the run a D-Bus session of its own | Sixteen are in `docs/ai-drivable-ui.md`: the input under section 5, the launcher's session with the display's other traps, and the break that did harm in section 6; the skill has a sentence on it. The seventeenth, on a `ScrollBar`, was there already. `offscreen-run.sh` is the sender's file of 2026-12-16 (SHA-256 `c8b879ba32d1…`) but for the packages its help names and two messages, as before. What the sender had said of the D-Bus session was corrected with it: it had counted the dialog's 16 to 20 requests on the run's own session. Here the script was linted and its missing-tool path run; no display was started, for want of `Xvnc` |
 | 2026-12-21 | One of our WPF-to-Avalonia ports | Before it triages its System.Reactive findings, four questions: which family conventions an application repository adopts and where they are listed, whether VSTHRD is settled, which of its findings an existing rule reports and whether a `Subscribe` with no `onError` should be a rule or a convention, the order of adopting CodeQuality and fixing, and where its exception-shapes scanner and probes go | Answered the same day, the text approved by the developer: Templates' `docs/repository-conventions.md` lists the conventions; VSTHRD is settled with `VSTHRD101` and `VSTHRD110` on; plan 00005 dismissed a rule for a `Subscribe` with no `onError`, so it is a convention with no form yet, and a helper the port converges on goes to the developer; adopt CodeQuality first and send what its rules miss; the scanner and probes stay the port's. Adding the package is the developer's decision |
+| 2026-12-22 | One of our WPF-to-Avalonia ports | The results of its System.Reactive triage, asking for nothing: `BNCQ1005` and `BNCQ1007` each right once; reports it takes for false, five of `BNCQ1009` and one of `BNCQ1007`; and fourteen defects no rule saw | Decided by the developer on 2026-12-23, in one pull request. Nine of the fourteen are entries in `docs/exception-resilience.md`, each measured here on Windows first, which corrected two: a local copy of a shared `Nullable<T>` still tears, and `TakeWhile` in place of `Take` in a `RetryWhen` still ends in a completion that hides the last failure. Four are rule candidates and two are changes to `BNCQ1007`, in the backlog below. The other five stay the port's. `BNCQ1009` stays as it is: by the shapes the port sent, none of the five callbacks has a catch that takes every exception, so all five reports are right by its contract |
+| 2026-12-23 | Templates | The family moves to `net11.0` alone, by its `plans/00016`, and Inspections moves last, at step 6 of 7. Three questions: whether that order works here, whether a dependency will not run on .NET 11, and who pins AssemblyQuality or XamlQuality | Answered the same day, the text approved by the developer: the order works, and no dependency is known that will not run. Measured on a scratch copy, under *The move to .NET 11* in *Follow-ups*, with who pins what. Its shared scripts are synced, above |
 
 ### Rule backlog
 
@@ -602,7 +604,8 @@ and `BNXQ1009`, the `ToString()` containers. One candidate came in since, the ro
 click where it draws nothing, from the gotchas entry on a row whose `Background` is null, and it is
 written as `BNXQ1010`, by the developer's decision of 2026-09-28. The five that read markup alone are `BNXQ1012` to `BNXQ1016`,
 and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all written on 2026-12-15. `BNXQ1022`, which reads markup alone, was written on 2026-12-16,
-by the developer's decision that day. Two candidates are open:
+by the developer's decision that day. Six candidates and two changes to `BNCQ1007` are open, the last four
+candidates and both changes put here by the developer on 2026-12-23:
 
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
@@ -622,6 +625,28 @@ by the developer's decision that day. Two candidates are open:
   00019, since it has no order of events to get wrong and a test of the state is enough. How many applications do it is
   not measured: the search behind that plan asked for a move or a resize, and so fetched none. A CodeQuality rule, which
   `WindowBoundsReader`'s following of a value would serve. No id until it is written.
+- **A parsed `double` range-checked with nothing refusing `NaN`:** a value from `double.TryParse` or `Parse`, or
+  `float`'s, that reaches `Math.Clamp`, or `Math.Min` and `Math.Max`, with no `IsFinite` or `IsNaN` on the way.
+  Measured on 2026-12-23: "NaN" parses and passes both, and `TimeSpan.FromSeconds` then throws. A CodeQuality
+  rule, which would follow a local as `BNCQ1009` does. How often it occurs in the family's code is not measured.
+- **A `StreamWriter` made before its stream is moved to the end:** `BaseStream.Seek` or a `Position` set on a stream
+  after a `StreamWriter` over it is constructed, with an encoding that has a byte order mark. Measured on
+  2026-12-23: each append writes a mark inside the text; `FileMode.Append`, or the seek first, writes none. A
+  CodeQuality rule, reading one body.
+- **`??=` then `.Value` on a `Nullable<T>` field:** a field filled by `??=` and read again in the same body, with no
+  lock around both. Measured on 2026-12-23: with another thread setting it to null, the second read throws, and
+  any read may give a value nobody stored, so the fix is a lock or one immutable reference and never a local copy.
+  A CodeQuality rule; it must decide how it knows that a field is shared, since on one thread the form is correct.
+- **`RetryWhen` whose function limits with `Take(n)`:** measured on 2026-12-23, the sequence completes as the last
+  try starts, so a try that waits is cut short, and no form that limits by completing passes the last failure on.
+  A CodeQuality rule, beside `BNCQ1005`, whose gate it would share.
+- **`BNCQ1007`'s message, for a producer that ends itself first:** a one-shot producer that disposes its own work and
+  then calls `OnNext` in a try whose catch logs talks to nobody afterwards, so "goes on talking to a dead observer"
+  is untrue of it. The message should be true of both cases, or the rule silent on this one.
+- **`BNCQ1007`, a catch that hands the exception on:** a try around `OnNext` alone, whose catch gives the caught
+  exception to a callback the caller supplied. The failure is reported, which is what the rule asks for, although
+  the producer runs on. `BNCQ1009` asks for a catch around a timer's callback where `BNCQ1007` reports one around an
+  `OnNext` inside it, so whatever is decided must leave a producer driven by a timer a form both pass.
 
 **Not a rule, kept here:** the contrast check scoring a translucent stroke over both its grounds. A `Border`'s
 stroke lies half over its own `Background` and half over what is beneath the border, as the entry on such a stroke in
@@ -742,10 +767,27 @@ None open.
   tab strips are clean under every theme, since their items write `ToString()`, so nothing is in
   `Skipped` for them today; with `ItemContainerNameRule.Theme` set to `Semi`, a tab strip added later
   without one is reported rather than skipped.
-- **Avalonia 12.1.6 names a row or a tab whose content is a control by the first text it shows**, where
-  12.1.3 falls to `ToString()`, the control's type name (`ContentControlAutomationPeer`, read in the
-  source on 2026-12-15). A row whose content is data is named as before. The rules' claims, and the pins,
-  are 12.1.3's; a move to it re-measures `BNXQ1009`'s.
+- **The move to .NET 11**, by Templates' `plans/00016`: `net11.0` alone, once every repository that pins
+  AssemblyQuality or XamlQuality is on it. Until then this repository stays on `net10.0` and releases as it does.
+  - **Tried on 2026-12-23** on a scratch copy of `823bdbf`, on Windows with SDK 11.0.101. Five files changed: the target
+    in `Directory.Build.props`, the SDK in `global.json`, the framework `repo-conventions.cs` asked for, the content
+    folder in `XamlQuality.ThemeRuntime.csproj`, and the projects `WorktreeRunTests` writes. It built with warnings as
+    errors, passed 2,166 of 2,166 tests, packed, matched the real-code record, and gave the probe's 700 cases the
+    verdicts they have on `net10.0`. AssemblyQuality's, XamlQuality's and CodeQuality's tests also passed with
+    `runtime-async` on, which compiles an async method without the state machine the IL readers look for. A `net11.0`
+    project compiled the published `XamlQuality.ThemeRuntime` `2026.4.1221`. Linux, macOS and the workflows were not
+    tried.
+  - **Who pinned them that day:** both, AppKit, ClaudeForge, DiffView and Templates' `bbavalonia`; AssemblyQuality alone,
+    AutoVersioning's tests, FileServer, JsonC and Templates' `bbapi`, `bbconsole`, `bbpkg` and `bbweb`. Read them again on
+    the day.
+  - **With the move:** `mutate` names no encoding for what it reads from other programs, in `Shell.cs` and
+    `ParallelRun.cs`, and must name UTF-8; and each family's first `net11.0` release names, in its notes, the last
+    version built for .NET 10.
+- **`BNXQ1009` holds on Avalonia 12.2.2 for a row or a tab whose content is a control.** 12.2.2 names one by the first
+  text that control shows, where 12.1.3 fell to `ToString()`, the control's type name
+  (`ContentControlAutomationPeer`, read at both on 2026-12-22, and measured on a `Button` on 2026-12-23). The rule names
+  such rows in `Skipped`, in words true of both, and a row whose content is data is named as before. No case of the
+  probe has a row whose content is a control, so its table, the same on both, says nothing of this.
 - **A type a consumer maps into the framework's own namespace is not read.** The rules find a name with no
   prefix, or in the framework's URI, by its name, among the scanned assemblies first; a data template for
   such a type is taken to match where it may be the items' own.
