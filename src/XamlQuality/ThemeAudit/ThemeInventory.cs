@@ -140,9 +140,14 @@ public sealed class VariantInventory
     /// solid brush at 12.1.3 (<c>DrawingContextImpl.CreatePaint</c>): the alpha times the opacity,
     /// truncated to a whole byte once.
     /// </summary>
+    /// <remarks>
+    /// ⚠ <b>Nothing is clamped, because Avalonia clamps nothing.</b> Measured at 12.2.2: an opacity outside 0 to 1 wraps
+    /// at a byte, so white at 2 is drawn at 254 and <c>#80FFFFFF</c> at 2 not at all, and NaN draws nothing. The two casts
+    /// give each of those: to a whole number, NaN being 0 and what is out of range the nearest there is, then to its low byte.
+    /// </remarks>
     internal static AuditColor WithOpacity(AuditColor color, double opacity)
     {
-        return opacity >= 1.0 ? color : color with { A = (byte)(color.A * opacity) };
+        return color with { A = unchecked((byte)(int)(color.A * opacity)) };
     }
 }
 
@@ -618,8 +623,8 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
 
     /// <summary>
     /// A brush's own opacity: <paramref name="literal"/>, or where the brush names a resource for it, the number an
-    /// <c>x:Double</c> under that key holds, found where the brush's own reference finds it, clamped as a literal is;
-    /// <c>null</c> when the key holds no number.
+    /// <c>x:Double</c> under that key holds, found where the brush's own reference finds it, and kept as written, as a
+    /// literal is; <c>null</c> when the key holds no number.
     /// </summary>
     private double? OpacityOf(double literal, string? key, Found brush, string variant, HashSet<ResourceDefinition> building)
     {
@@ -631,7 +636,7 @@ internal sealed class ResourceApplication(IReadOnlyList<ResourceNode> roots, IRe
         bool dynamic = ThemeDefinitionScanner.ReadsDynamically(brush.Definition.Element, "Opacity");
         return Locate(key, brush, dynamic, variant, building) is { Definition.Element: { Name.LocalName: "Double" } number }
                && double.TryParse(number.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-            ? Math.Clamp(value, 0, 1)
+            ? value
             : null;
     }
 

@@ -172,7 +172,8 @@ public static class ThemeDefinitionScanner
     /// or a <c>&lt;StaticResource&gt;</c>, which are the spellings Avalonia 12.1.3 was measured to
     /// draw. Either written any other way, a binding, a resource inside another extension, or a word
     /// that is no number, leaves the brush unscored: read as opaque, a translucent brush would be
-    /// scored as what it does not draw.
+    /// scored as what it does not draw. A number is kept as written, one outside 0 to 1 and NaN included,
+    /// since Avalonia clamps none: <see cref="VariantInventory.WithOpacity"/> makes its alpha.
     /// </summary>
     private static ResourceValue BrushValue(XElement brush)
     {
@@ -184,8 +185,6 @@ public static class ThemeDefinitionScanner
             {
                 return new ResourceValue.Opaque();
             }
-
-            literalOpacity = Math.Clamp(literalOpacity, 0, 1);
         }
         else if (opacity.Unreadable)
         {
