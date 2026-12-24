@@ -1,0 +1,118 @@
+{
+  // BNCQ1018's own set: the gate shut and open; which field, which read and which lock count; generated code; and a
+  // control. Turning the rule on by default is not among them: release tracking (RS2001) fails that build.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1018.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/NullableReadAgainTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "? new Scope(compilation.GetTypeByMetadataName(\"System.ThreadStaticAttribute\"))",
+      "new": "? null",
+      "killer": "A_field_read_again_fires_at_its_first_Value"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "is { TypeKind: not TypeKind.Error }",
+      "new": "is { }",
+      "killer": "Without_Nullable_the_rule_registers_nothing"
+    },
+    {
+      "name": "a static field is left alone",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "Instance: null or IInstanceReferenceOperation }\n            ||",
+      "new": "Instance: IInstanceReferenceOperation }\n            ||",
+      "killer": "A_field_read_again_fires_at_its_first_Value"
+    },
+    {
+      "name": "the last read is reported",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "(again is null || value.Syntax.SpanStart < again.Syntax.SpanStart)",
+      "new": "(again is null || value.Syntax.SpanStart > again.Syntax.SpanStart)",
+      "killer": "A_field_read_again_fires_at_its_first_Value"
+    },
+    {
+      "name": "a lambda's fill is not read",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "&& Bodies.Nearest(value) == body\n",
+      "new": "&& Bodies.Nearest(value) == body && body is not IAnonymousFunctionOperation\n",
+      "killer": "A_field_read_again_fires_at_its_first_Value"
+    },
+    {
+      "name": "any lock will do",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "(around is null || LockAround(value) != around)",
+      "new": "(around is null && LockAround(value) is null)",
+      "killer": "A_lock_that_does_not_hold_both_changes_nothing"
+    },
+    {
+      "name": "a lock is not read",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "(around is null || LockAround(value) != around)",
+      "new": "(around is null || around is not null)",
+      "killer": "One_lock_around_both_stays_silent"
+    },
+    {
+      "name": "the innermost lock is compared",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "if (current is ILockOperation)",
+      "new": "if (current is ILockOperation && around is null)",
+      "killer": "One_lock_around_both_stays_silent"
+    },
+    {
+      "name": "a read before the fill counts",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "&& value.Syntax.SpanStart > filled.Syntax.Span.End\n",
+      "new": "",
+      "killer": "One_read_or_no_such_field_stays_silent"
+    },
+    {
+      "name": "another field's read counts",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "&& SymbolEqualityComparer.Default.Equals(read.Field, field)\n",
+      "new": "&& read.Field is not null\n",
+      "killer": "One_read_or_no_such_field_stays_silent"
+    },
+    {
+      "name": "a lambda's read counts",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "&& Bodies.Nearest(value) == body\n",
+      "new": "",
+      "killer": "One_read_or_no_such_field_stays_silent"
+    },
+    {
+      "name": "a thread's own field counts",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "            || scope.IsThreadStatic(field))",
+      "new": "            || (scope.IsThreadStatic(field) && field.IsConst))",
+      "killer": "One_read_or_no_such_field_stays_silent"
+    },
+    {
+      "name": "a type that shows no thread is left alone",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "        IOperation body = Bodies.Nearest(filled);\n",
+      "new": "        IOperation body = Bodies.Nearest(filled);\n        if (field.ContainingType.GetMembers(\"_gate\").IsEmpty) { return; }\n",
+      "killer": "The_real_site_fires_though_its_type_shows_no_thread"
+    },
+    {
+      "name": "generated code is read",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "    protected override Scope? EnterScope",
+      "new": "    protected override Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags GeneratedCode => Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.Analyze | Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.ReportDiagnostics;\n\n    protected override Scope? EnterScope",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/NullableReadAgainAnalyzer.cs",
+      "old": "/// <summary>What the rule compares against, as this compilation sees it.</summary>",
+      "new": "/// <summary>What the rule compares against, as one compilation sees it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

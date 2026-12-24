@@ -11,9 +11,9 @@ binding — are in [avalonia-gotchas.md](avalonia-gotchas.md), under *Dispatcher
 
 **Measured on** Windows 11 (10.0.26300), .NET 10.0.14 (SDK 10.0.403), System.Reactive 6.1.0 and
 DynamicData 9.4.33, 2026-10-31 and 2026-11-01. The entries on retries, on a shared `Nullable<T>`, on
-values read from text and on saved data were measured on .NET 10.0.16, 2026-12-23. Each case ran in its own
-process, and ran twice, with the same outcome both times but for the counts and times an entry gives as
-about; each of the first set threw once. Every case installs handlers that print a line when
+values read from text and on saved data were measured on .NET 10.0.16, 2026-12-23 and 2026-12-24. Each case
+ran in its own process, and ran twice, with the same outcome both times but for the counts and times an
+entry gives as about; each of the first set threw once. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -206,11 +206,16 @@ the producer's subscription, so the catch talks to a dead observer.
 through `Replay(1).RefCount()`. One subscriber threw on poll 3: the producer caught it, and then **polled
 no more**: three polls in 600 ms. The other subscriber saw 1, 2 and 3, and nothing after.
 
+A producer that ended itself before the call, and then sent an `OnNext` and an `OnError` from its catch,
+reached nobody with either. One whose catch gave the exception to its caller's callback told the caller
+once; the other subscriber still saw nothing after 3.
+
 **Fix:** Catch only the producer's own work (the read), outside the `OnNext` call. Never call `OnNext`
-inside a try whose catch carries on.
+inside a try whose catch carries on. Where a timer drives the producer, its callback needs a catch around
+everything: hand the exception to a callback the caller gives, and stop the timer.
 
 ⭐ **Checked by [`BNCQ1007`](codequality.md#bncq1007)**: the `OnNext` of the observer
-`Observable.Create` hands its delegate, in a try whose catch can carry on.
+`Observable.Create` hands its delegate, in a try whose catch can carry on and does not hand the exception on.
 
 ### A DynamicData lambda's throw goes to whoever wrote to the cache
 
@@ -269,6 +274,15 @@ still waiting. Whatever limits the failures by completing also turns the last fa
 **Fix:** The third form: wait while retries are left, and throw the failure on when they are not. `TakeWhile`
 lets the last try finish, but still ends in a completion that reads as success. A test whose tries fail or
 succeed at once passes on all three.
+
+⚠ **Inside a sequence that must outlive the operation, `TakeWhile` is the right one.** With
+`requests.Select(r => Work(r).RetryWhen(…)).Switch()`, a request that failed every try and then one that would
+succeed: the third form's error ended the outer sequence, and the second request never ran. With `TakeWhile` the
+second gave its value. Its failures were not lost where a `Do(_ => { }, log)` stood before the `RetryWhen`: it was
+told of all three, the last included.
+
+⭐ **Checked by [`BNCQ1019`](codequality.md#bncq1019)**: a `Take` by count that ends what `RetryWhen`'s function
+returns. `TakeWhile` is not reported.
 
 ### A retry that captured its first value applies it after a newer one
 
@@ -508,7 +522,11 @@ the flag from before a write and the value from after.
 
 **Fix:** A lock around both the getter and the reset, or a field that holds one reference to an immutable
 value, read once into a local. A local copy of the `Nullable<T>` itself stops the exception and leaves the torn
-read, which is the worse half: a wrong number and nothing thrown.
+read, which is the worse half: a wrong number and nothing thrown. `return _field ??= x;` is the same: it never
+threw, and gave 0 about 350,000 times in 3 s.
+
+⭐ **Checked by [`BNCQ1018`](codequality.md#bncq1018)**, off by default, since on one thread the form is correct and
+the source seldom says which it is.
 
 ### A semaphore taken without try/finally stays taken
 
@@ -548,6 +566,8 @@ whether the value is out of range finds that it is not.
 
 **Fix:** Test `double.IsFinite` before the clamp, and treat a value that fails it as one that did not parse.
 
+⭐ **Checked by [`BNCQ1016`](codequality.md#bncq1016)**, where the parse and the check are in one body.
+
 ### A `StreamWriter` made before the seek writes a byte order mark inside the file
 
 **Symptom:** A line appended to a file does not equal the same text, or a parser refuses it. In an editor it
@@ -567,9 +587,12 @@ UTF-16:
 | `new StreamWriter(path, append: true, encoding)` | 0 |
 
 Each marked line read back with U+FEFF as its first character. With `new UTF8Encoding(false)`, which has no
-mark, all four were alike.
+mark, all four were alike. With `AutoFlush` set to true before the seek, the mark was written at once, over the
+first bytes of the file.
 
 **Fix:** Move the stream to its end before making the writer, or open it with `FileMode.Append`.
+
+⭐ **Checked by [`BNCQ1017`](codequality.md#bncq1017)**: a stream moved to its end after the writer over it is made.
 
 ### One bad saved item loses them all, and the next save makes it permanent
 

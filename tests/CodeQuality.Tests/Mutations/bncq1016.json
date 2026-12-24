@@ -1,0 +1,209 @@
+{
+  // BNCQ1016's own set: the gate shut and open; each check, each way a parsed value reaches one, each test that may
+  // refuse NaN and what refuses none; a running maximum; the message; generated code; and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1016.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ParsedRangeCheckTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "? new Scope(math, compilation.GetTypeByMetadataName(\"System.MathF\"))\n            : null;",
+      "new": "? null\n            : null;",
+      "killer": "Each_range_check_of_a_parsed_value_fires"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(\"System.Math\") is { } math\n",
+      "new": "(compilation.GetTypeByMetadataName(\"System.Math\") ?? compilation.ObjectType) is { } math\n",
+      "killer": "Without_System_Math_the_rule_registers_nothing"
+    },
+    {
+      "name": "Clamp alone is a check",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "method.Name is \"Clamp\" or \"Min\" or \"Max\"",
+      "new": "method.Name is \"Clamp\"",
+      "killer": "Each_range_check_of_a_parsed_value_fires"
+    },
+    {
+      "name": "float is no number",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "SpecialType.System_Double or SpecialType.System_Single;",
+      "new": "SpecialType.System_Double;",
+      "killer": "A_float_is_read_too"
+    },
+    {
+      "name": "any framework arithmetic is a check",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "method.Name is \"Clamp\" or \"Min\" or \"Max\" && ",
+      "new": "",
+      "killer": "What_is_not_a_check_of_a_parsed_value_stays_silent"
+    },
+    {
+      "name": "a decimal is a number",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "SpecialType.System_Double or SpecialType.System_Single;",
+      "new": "SpecialType.System_Double or SpecialType.System_Single or SpecialType.System_Decimal;",
+      "killer": "What_is_not_a_check_of_a_parsed_value_stays_silent"
+    },
+    {
+      "name": "Parse is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "return call.TargetMethod.Name == \"Parse\" && Scope",
+      "new": "return call.TargetMethod.Name == \"None\" && Scope",
+      "killer": "Each_way_from_the_text_to_the_check_fires"
+    },
+    {
+      "name": "TryParse is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "call.TargetMethod.Name == \"TryParse\"",
+      "new": "call.TargetMethod.Name == \"None\"",
+      "killer": "Each_way_from_the_text_to_the_check_fires"
+    },
+    {
+      "name": "the first branch alone is followed",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "\n                    | IsParsed(either.WhenFalse, body, scope, followed, hops + 1);",
+      "new": ";",
+      "killer": "Each_way_from_the_text_to_the_check_fires"
+    },
+    {
+      "name": "a declaration's value is not followed",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "parsed |= IsParsed(declarator.GetVariableInitializer()?.Value, body, scope, followed, hops + 1);",
+      "new": "",
+      "killer": "Each_way_from_the_text_to_the_check_fires"
+    },
+    {
+      "name": "a value a method gave back is followed",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "if (GivenBackByAMethod(assignment.Value, local, scope))",
+      "new": "if (GivenBackByAMethod(assignment.Value, local, scope) && hops < 0)",
+      "killer": "A_value_a_method_gave_back_stays_silent"
+    },
+    {
+      "name": "the framework's arithmetic gives back too",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "is not IInvocationOperation call || scope.IsArithmetic(call.TargetMethod.ContainingType)",
+      "new": "is not IInvocationOperation call",
+      "killer": "A_value_the_frameworks_arithmetic_gave_back_fires"
+    },
+    {
+      "name": "a parsed value through a method is followed",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "            default:\n                return false;\n        }\n    }\n\n    /// <summary>Whether a local is assigned",
+      "new": "            default:\n                return Bodies.Unwrap(value) is IParameterReferenceOperation;\n        }\n    }\n\n    /// <summary>Whether a local is assigned",
+      "killer": "A_value_that_crosses_a_method_is_not_followed"
+    },
+    {
+      "name": "the larger of two readings is a check",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "if (first == second)",
+      "new": "if (!first && !second)",
+      "killer": "A_running_maximum_stays_silent"
+    },
+    {
+      "name": "a running maximum is a check",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "if (KeptIn(check) is { } kept && ",
+      "new": "if (KeptIn(check) is { } kept && kept.Name.Length == 0 && ",
+      "killer": "A_running_maximum_stays_silent"
+    },
+    {
+      "name": "the result's test is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "            followed.Add(result);",
+      "new": "            _ = result;",
+      "killer": "A_test_of_the_result_stays_silent"
+    },
+    {
+      "name": "a test around the check is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": " || Holds(test.Arguments[0].Value, check)",
+      "new": "",
+      "killer": "A_test_of_the_result_stays_silent"
+    },
+    {
+      "name": "IsFinite is no refusal",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "\"IsFinite\" or \"IsNaN\"",
+      "new": "\"IsNaN\"",
+      "killer": "A_test_that_may_refuse_NaN_stays_silent"
+    },
+    {
+      "name": "IsNaN is no refusal",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "\"IsFinite\" or \"IsNaN\"",
+      "new": "\"IsFinite\"",
+      "killer": "A_test_that_may_refuse_NaN_stays_silent"
+    },
+    {
+      "name": "IsInfinity is a refusal",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "is \"IsFinite\" or",
+      "new": "is \"IsInfinity\" or \"IsFinite\" or",
+      "killer": "A_test_that_refuses_no_NaN_of_it_changes_nothing"
+    },
+    {
+      "name": "any value's test is a refusal",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "return read is not null && followed.Exists(symbol => Is(symbol, read));",
+      "new": "return read is not null;",
+      "killer": "A_test_that_refuses_no_NaN_of_it_changes_nothing"
+    },
+    {
+      "name": "a pattern is no refusal",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "case IIsPatternOperation pattern when IsFollowed(pattern.Value):",
+      "new": "case IIsPatternOperation pattern when pattern is null:",
+      "killer": "A_test_that_may_refuse_NaN_stays_silent"
+    },
+    {
+      "name": "a comparison's right side is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": " || IsFollowed(order.RightOperand)",
+      "new": "",
+      "killer": "A_test_that_may_refuse_NaN_stays_silent"
+    },
+    {
+      "name": "a comparison's left side is not read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "(IsFollowed(order.LeftOperand) || ",
+      "new": "(",
+      "killer": "A_test_that_may_refuse_NaN_stays_silent"
+    },
+    {
+      "name": "a comparison with another value refuses NaN",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "when IsFollowed(self.LeftOperand) && Is(Bodies.Source(self.LeftOperand), Bodies.Source(self.RightOperand)):",
+      "new": "when IsFollowed(self.LeftOperand):",
+      "killer": "A_test_that_refuses_no_NaN_of_it_changes_nothing"
+    },
+    {
+      "name": "the message always says double",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "? \"float\" : \"double\"",
+      "new": "? \"double\" : \"double\"",
+      "killer": "The_message_names_the_check_and_the_type_to_ask"
+    },
+    {
+      "name": "generated code is read",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "    protected override Scope? EnterScope",
+      "new": "    protected override Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags GeneratedCode => Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.Analyze | Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.ReportDiagnostics;\n\n    protected override Scope? EnterScope",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs",
+      "old": "/// <summary>The framework's arithmetic, as this compilation sees it.</summary>",
+      "new": "/// <summary>The framework's arithmetic, as one compilation sees it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

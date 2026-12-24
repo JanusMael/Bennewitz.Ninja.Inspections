@@ -31,6 +31,13 @@ namespace Bennewitz.Ninja.CodeQuality.Rules;
 /// can be reached, or that continues a loop, is reported.
 /// </para>
 /// <para>
+/// ⚠ <b>Nor is one that hands the exception on:</b> a try around the <c>OnNext</c> alone, whose catch
+/// always calls a delegate from a parameter, a field or a property with what it caught. Whoever gave
+/// the delegate is told, and can end the producer. A log line is not that, and neither is
+/// <c>callback?.Invoke(error)</c>, which may tell nobody. So a timer's callback has a form that this
+/// rule and <c>BNCQ1009</c> both pass: its whole body in one try, whose catch hands the exception on.
+/// </para>
+/// <para>
 /// ⛔ <b>Inert where System.Reactive is not referenced.</b> A compilation that cannot name
 /// <c>System.Reactive.Linq.Observable</c> cannot call <c>Observable.Create</c>, so nothing is
 /// registered.
@@ -45,11 +52,11 @@ internal sealed class RxProducerCatchAnalyzer : ScopedAnalyzer<RxProducerCatchAn
     private static readonly DiagnosticDescriptor Rule = new(
         Id,
         title: "A producer built by Observable.Create catches what OnNext throws",
-        messageFormat: "This OnNext sits inside a try whose catch carries on, so a subscriber's throw is swallowed after Rx has already disposed the producer's subscription, and the producer goes on talking to a dead observer. Catch only the producer's own work, outside the OnNext call.",
+        messageFormat: "This OnNext sits inside a try whose catch carries on. A subscriber's throw lands in that catch after Rx has disposed the producer's subscription, so nothing sent to this observer afterwards reaches anyone, its OnError included. Catch only the producer's own work, outside the OnNext call, or hand the exception to a callback the caller gives.",
         Catalog.Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A subscriber's throw comes out of OnNext after Rx has disposed the producer's subscription. A catch around the OnNext of the observer Observable.Create hands its delegate swallows that failure, and the producer carries on for nobody: every subscriber of a shared source stops, and nothing says why.",
+        description: "A subscriber's throw comes out of OnNext after Rx has disposed the producer's subscription. A catch around the OnNext of the observer Observable.Create hands its delegate keeps that failure from everyone but itself, and nothing the producer sends afterwards arrives: every subscriber of a shared source stops, and none is told why.",
         helpLinkUri: Catalog.HelpLink(Id));
 
     /// <inheritdoc />
@@ -115,7 +122,50 @@ internal sealed class RxProducerCatchAnalyzer : ScopedAnalyzer<RxProducerCatchAn
             {
                 foreach (CatchClauseSyntax catchClause in tryStatement.Catches)
                 {
-                    if (CarriesOn(model, catchClause.Block))
+                    if (CarriesOn(model, catchClause.Block) && !HandsOn(model, tryStatement, catchClause, onNext))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the try holds the <c>OnNext</c> alone and the catch always gives what it caught to a
+    /// delegate it was given: one of its own statements calls a parameter, a field or a property.
+    /// </summary>
+    private static bool HandsOn(SemanticModel model, TryStatementSyntax tryStatement, CatchClauseSyntax catchClause, IInvocationOperation onNext)
+    {
+        if (tryStatement.Block.Statements.Count != 1
+            || tryStatement.Block.Statements[0] is not ExpressionStatementSyntax only
+            || only.Expression != onNext.Syntax
+            || catchClause.Declaration is not { } declaration
+            || model.GetDeclaredSymbol(declaration) is not { } caught)
+        {
+            return false;
+        }
+
+        foreach (StatementSyntax statement in catchClause.Block.Statements)
+        {
+            if (statement is not ExpressionStatementSyntax { Expression: var expression })
+            {
+                continue;
+            }
+
+            if (expression is AwaitExpressionSyntax awaited)
+            {
+                expression = awaited.Expression;
+            }
+
+            if (model.GetOperation(expression) is IInvocationOperation { TargetMethod.MethodKind: MethodKind.DelegateInvoke } call
+                && Bodies.Source(call.Instance) is IParameterSymbol or IFieldSymbol or IPropertySymbol)
+            {
+                foreach (IArgumentOperation argument in call.Arguments)
+                {
+                    if (SymbolEqualityComparer.Default.Equals(Bodies.Source(argument.Value), caught))
                     {
                         return true;
                     }

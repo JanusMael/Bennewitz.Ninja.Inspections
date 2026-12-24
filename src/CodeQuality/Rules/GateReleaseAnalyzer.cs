@@ -77,7 +77,7 @@ internal sealed class GateReleaseAnalyzer : ScopedAnalyzer<GateReleaseAnalyzer.S
             return;
         }
 
-        IOperation body = Body(release);
+        IOperation body = Bodies.Nearest(release);
         if (InFinally(release.Syntax, body.Syntax))
         {
             return;
@@ -88,7 +88,7 @@ internal sealed class GateReleaseAnalyzer : ScopedAnalyzer<GateReleaseAnalyzer.S
             if (operation is IInvocationOperation acquire
                 && Classify(acquire, scope) is (Use.Acquire, { } taken)
                 && SymbolEqualityComparer.Default.Equals(taken, gate)
-                && Body(acquire) == body)
+                && Bodies.Nearest(acquire) == body)
             {
                 context.ReportDiagnostic(Diagnostic.Create(Rule, Calls.NameOf(release), release.TargetMethod.Name, gate.Name));
                 return;
@@ -142,23 +142,6 @@ internal sealed class GateReleaseAnalyzer : ScopedAnalyzer<GateReleaseAnalyzer.S
             IParameterReferenceOperation parameter => parameter.Parameter,
             _ => null,
         };
-    }
-
-    /// <summary>The body a call belongs to: its nearest lambda, anonymous method or local function, or the member's.</summary>
-    private static IOperation Body(IOperation operation)
-    {
-        IOperation current = operation;
-        while (current.Parent is { } parent)
-        {
-            if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)
-            {
-                return parent;
-            }
-
-            current = parent;
-        }
-
-        return current;
     }
 
     private static bool InFinally(SyntaxNode call, SyntaxNode body)
