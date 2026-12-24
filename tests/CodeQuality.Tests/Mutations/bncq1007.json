@@ -1,0 +1,160 @@
+{
+  // BNCQ1007's own set, written with the catch that hands its exception on: the gate shut and open; which catch carries
+  // on; whose observer it is; what handing on is and is not; the message; generated code; and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1007.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/RxProducerCatchTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "? new Scope(observable, observer)",
+      "new": "? null",
+      "killer": "A_catch_that_logs_around_OnNext_fires_at_OnNext"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(Reactive.Observable) is { } observable\n",
+      "new": "(compilation.GetTypeByMetadataName(Reactive.Observable) ?? compilation.ObjectType) is { } observable\n",
+      "killer": "Without_System_Reactive_the_rule_registers_nothing"
+    },
+    {
+      "name": "a catch that falls through is passed",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "        if (flow.EndPointIsReachable)\n",
+      "new": "        if (flow.EndPointIsReachable && block is null)\n",
+      "killer": "The_corpus_case_fires"
+    },
+    {
+      "name": "a catch that falls through after a log is passed",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "        if (flow.EndPointIsReachable)\n",
+      "new": "        if (flow.EndPointIsReachable && block.Statements.Count == 0)\n",
+      "killer": "A_catch_that_hands_the_error_to_OnError_fires"
+    },
+    {
+      "name": "a continue does not carry on",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (exit is ContinueStatementSyntax)",
+      "new": "if (exit is GotoStatementSyntax)",
+      "killer": "A_catch_that_continues_a_polling_loop_fires"
+    },
+    {
+      "name": "every exit carries on",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (exit is ContinueStatementSyntax)",
+      "new": "if (exit is StatementSyntax)",
+      "killer": "Catches_that_cannot_carry_on_stay_silent"
+    },
+    {
+      "name": "a try inside an inner lambda is passed",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (node is TryStatementSyntax tryStatement && child == tryStatement.Block)",
+      "new": "if (node is TryStatementSyntax tryStatement && child == tryStatement.Block && node.Parent?.Parent?.Parent?.Parent is not ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: \"Subscribe\" or \"SchedulePeriodic\" } } })",
+      "killer": "A_catch_in_a_lambda_inside_the_producer_fires"
+    },
+    {
+      "name": "a try inside a scheduled lambda is passed",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (node is TryStatementSyntax tryStatement && child == tryStatement.Block)",
+      "new": "if (node is TryStatementSyntax tryStatement && child == tryStatement.Block && node.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().Count() < 2)",
+      "killer": "The_real_site_fires_at_the_OnNext_in_its_try"
+    },
+    {
+      "name": "a catch block's OnNext counts",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "node is TryStatementSyntax tryStatement && child == tryStatement.Block",
+      "new": "node is TryStatementSyntax tryStatement",
+      "killer": "OnNext_outside_a_try_block_of_the_producer_stays_silent"
+    },
+    {
+      "name": "anyone's OnNext counts",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "OnNext\", Instance: IParameterReferenceOperation reference } onNext\n                    && SymbolEqualityComparer.Default.Equals(reference.Parameter, observer)",
+      "new": "OnNext\" } onNext\n                    && observer is not null",
+      "killer": "A_catch_around_a_subject_or_another_observer_stays_silent"
+    },
+    {
+      "name": "every OnNext is reported",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "\n                    && CaughtAndCarriedOn(onNext, producer.Syntax))",
+      "new": ")",
+      "killer": "A_catch_around_the_read_alone_stays_silent"
+    },
+    {
+      "name": "BNCQ1009 passes no body in one try",
+      "file": "src/CodeQuality/Callbacks.cs",
+      "old": "statements[0] is TryStatementSyntax tryStatement && CatchesEverything(tryStatement)",
+      "new": "statements[0] is TryStatementSyntax tryStatement && !CatchesEverything(tryStatement)",
+      "killer": "The_form_that_hands_on_passes_the_callback_rule_too"
+    },
+    {
+      "name": "handing on is not read",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (CarriesOn(model, catchClause.Block) && !HandsOn(model, tryStatement, catchClause, onNext))",
+      "new": "if (CarriesOn(model, catchClause.Block))",
+      "killer": "A_catch_that_hands_the_exception_on_stays_silent"
+    },
+    {
+      "name": "a field's or a property's delegate is not read",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "is IParameterSymbol or IFieldSymbol or IPropertySymbol)",
+      "new": "is IParameterSymbol)",
+      "killer": "A_catch_that_hands_the_exception_on_stays_silent"
+    },
+    {
+      "name": "an awaited delegate is not read",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "expression = awaited.Expression;",
+      "new": "expression = awaited;",
+      "killer": "A_catch_that_hands_the_exception_on_stays_silent"
+    },
+    {
+      "name": "a local's delegate counts",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "is IParameterSymbol or IFieldSymbol or IPropertySymbol)",
+      "new": "is not null)",
+      "killer": "A_catch_that_may_tell_nobody_fires"
+    },
+    {
+      "name": "a delegate given anything counts",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (SymbolEqualityComparer.Default.Equals(Bodies.Source(argument.Value), caught))",
+      "new": "if (argument.Value is not null)",
+      "killer": "A_catch_that_may_tell_nobody_fires"
+    },
+    {
+      "name": "other work in the try is let by",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "if (tryStatement.Block.Statements.Count != 1\n            || tryStatement.Block.Statements[0] is not ExpressionStatementSyntax only\n            || only.Expression != onNext.Syntax\n            || catchClause",
+      "new": "if (catchClause",
+      "killer": "A_catch_that_may_tell_nobody_fires"
+    },
+    {
+      "name": "the message says the producer goes on",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "so nothing sent to this observer afterwards reaches anyone, its OnError included.",
+      "new": "and the producer goes on talking to a dead observer.",
+      "killer": "The_message_is_true_of_a_producer_that_ended_itself_first"
+    },
+    {
+      "name": "generated code is read",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "    protected override Scope? EnterScope",
+      "new": "    protected override Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags GeneratedCode => Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.Analyze | Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.ReportDiagnostics;\n\n    protected override Scope? EnterScope",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/RxProducerCatchAnalyzer.cs",
+      "old": "/// <summary>System.Reactive's operators and the observer type, as this compilation sees them.</summary>",
+      "new": "/// <summary>System.Reactive's operators and the observer type, as one compilation sees them.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

@@ -312,6 +312,125 @@ public sealed class RxProducerCatchTests
             }
             """);
 
+    private static Task InATimer(string body) =>
+        Run($$"""
+            using System;
+            using System.IO;
+            using System.Reactive.Linq;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class Polling
+            {
+                private readonly Action<Exception> _report = _ => { };
+                private readonly Func<Exception, Task> _reportLater = _ => Task.CompletedTask;
+
+                private Action<string> Say { get; } = _ => { };
+
+                private Action<Exception> Report { get; } = _ => { };
+
+                private static void Log(Exception error) => Console.Error.WriteLine(error);
+
+                public IObservable<int> Poll(Func<int> read, Action<Exception> onFailed, Action<Exception>? maybe) =>
+                    Observable.Create<int>(observer =>
+                    {
+                        Action<Exception> local = error => Console.Error.WriteLine(error);
+                        return new Timer({{(body.Contains("await", StringComparison.Ordinal) ? "async " : string.Empty)}}_ =>
+                        {
+                            {{body}}
+                        });
+                    });
+            }
+            """);
+
+    /// <summary>
+    /// The one form both this rule and <c>BNCQ1009</c> pass in a timer's callback: the whole body in
+    /// one try, whose catch always gives what it caught to a delegate it was given.
+    /// </summary>
+    [Theory]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) { onFailed(error); }")]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) { Log(error); onFailed.Invoke(error); }")]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) { _report(error); }")]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) { Report(error); }")]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) { await _reportLater(error); }")]
+    [InlineData("try { observer.OnNext(read()); } catch (Exception error) when (maybe is not null) { maybe(error); }")]
+    public Task A_catch_that_hands_the_exception_on_stays_silent(string body) => InATimer(body);
+
+    /// <summary>
+    /// What may tell nobody, tells no caller, gives no exception, or leaves other work in the try.
+    /// </summary>
+    [Theory]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception error) { maybe?.Invoke(error); }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception error) { if (maybe is not null) { maybe(error); } }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception error) { Log(error); }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception error) { local(error); }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception error) { Say(error.Message); }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (Exception) { onFailed(new IOException()); }")]
+    [InlineData("try { observer.{|BNCQ1007:OnNext|}(read()); } catch (IOException) { } catch (Exception error) { onFailed(error); }")]
+    [InlineData("try { int value = read(); observer.{|BNCQ1007:OnNext|}(value); } catch (Exception error) { onFailed(error); }")]
+    public Task A_catch_that_may_tell_nobody_fires(string body) => InATimer(body);
+
+    /// <summary>The same callback, whole, under <c>BNCQ1009</c>.</summary>
+    [Fact]
+    public Task The_form_that_hands_on_passes_the_callback_rule_too() =>
+        Rx.Run<UnguardedCallbackAnalyzer>("""
+            using System;
+            using System.Reactive.Linq;
+            using System.Threading;
+
+            public static class Polling
+            {
+                public static IObservable<int> Poll(Func<int> read, Action<Exception> onFailed) =>
+                    Observable.Create<int>(observer => new Timer(_ =>
+                    {
+                        try { observer.OnNext(read()); }
+                        catch (Exception error) { onFailed(error); }
+                    }));
+            }
+            """);
+
+    /// <summary>
+    /// A one-shot producer, which has ended its own work before it calls <c>OnNext</c>: still reported,
+    /// and the message holds of it, since it says what reaches the observer afterwards and not that
+    /// the producer goes on. Measured: neither an <c>OnNext</c> nor an <c>OnError</c> from that catch
+    /// arrived.
+    /// </summary>
+    [Fact]
+    public async Task The_message_is_true_of_a_producer_that_ended_itself_first()
+    {
+        Plain.Run run = await Plain.Analyze(
+            new RxProducerCatchAnalyzer(),
+            """
+            using System;
+            using System.Reactive.Concurrency;
+            using System.Reactive.Disposables;
+            using System.Reactive.Linq;
+
+            public static class Once
+            {
+                public static IObservable<int> Read(Func<int> read, TimeSpan period, IScheduler scheduler) =>
+                    Observable.Create<int>(observer =>
+                    {
+                        var work = new SerialDisposable();
+                        work.Disposable = scheduler.SchedulePeriodic(period, () =>
+                        {
+                            work.Dispose();
+                            try { observer.OnNext(read()); }
+                            catch (Exception error) { Console.Error.WriteLine(error); }
+                        });
+                        return work;
+                    });
+            }
+            """,
+            await Rx.References());
+
+        Assert.Empty(run.Errors);
+        string message = Assert.Single(run.Diagnostics).GetMessage();
+        Assert.Contains("nothing sent to this observer afterwards reaches anyone", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("goes on", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("swallowed", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public Task Generated_code_is_not_analyzed() =>
         Run("""
