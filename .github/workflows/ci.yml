@@ -1,8 +1,11 @@
 name: CI
 
+# ⚠ A branch is checked by its pull request, and a push only on `main`. A push to every branch ran
+# each pull request's jobs twice, asking for two of GitHub's scarce macOS runners, and the copy that
+# got none within 15 minutes failed the run with nothing wrong.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 concurrency:

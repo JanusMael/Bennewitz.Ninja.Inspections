@@ -47,6 +47,13 @@ What remains of the plan for this repository:
 Each family releases alone, from a tag `<family>/vYYYY.Q.MMDD`; [docs/publishing.md](docs/publishing.md)
 is the runbook. Whether a family has anything to release is in its section below.
 
+**CI runs once for each pull request since 2026-12-24.** `ci.yml` ran on every push to every branch and on the pull
+request as well, so each pull request asked for two macOS runners. Of the 60 runs before the change, 15 lost
+`build (macos-latest)` with no step run, GitHub's "not acquired by Runner of type hosted" after 15 minutes: 7 on
+branch pushes, 3 on pull requests and 5 on `main`. Pushes now run on `main` alone, as Templates' `ci.yml` has it. That
+removes the 7; the shortage itself is GitHub's, so a pull request or `main` may still lose the job, and
+`gh run rerun <id> --failed` runs it again.
+
 **Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
 `release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
 what they read from git and gh, which .NET 11's SDK no longer gives them, and `check` fails a project on two
