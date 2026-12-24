@@ -2,8 +2,8 @@
 
 Roslyn analyzers for the shape of a .NET library's source: a namespace segment that shadows a
 referenced root namespace, an implementation type leaking into the public surface, a cancellation
-token a caller can leave out, and the System.Reactive calls, callbacks and gates where one exception
-ends the process, vanishes or leaves a feature shut. Three rules are the compile-time counterparts of
+token a caller can leave out, the System.Reactive calls, callbacks and gates where one exception
+ends the process, vanishes or leaves a feature shut, and the values that pass their checks and fail later. Three rules are the compile-time counterparts of
 [Bennewitz.Ninja.AssemblyQuality](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/assemblyquality.md)
 rules that read the shipped assembly, and carry their numbers: `BNCQ1004` finds while you type what
 `BNAQ1004` finds after the build. A rule with no counterpart takes the next free number, and a rule
@@ -40,6 +40,10 @@ where warnings are errors.
 | [`BNCQ1013`](#bncq1013) | on | A console app's run leaves state in the process |
 | [`BNCQ1014`](#bncq1014) | on | A view-model names a colour |
 | [`BNCQ1015`](#bncq1015) | on | A string resource is read nowhere, or read by name |
+| [`BNCQ1016`](#bncq1016) | on | A number parsed from text is range-checked with nothing refusing NaN |
+| [`BNCQ1017`](#bncq1017) | on | A stream is moved to its end after the StreamWriter over it is made |
+| [`BNCQ1018`](#bncq1018) | off | A nullable field filled by ??= is read again with no lock |
+| [`BNCQ1019`](#bncq1019) | on | The function given to RetryWhen limits the retries with Take |
 | [`BNCQ3001`](#bncq3001) | on | An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch |
 | [`BNCQ3002`](#bncq3002) | on | A wait blocks on the task a headless dispatch returns |
 | [`BNCQ3003`](#bncq3003) | on | An Avalonia resource lookup's key does not come from a marked parameter |
@@ -216,8 +220,9 @@ cannot name `System.Reactive.Linq.Observable`.
 **A producer built by Observable.Create catches what OnNext throws.** No counterpart.
 
 A subscriber's throw comes out of `OnNext` after Rx has disposed the producer's subscription. A catch
-around the call swallows that failure, and the producer carries on for nobody: every subscriber of a
-shared source stops, and nothing says why. The rule reports the `OnNext` of the observer
+around the call keeps that failure to itself, and nothing the producer sends that observer afterwards,
+its `OnError` included, reaches anyone: every subscriber of a shared source stops, and none is told why.
+A producer that ends itself before the call is reported too, since its catch still speaks to nobody. The rule reports the `OnNext` of the observer
 `Observable.Create` hands its delegate, followed into the lambdas and local functions written inside
 it, when the call sits in a try block whose catch can carry on: its end can be reached, or it
 continues a loop. What was measured is in
@@ -241,8 +246,21 @@ catch (IOException error)
 observer.OnNext(text);
 ```
 
-A catch that rethrows, returns or breaks out is not reported. Neither is a catch around a
-`Subject`'s `OnNext`: there it is a guard, and the subject's other subscribers kept every value. Inert
+A catch that rethrows, returns or breaks out is not reported. Neither is one that hands the exception
+on: a try around the `OnNext` alone, whose catch always calls a delegate from a parameter, a field or a
+property with what it caught. Whoever gave the delegate is told, and can end the producer. A log line does
+not count, and neither does `onFailed?.Invoke(error)`, which may tell nobody. That is the form for a
+timer's callback, which [`BNCQ1009`](#bncq1009) wants wholly inside a try:
+
+```csharp
+timer = new Timer(_ =>
+{
+    try { observer.OnNext(Read()); }
+    catch (Exception error) { onFailed(error); }
+});
+```
+
+A catch around a `Subject`'s `OnNext` is not reported either: there it is a guard, and the subject's other subscribers kept every value. Inert
 in a compilation that cannot name `System.Reactive.Linq.Observable`.
 
 ### BNCQ1008
@@ -618,6 +636,122 @@ are. Hand the rule the markup to have the keys checked:
 
 Inert in a project that declares no resource class, and in one that references `xunit.core`, `xunit.v3.core`,
 `nunit.framework`, `Microsoft.VisualStudio.TestPlatform.TestFramework` or `MSTest.TestFramework`.
+
+### BNCQ1016
+
+**A number parsed from text is range-checked with nothing refusing NaN.** No counterpart.
+
+`double.TryParse` takes "NaN", and `Clamp`, `Min` and `Max` give NaN back whichever argument holds it. So a setting
+edited by hand to `NaN` gets through its range check, and something far from it throws, or an integer made from it
+is 0. What was measured is in
+[the entry on NaN](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#nan-parses-as-a-number-and-passes-every-range-check)
+of `docs/exception-resilience.md`.
+
+```csharp
+if (double.TryParse(text, out double seconds))
+{
+    Interval = TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 30)); // BNCQ1016
+}
+
+if (double.TryParse(text, out double seconds) && double.IsFinite(seconds)) // clean
+```
+
+The rule reports `Clamp`, `Min` and `Max` of `Math`, `MathF`, `double` and `float`, at the method's name, where the
+value is what `double` or `float` `Parse` or `TryParse` made. It follows the value inside one body, through locals, a
+conversion and either side of a `?:`. A value that crosses a method, a field or arithmetic on the way is not followed,
+so put the test beside the parse, where it guards every later use.
+
+It is silent where something may have refused NaN already: `IsFinite`, `IsNaN`, `IsNormal` or `IsRealNumber` asked of
+the value or of the result, a pattern, an ordering comparison, or a method that was given the value and gave it back.
+A comparison silences it whichever way it goes, so `if (seconds <= 0) return;`, which lets NaN by, is not reported. A
+running minimum or maximum, `most = Math.Max(most, value)`, and one parsed value against another check no range, and
+are not reported either.
+
+### BNCQ1017
+
+**A stream is moved to its end after the StreamWriter over it is made.** No counterpart.
+
+A `StreamWriter` leaves its encoding's byte order mark out only when the stream is already past its start as the writer
+is constructed. Made first and moved to the end afterwards, it writes a mark inside the file at every append. An editor
+does not show it, and a parser or a comparison trips over it. With `AutoFlush` set before the move, the mark goes over
+the start of the file instead. What was measured is in
+[the entry on the seek](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#a-streamwriter-made-before-the-seek-writes-a-byte-order-mark-inside-the-file)
+of `docs/exception-resilience.md`.
+
+```csharp
+using var file = File.Open(path, FileMode.OpenOrCreate);
+using var writer = new StreamWriter(file, encoding);
+writer.BaseStream.Seek(0, SeekOrigin.End); // BNCQ1017
+
+using var file = File.Open(path, FileMode.OpenOrCreate);
+file.Seek(0, SeekOrigin.End);              // clean: the stream is past its start when the writer looks
+using var writer = new StreamWriter(file, encoding);
+```
+
+The rule reports a `Seek` to `SeekOrigin.End`, or a `Position` set from a `Length`, on the writer's `BaseStream` or on
+the stream it was given, where that is the first thing done after the writer is made, in the same body.
+
+It is silent where the encoding is known to have no mark: none given, or `null`; `Encoding.ASCII`, `Latin1`, `Default`
+and `UTF7`; `new UTF8Encoding(false)` and the other constructors with the mark off; and a `readonly` field that holds
+one of those, or that another file or assembly declares. Any other encoding, a parameter or one your code detects, may
+have a mark and is reported: the fix costs nothing where it has none. It is silent too where the stream was past its
+start or empty: read or moved before the writer was made, opened with `FileMode.Append`, `Create`, `CreateNew` or
+`Truncate`, or a new `MemoryStream`.
+
+### BNCQ1018
+
+**A nullable field filled by `??=` is read again with no lock.** No counterpart. **Off by default.**
+
+`_origin ??= line; return _origin.Value;` reads the field twice, and another thread can set it to null in between:
+"Nullable object must have a value". A `Nullable<T>` is also two pieces, a flag and a value, so any read of one that is
+shared may give a value nobody stored. What was measured is in
+[the entry on a shared `Nullable<T>`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#-then-value-on-a-shared-nullablet-throws-or-gives-a-value-nobody-stored)
+of `docs/exception-resilience.md`.
+
+The fix is one lock around every use of the field, the reset included, or a field that holds one reference to an
+immutable value. A local copy, or `return _origin ??= line;`, stops the exception and leaves the wrong number.
+
+On one thread the form is correct, and the source seldom says which it is. The defect behind the rule was in a class
+with no lock, timer or task of its own: the threads were in its owner. A rule that waited for a sign of threads would
+have missed it, and one that does not wait reports correct code, so this one is off. Of the three classes with this
+form that were found on real code, one was the defect, one is read by one thread, and one never sets its field back to
+null. Turn it on for the code that several threads share:
+
+```ini
+[src/Shared/**.cs]
+dotnet_diagnostic.BNCQ1018.severity = warning
+```
+
+It reports the first `.Value` read of the same field, of the same object, after the `??=` in the same body, unless one
+`lock` statement holds both. No other guard is read, so suppress it under a semaphore, with the reason. A property and
+a `[ThreadStatic]` field are left alone.
+
+### BNCQ1019
+
+**The function given to RetryWhen limits the retries with Take.** No counterpart.
+
+`RetryWhen` ends when the sequence its function returns ends. `failures.Take(n)` completes with the failure that starts
+the last retry, so a last try that has to wait is disposed before it answers, and the subscriber hears a completion.
+When every try fails it hears a completion too, and no error. A try that answers at once is over before that, so a test
+with an instant source passes. What was measured is in
+[the entry on `RetryWhen`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#retrywhen-over-taken-ends-the-sequence-as-the-last-try-starts-and-no-error-reaches-anyone)
+of `docs/exception-resilience.md`.
+
+```csharp
+source.RetryWhen(failures => failures.Take(3).Delay(wait, scheduler)); // BNCQ1019
+
+source.RetryWhen(failures => failures.SelectMany((error, i) =>         // clean
+    i < 3 ? Observable.Timer(wait, scheduler) : Observable.Throw<long>(error)));
+```
+
+The rule reports a `Take` by count, at its name, in a lambda or an anonymous method given to `RetryWhen`, where the
+chain from the failures to what the function returns holds nothing else but `Delay`, `Select`, `SelectMany`, `Do`,
+`Where` and `ObserveOn`: each was measured to end the retry so. Any other operator, a `Concat` or a `Merge` that may
+keep the sequence alive among them, leaves the call unread.
+
+`TakeWhile((_, i) => i < 3)` is not reported. It lets the last try finish, and it hides the last failure on purpose
+where the retry sits inside a sequence that must outlive it, as under a `Switch`; report the failure in a `Do` before
+the `RetryWhen` there. Inert in a compilation that cannot name `System.Reactive.Linq.Observable`.
 
 ### BNCQ3001
 

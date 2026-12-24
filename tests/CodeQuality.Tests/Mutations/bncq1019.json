@@ -1,0 +1,97 @@
+{
+  // BNCQ1019's own set: the gate shut and open; each operator a chain may hold and those it may not; which Take and
+  // which RetryWhen count; generated code; and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1019.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/RxRetryTakeTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "is { } observable ? new Scope(observable) : null;",
+      "new": "is null ? null : null;",
+      "killer": "Each_chain_that_Take_ends_fires_at_Take"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(Reactive.Observable) is { } observable ?",
+      "new": "(compilation.GetTypeByMetadataName(Reactive.Observable) ?? compilation.ObjectType) is { } observable ?",
+      "killer": "Without_System_Reactive_the_rule_registers_nothing"
+    },
+    {
+      "name": "Delay ends the reading",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "case \"Delay\" or \"Select\"",
+      "new": "case \"Select\"",
+      "killer": "The_real_site_fires"
+    },
+    {
+      "name": "ObserveOn ends the reading",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": " or \"ObserveOn\":",
+      "new": ":",
+      "killer": "Each_chain_that_Take_ends_fires_at_Take"
+    },
+    {
+      "name": "any operator is read through",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "                default:\n                    return null;",
+      "new": "                default:\n                    break;",
+      "killer": "A_limit_that_does_not_cut_the_last_try_stays_silent"
+    },
+    {
+      "name": "TakeWhile is a Take",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "case \"Take\" when call.TargetMethod.Parameters.Length > 1 && call.TargetMethod.Parameters[1].Type.SpecialType == SpecialType.System_Int32:",
+      "new": "case \"TakeWhile\":\n                case \"Take\" when call.TargetMethod.Parameters.Length > 1 && call.TargetMethod.Parameters[1].Type.SpecialType == SpecialType.System_Int32:",
+      "killer": "A_limit_that_does_not_cut_the_last_try_stays_silent"
+    },
+    {
+      "name": "a Take by time counts",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "case \"Take\" when call.TargetMethod.Parameters.Length > 1 && call.TargetMethod.Parameters[1].Type.SpecialType == SpecialType.System_Int32:",
+      "new": "case \"Take\":",
+      "killer": "A_limit_that_does_not_cut_the_last_try_stays_silent"
+    },
+    {
+      "name": "another sequence's Take counts",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "return current is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, failures) ? take : null;",
+      "new": "return failures is not null ? take : null;",
+      "killer": "A_limit_that_does_not_cut_the_last_try_stays_silent"
+    },
+    {
+      "name": "an inner lambda's return counts",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "&& Bodies.Nearest(operation) == function\n",
+      "new": "",
+      "killer": "A_limit_that_does_not_cut_the_last_try_stays_silent"
+    },
+    {
+      "name": "anyone's RetryWhen counts",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "if (retry.TargetMethod.Name != \"RetryWhen\" || !Reactive.IsDeclaredBy(retry.TargetMethod, scope.Observable))",
+      "new": "if (retry.TargetMethod.Name != \"RetryWhen\")",
+      "killer": "Another_Take_and_another_RetryWhen_stay_silent"
+    },
+    {
+      "name": "generated code is read",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "    protected override Scope? EnterScope",
+      "new": "    protected override Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags GeneratedCode => Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.Analyze | Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.ReportDiagnostics;\n\n    protected override Scope? EnterScope",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/RxRetryTakeAnalyzer.cs",
+      "old": "/// <summary>System.Reactive's operators, as this compilation sees them.</summary>",
+      "new": "/// <summary>System.Reactive's operators, as one compilation sees them.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

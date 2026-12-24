@@ -110,6 +110,11 @@ The family's one project, the analyzer, packed as `Bennewitz.Ninja.CodeQuality`.
 | `CodeQuality/Rules/HelperKeyAnalyzer.cs` | `BNCQ1011`: a key given to a marked parameter that is not one of its key class's constants, named, and a marked method made into a delegate, by plans/00013 |
 | `CodeQuality/Rules/ResourceLookupAnalyzer.cs` | `BNCQ3003`: an Avalonia resource lookup whose key does not come from a marked parameter, outside test projects, by plans/00013 |
 | `CodeQuality/Rules/RunStateAnalyzer.cs` | `BNCQ1013`: in a console app that calls `AppMain.RunConsoleAsync`, a use of `System.Console` outside `Main`'s own body, a use of `Serilog.Log`, and a static field that is not `const`, `readonly` of an immutable type, or marked `Bennewitz.Ninja.SharedAcrossRunsAttribute`, by plans/00017. Findings are kept and reported at the compilation's end, only where `RunConsoleAsync` is called; a field-like event's `field:` mark is read from its declaration, since its backing field is not among its type's members |
+| `CodeQuality/Bodies.cs` | What the rules that compare two places in one body share: the body an operation is in, the nearest or the whole member's, and the symbol a value is read from |
+| `CodeQuality/Rules/ParsedRangeCheckAnalyzer.cs` | `BNCQ1016`: a `double` or `float` parsed from text and given to `Clamp`, `Min` or `Max` in the same body with nothing refusing NaN |
+| `CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs` | `BNCQ1017`: a stream moved to its end after the `StreamWriter` over it is made, with an encoding that may have a byte order mark |
+| `CodeQuality/Rules/NullableReadAgainAnalyzer.cs` | `BNCQ1018`: a `Nullable<T>` field read through `.Value` after `??=` filled it, with no one lock around both; off by default, since the source seldom shows whether threads share it |
+| `CodeQuality/Rules/RxRetryTakeAnalyzer.cs` | `BNCQ1019`: a `Take` by count that ends what the function given to `RetryWhen` returns |
 | `CodeQuality/AnalyzerReleases.Unshipped.md`, `AnalyzerReleases.Shipped.md` | Release tracking (RS2007, RS2008): every rule is listed in one of them |
 
 ### Rules

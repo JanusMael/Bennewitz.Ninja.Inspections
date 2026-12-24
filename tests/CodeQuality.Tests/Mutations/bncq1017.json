@@ -1,0 +1,223 @@
+{
+  // BNCQ1017's own set: the gate shut and open; each move, each way the writer is held, each encoding with a mark and
+  // without; a stream past its start or empty; a move elsewhere or after a write; generated code; and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1017.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/WriterBeforeSeekTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "? new Scope(writer, stream, encoding)",
+      "new": "? null",
+      "killer": "Each_move_to_the_end_after_the_writer_fires"
+    },
+    {
+      "name": "the gate always opens",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "compilation.GetTypeByMetadataName(\"System.IO.StreamWriter\") is { } writer\n            && compilation.GetTypeByMetadataName(\"System.IO.Stream\") is { } stream\n            && compilation.GetTypeByMetadataName(\"System.Text.Encoding\") is { } encoding",
+      "new": "(compilation.GetTypeByMetadataName(\"System.IO.StreamWriter\") ?? compilation.ObjectType) is { } writer\n            && (compilation.GetTypeByMetadataName(\"System.IO.Stream\") ?? compilation.ObjectType) is { } stream\n            && (compilation.GetTypeByMetadataName(\"System.Text.Encoding\") ?? compilation.ObjectType) is { } encoding",
+      "killer": "Without_StreamWriter_the_rule_registers_nothing"
+    },
+    {
+      "name": "Position is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "case IPropertyReferenceOperation { Property.Name: \"Position\", Parent: ISimpleAssignmentOperation assignment } position",
+      "new": "case IPropertyReferenceOperation { Property.Name: \"None\", Parent: ISimpleAssignmentOperation assignment } position",
+      "killer": "Each_move_to_the_end_after_the_writer_fires"
+    },
+    {
+      "name": "Seek is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "TargetMethod.Name: \"Seek\"",
+      "new": "TargetMethod.Name: \"None\"",
+      "killer": "Each_move_to_the_end_after_the_writer_fires"
+    },
+    {
+      "name": "the writer's BaseStream is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "if (property.Property.Name != \"BaseStream\")",
+      "new": "if (property.Property.Name != \"None\")",
+      "killer": "The_real_site_fires_at_the_Seek"
+    },
+    {
+      "name": "a property of the writer ends the search",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "if (property.Property.Name != \"BaseStream\")\n                {\n                    continue;",
+      "new": "if (property.Property.Name != \"BaseStream\")\n                {\n                    return;",
+      "killer": "Each_move_to_the_end_after_the_writer_fires"
+    },
+    {
+      "name": "a look at the stream ends the search",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "case Move.None:\n                    continue;",
+      "new": "case Move.None:\n                    return;",
+      "killer": "Each_move_to_the_end_after_the_writer_fires"
+    },
+    {
+      "name": "a writer kept in a member is not named",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "ISimpleAssignmentOperation assignment when assignment.Value == current => Bodies.Source(assignment.Target),",
+      "new": "ISimpleAssignmentOperation assignment when assignment.Value == current => null,",
+      "killer": "Each_way_to_hold_the_writer_fires"
+    },
+    {
+      "name": "a using of the stream is a use of it",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "use.Parent is not (IUsingOperation or IPropertyReferenceOperation",
+      "new": "use.Parent is not (IPropertyReferenceOperation",
+      "killer": "Each_way_to_hold_the_writer_fires"
+    },
+    {
+      "name": "a look at the stream before is a use of it",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": " or IPropertyReferenceOperation { Property.Name: not \"Position\" }))",
+      "new": "))",
+      "killer": "Each_way_to_hold_the_writer_fires"
+    },
+    {
+      "name": "a ?? is read by its second side",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "return MayHaveMark(coalesce.Value, scope, hops + 1) || MayHaveMark(coalesce.WhenNull, scope, hops + 1);",
+      "new": "return MayHaveMark(coalesce.WhenNull, scope, hops + 1);",
+      "killer": "The_real_site_fires_at_the_Seek"
+    },
+    {
+      "name": "a ?: is read by its first side",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "return MayHaveMark(either.WhenTrue, scope, hops + 1) || MayHaveMark(whenFalse, scope, hops + 1);",
+      "new": "return MayHaveMark(either.WhenTrue, scope, hops + 1) || (whenFalse is null);",
+      "killer": "An_encoding_that_may_have_a_mark_fires"
+    },
+    {
+      "name": "a readonly field is taken to have no mark",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "case IFieldReferenceOperation { Field: { IsReadOnly: true } field }:\n                return OfReadOnly(field, value.SemanticModel, scope, hops);",
+      "new": "case IFieldReferenceOperation { Field: { IsReadOnly: true } field }:\n                return OfReadOnly(field, null, scope, hops);",
+      "killer": "An_encoding_that_may_have_a_mark_fires"
+    },
+    {
+      "name": "a readonly field is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "case IFieldReferenceOperation { Field: { IsReadOnly: true } field }:\n                return OfReadOnly(field, value.SemanticModel, scope, hops);",
+      "new": "case IFieldReferenceOperation { Field: { IsReadOnly: true } field }:\n                return OfReadOnly(field, value.SemanticModel, scope, hops) || true;",
+      "killer": "An_encoding_with_no_mark_stays_silent"
+    },
+    {
+      "name": "UTF8Encoding has a mark",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "\"UTF8Encoding\" => creation.Arguments.Length > 0 && !IsFalse(creation, 0),",
+      "new": "\"UTF8Encoding\" => true,",
+      "killer": "An_encoding_with_no_mark_stays_silent"
+    },
+    {
+      "name": "UTF8Encoding has none",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "\"UTF8Encoding\" => creation.Arguments.Length > 0 && !IsFalse(creation, 0),",
+      "new": "\"UTF8Encoding\" => false,",
+      "killer": "An_encoding_that_may_have_a_mark_fires"
+    },
+    {
+      "name": "UnicodeEncoding has a mark whatever it is told",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "\"UnicodeEncoding\" or \"UTF32Encoding\" => !IsFalse(creation, 1),",
+      "new": "\"UnicodeEncoding\" or \"UTF32Encoding\" => true,",
+      "killer": "An_encoding_with_no_mark_stays_silent"
+    },
+    {
+      "name": "every named encoding has a mark",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "return property.Name is not (\"ASCII\" or \"Latin1\" or \"Default\" or \"UTF7\");",
+      "new": "return property.Name.Length > 0;",
+      "killer": "An_encoding_with_no_mark_stays_silent"
+    },
+    {
+      "name": "a null encoding has a mark",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "if (value.ConstantValue is { HasValue: true, Value: null })",
+      "new": "if (value.ConstantValue is { HasValue: true, Value: 1 })",
+      "killer": "An_encoding_with_no_mark_stays_silent"
+    },
+    {
+      "name": "a local encoding is not followed",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "return Locals.OnlyValueOf(local) is not { } initial || MayHaveMark(initial, scope, hops + 1);",
+      "new": "return Locals.OnlyValueOf(local) is not { } initial || true;",
+      "killer": "No_encoding_and_a_local_with_no_mark_stay_silent"
+    },
+    {
+      "name": "a FileMode is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "Name: \"Append\" or \"Create\" or \"CreateNew\" or \"Truncate\"",
+      "new": "Name: \"None\"",
+      "killer": "A_stream_past_its_start_or_empty_stays_silent"
+    },
+    {
+      "name": "File.Create is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "TargetMethod: { Name: \"Create\", ContainingType.Name: \"File\" or \"FileInfo\" }",
+      "new": "TargetMethod: { Name: \"None\", ContainingType.Name: \"File\" or \"FileInfo\" }",
+      "killer": "A_stream_past_its_start_or_empty_stays_silent"
+    },
+    {
+      "name": "a new MemoryStream is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "Type.Name: \"MemoryStream\"",
+      "new": "Type.Name: \"None\"",
+      "killer": "A_stream_past_its_start_or_empty_stays_silent"
+    },
+    {
+      "name": "what came before is not read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "{\n                    return;\n                }\n\n                continue;\n            }\n\n            if (use.Syntax.SpanStart < made)",
+      "new": "{\n                    continue;\n                }\n\n                continue;\n            }\n\n            if (use.Syntax.SpanStart < made)",
+      "killer": "A_stream_past_its_start_or_empty_stays_silent"
+    },
+    {
+      "name": "a Seek anywhere is to the end",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "Field: { Name: \"End\", ContainingType.Name: \"SeekOrigin\" }",
+      "new": "Field: { ContainingType.Name: \"SeekOrigin\" }",
+      "killer": "Another_move_or_one_after_a_write_stays_silent"
+    },
+    {
+      "name": "a Position anywhere is the end",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "if (operation is IPropertyReferenceOperation { Property.Name: \"Length\" })",
+      "new": "if (operation is not null)",
+      "killer": "Another_move_or_one_after_a_write_stays_silent"
+    },
+    {
+      "name": "a use of the writer is passed over",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "if (IsStored(use))\n                    {\n                        continue;\n                    }\n\n                    return;",
+      "new": "if (IsStored(use))\n                    {\n                        continue;\n                    }\n\n                    continue;",
+      "killer": "Another_move_or_one_after_a_write_stays_silent"
+    },
+    {
+      "name": "another use of the stream is passed over",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "                default:\n                    return;\n            }\n        }\n    }",
+      "new": "                default:\n                    continue;\n            }\n        }\n    }",
+      "killer": "Another_move_or_one_after_a_write_stays_silent"
+    },
+    {
+      "name": "generated code is read",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "    protected override Scope? EnterScope",
+      "new": "    protected override Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags GeneratedCode => Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.Analyze | Microsoft.CodeAnalysis.Diagnostics.GeneratedCodeAnalysisFlags.ReportDiagnostics;\n\n    protected override Scope? EnterScope",
+      "killer": "Generated_code_is_not_analyzed"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/WriterBeforeSeekAnalyzer.cs",
+      "old": "/// <summary>The writer, the stream and the encoding, as this compilation sees them.</summary>",
+      "new": "/// <summary>The writer, the stream and the encoding, as one compilation sees them.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
