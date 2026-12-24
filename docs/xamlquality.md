@@ -437,9 +437,10 @@ writing the output. The audit never reads a received copy, but ignore `*.receive
 comparison with `OutputDrift.Check`, and writes the output with `OutputDrift.Write`.
 
 **A colour is what Avalonia draws.** A brush's alpha is its colour's times every opacity on the way, truncated to a
-whole byte once, as Avalonia's Skia renderer paints it. A brush's `Color` and `Opacity` are read as attributes, as a
-whole `{StaticResource}` or `{DynamicResource}`, or as property elements holding a literal or a `<StaticResource>`,
-an `Opacity` naming an `x:Double`. A brush whose `Color` names a brush, which Avalonia does not load, and one whose
+whole byte once, as Avalonia's Skia renderer paints it. Avalonia clamps no opacity, so one outside 0 to 1 wraps: white
+at 2 has an alpha of 254, `#80FFFFFF` at 2 has 0, and `NaN` draws nothing. A brush's `Color` and `Opacity` are read as
+attributes, as a whole `{StaticResource}` or `{DynamicResource}`, or as property elements holding a literal or a
+`<StaticResource>`, an `Opacity` naming an `x:Double`. A brush whose `Color` names a brush, which Avalonia does not load, and one whose
 `Color` or `Opacity` is a binding or anything else the audit cannot read, has no colour rather than a guessed one, so
 a contrast pair that names it reads `n/a`. A contrast figure composites a translucent colour over its background
 exactly. Skia's CPU renderer, as headless tests run it, blends a translucent colour in integers of its own, the same

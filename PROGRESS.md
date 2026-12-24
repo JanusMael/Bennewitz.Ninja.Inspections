@@ -207,7 +207,7 @@ Pull request and issue numbers in this section are this repository's own, from b
 | | |
 |---|---|
 | Published | `2026.4.1221`, released 2026-12-21 on the maintainer's word: tag `xamlquality/v2026.4.1221` on `5ca611e`, release run `50899729723`, which pushed `Bennewitz.Ninja.XamlQuality`, `.ThemeAudit` and `.ThemeRuntime` alone. It carries PR #214, as the note under *On `main`, not yet released* says. Verified from the feed: the flat container lists all three, each served nuspec names Inspections at `5ca611e`, the GitHub release's assets are the three packages, and a project restoring from nuget.org alone loads the library at `2026.4.1221`, finds its 22 rules, and runs `DynamicResourceEntryRule`, which reports a `<DynamicResource>` entry and not a `<StaticResource>` one. Before it, `2026.4.1216`, released 2026-12-16 on the maintainer's word: tag `xamlquality/v2026.4.1216` on `ea9185b`, release run `49873759226`, which pushed `Bennewitz.Ninja.XamlQuality`, `.ThemeAudit` and `.ThemeRuntime` alone. It carries PR #200 to PR #203 and PR #205, as the note under *On `main`, not yet released* says. Verified from the feed: the flat container lists all three, each served nuspec names Inspections at `ea9185b`, the GitHub release's assets are the three packages, and a project restoring from nuget.org alone loads the library at `2026.4.1216`, finds its 21 rules, and runs `ToggleSwitchCommandRule` and `SelectableClassRule`, each of which reports its violation and not the clean case beside it. Before it, `2026.4.1204`, released 2026-12-04: tag `xamlquality/v2026.4.1204` on `0e91486`, carrying PR #178 |
-| `main` | Nothing a consumer can see since `2026.4.1221` |
+| `main` | One change a consumer can see since `2026.4.1221`: the theme audit clamps no opacity, under *On `main`, not yet released* |
 | Next release | On the developer's word, each release taking as much of the backlog as it can, by the developer's decision of 2026-12-15, from an `xamlquality/vYYYY.Q.MMDD` tag; its notes start at the family's previous tag. One release per calendar day |
 | Order of work | The developer's order of 2026-10-15 is done: the brand catalogue's generator, as a `theme-audit` output, by [plan 00004](plans/00004-brand-catalogue.md), in PR #84 and PR #85, released in `2026.4.1026`. Replies and entries for other repositories go out as small pull requests from `main`. The shared mutation runner is taken on by the developer's decision of 2026-11-06, as a plan of its own, after plans 00006 and 00007: plan 00006, the audit's aliases resolved where Avalonia resolves them, is PR #130, and plan 00007, the redefinitions a theme's own reads never see reported, is PR #131, both released in `2026.4.1111`; its request is below, and it is plan 00008, under *Testing* at the end |
 | What a release publishes | The family's ids, the three packages above, as `families` in `.github/repository.json` names them: `scripts/release-target.cs` resolves them from the tag, and `scripts/assert-packages.cs --family xamlquality` checks the pack against them. `packages.push` lists every family's ids, and `packages.local` is empty. XamlQuality gained `packages.push` in PR #94, step 2 of Templates' `plans/00009`; step 5 brought AssemblyQuality and CodeQuality here, under *Merged into Inspections* above |
@@ -434,7 +434,7 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 
 | Commit or PR | Change | Effect on a consumer |
 |---|---|---|
-| | Nothing yet | |
+| PR #220 | The theme audit makes a brush's alpha as Avalonia does and clamps no opacity. Measured on Avalonia 12.2.2, headless with Skia, in six spellings, over an opaque colour and a translucent one: the alpha wraps at a byte, so white at 2 is drawn at 254, at -1 at 1, and `#80FFFFFF` at 2 not at all and at -1 at 128; Infinity gives 255; -Infinity and NaN draw nothing. The audit clamped each to 0 to 1, which was wrong for all but the last two, for Infinity over a translucent colour alone. It already gave NaN an alpha of 0, by a cast alone; that is now stated and tested. `BNCQ1016` found it: it reported both clamps, and is silent here now | Only a theme or a consumer that writes a brush's `Opacity` outside 0 to 1: that key may take another colour, and its contrast figures with it. A redefinition that differs from the theme's own only by such an opacity is now a redefinition |
 
 `2026.4.1221` carried PR #214's two rows, which its tag's `PROGRESS.md` holds in full: `theme-audit` names each
 theme dictionary the XAML compiler drops, a new report section only where one is dropped and three new public members; and
@@ -651,11 +651,6 @@ None open.
 
 ### Follow-ups
 
-- **The theme audit reads an `Opacity` of `NaN` as a number.** `BNCQ1016` reports it, in `ThemeDefinitionScanner.BrushValue`
-  and `ThemeInventory`'s `OpacityOf`: both parse the text and clamp it to 0 and 1 with nothing refusing NaN, so a brush
-  written `Opacity="NaN"` is given a colour. What Avalonia draws for one is not measured, and a brush whose opacity the audit cannot
-  read has no colour. Found on 2026-12-24. The build here references the published CodeQuality, so the sync that brings
-  `BNCQ1016` fails on both until they are mended.
 - **Avalonia 12.2.2 is the pin, by the developer's decision of 2026-12-21, in a pull request of its own.** It was 12.1.3;
   Semi.Avalonia moved with it to 12.2.0, and CodeQuality's test-time references to 12.2.2. Measured before the move: the
   solution builds with warnings as errors; XamlQuality's suite passes 1381 of 1381 and CodeQuality's 430 of 430; and the

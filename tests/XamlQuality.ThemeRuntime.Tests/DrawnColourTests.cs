@@ -124,6 +124,36 @@ public sealed class DrawnColourTests : IDisposable
                 "<SolidColorBrush x:Key=\"B\"><SolidColorBrush.Color>#FFFFFF</SolidColorBrush.Color><SolidColorBrush.Opacity>0.12</SolidColorBrush.Opacity></SolidColorBrush>"));
     }
 
+    /// <summary>
+    /// Avalonia does not clamp a brush's opacity: the alpha it makes wraps at a whole byte, so white at 2 is drawn at 254
+    /// and #80FFFFFF at 2 not at all.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("2")]
+    [InlineData("1.5")]
+    [InlineData("-1")]
+    [InlineData("-0.25")]
+    [InlineData("1e10")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    public void An_opacity_outside_0_and_1_is_drawn_at_the_alpha_the_audit_resolves(string opacity)
+    {
+        AssertDrawnAsRastered([.. OpacityInEachSpelling("#FFFFFF", opacity), .. OpacityInEachSpelling("#80FFFFFF", opacity)]);
+    }
+
+    /// <summary>An opacity of NaN loads, and draws nothing: the audit's colour for it has an alpha of 0.</summary>
+    [AvaloniaTheory]
+    [InlineData("NaN")]
+    [InlineData("nan")]
+    [InlineData("-NaN")]
+    public void An_opacity_of_NaN_draws_nothing_and_the_audit_resolves_an_alpha_of_0(string opacity)
+    {
+        Cell[] cells = [.. OpacityInEachSpelling("#FFFFFF", opacity), .. OpacityInEachSpelling("#80FFFFFF", opacity)];
+        AssertDrawnAsRastered(cells);
+        Assert.All(cells, cell => Assert.Equal(new AuditColor(0, 255, 255, 255), Resolve(cell)));
+        Assert.All(cells, cell => Assert.Equal(Ground(cell), Draw(cell)));
+    }
+
     [AvaloniaFact]
     public void A_brush_whose_Color_names_a_brush_does_not_load_and_the_audit_gives_it_no_colour()
     {
@@ -166,7 +196,8 @@ public sealed class DrawnColourTests : IDisposable
             new Cell("a brush at 0.6 inside an element at 0.56", Black, Brush("#FFFFFF", "0.6"), Opacity: "0.56"),
             new Cell("a brush at 0.12 inside an element at 0.99", Black, Brush("#FFFFFF", "0.12"), Opacity: "0.99"),
             new Cell("a brush at 0.5 inside an element at 0.99", Black, Brush("#FFFFFF", "0.5"), Opacity: "0.99"),
-            new Cell("#F9F9F9 at 0.6 inside an element at 0.56, over #5B5B5B", "#5B5B5B", Brush("#F9F9F9", "0.6"), Opacity: "0.56"));
+            new Cell("#F9F9F9 at 0.6 inside an element at 0.56, over #5B5B5B", "#5B5B5B", Brush("#F9F9F9", "0.6"), Opacity: "0.56"),
+            new Cell("a brush at 2, which is not clamped, inside an element at 0.4", Black, Brush("#FFFFFF", "2"), Opacity: "0.4"));
     }
 
     [AvaloniaFact]
@@ -293,6 +324,23 @@ public sealed class DrawnColourTests : IDisposable
 
     private static string Brush(string color, string opacity, string key = "B") =>
         "<SolidColorBrush x:Key=\"" + key + "\" Color=\"" + color + "\" Opacity=\"" + opacity + "\" />";
+
+    /// <summary>A brush at <paramref name="opacity"/>, the opacity and the colour written in each spelling the audit reads, over a ground no case draws.</summary>
+    private static Cell[] OpacityInEachSpelling(string colour, string opacity)
+    {
+        string number = "<x:Double x:Key=\"N\">" + opacity + "</x:Double>";
+        string what = colour + " at " + opacity + ", ";
+        return
+        [
+            new Cell(what + "an attribute", Dim, Brush(colour, opacity)),
+            new Cell(what + "a property element", Dim,
+                "<SolidColorBrush x:Key=\"B\" Color=\"" + colour + "\"><SolidColorBrush.Opacity>" + opacity + "</SolidColorBrush.Opacity></SolidColorBrush>"),
+            new Cell(what + "a static resource", Dim, number + Brush(colour, "{StaticResource N}")),
+            new Cell(what + "a dynamic resource", Dim, number + Brush(colour, "{DynamicResource N}")),
+            new Cell(what + "the colour a resource", Dim, Colour("C", colour) + Brush("{StaticResource C}", opacity)),
+            new Cell(what + "an alias of the brush", Dim, Brush(colour, opacity, "Under") + Alias("B", "Under")),
+        ];
+    }
 
     private static string Colour(string key, string colour) => "<Color x:Key=\"" + key + "\">" + colour + "</Color>";
 

@@ -207,6 +207,37 @@ public sealed class ThemeInventoryTests : IDisposable
         Assert.Null(only.Resolve("NotADouble")); // only an x:Double is read as an opacity
     }
 
+    [Theory]
+    [InlineData("2", 254, 0)]
+    [InlineData("1.5", 126, 192)]
+    [InlineData("-1", 1, 128)]
+    [InlineData("Infinity", 255, 255)]
+    [InlineData("-Infinity", 0, 0)]
+    [InlineData("NaN", 0, 0)]
+    public void An_opacity_outside_0_and_1_makes_the_alpha_Avalonia_does_which_wraps_and_is_not_clamped(
+        string opacity, byte ofOpaque, byte ofHalf)
+    {
+        // Each drawn so, headless on Avalonia 12.2.2 with Skia: DrawnColourTests holds the same cases to the pixels.
+        WriteFile("Index.axaml",
+            $$"""
+            <ResourceDictionary xmlns="https://github.com/avaloniaui"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <x:Double x:Key="Number">{{opacity}}</x:Double>
+              <SolidColorBrush x:Key="Opaque" Color="#FFFFFF" Opacity="{{opacity}}" />
+              <SolidColorBrush x:Key="Half" Color="#80FFFFFF" Opacity="{{opacity}}" />
+              <SolidColorBrush x:Key="OpaqueByKey" Color="#FFFFFF" Opacity="{StaticResource Number}" />
+              <SolidColorBrush x:Key="HalfByKey" Color="#80FFFFFF" Opacity="{StaticResource Number}" />
+            </ResourceDictionary>
+            """);
+
+        VariantInventory only = Only();
+
+        Assert.Equal(new AuditColor(ofOpaque, 0xFF, 0xFF, 0xFF), only.Resolve("Opaque"));
+        Assert.Equal(new AuditColor(ofHalf, 0xFF, 0xFF, 0xFF), only.Resolve("Half"));
+        Assert.Equal(new AuditColor(ofOpaque, 0xFF, 0xFF, 0xFF), only.Resolve("OpaqueByKey"));
+        Assert.Equal(new AuditColor(ofHalf, 0xFF, 0xFF, 0xFF), only.Resolve("HalfByKey"));
+    }
+
     [Fact]
     public void A_brush_whose_Color_names_a_brush_has_no_colour_since_it_does_not_load()
     {

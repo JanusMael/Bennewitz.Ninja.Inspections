@@ -1,0 +1,51 @@
+{
+  // What makes a brush's alpha from its opacity, which Avalonia does not clamp. Run as:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/opacity.json --swap src/XamlQuality/XamlQuality.csproj
+  "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
+  "class": "XamlQuality.Tests.ThemeAudit.ThemeInventoryTests",
+  "mutations": [
+    {
+      "name": "a literal opacity is clamped",
+      "file": "src/XamlQuality/ThemeAudit/ThemeDefinitionScanner.cs",
+      "old": "new ResourceValue.ColorLiteral(literal, literalOpacity) {",
+      "new": "new ResourceValue.ColorLiteral(literal, Math.Clamp(literalOpacity, 0, 1)) {",
+      "killer": "An_opacity_outside_0_and_1_makes_the_alpha_Avalonia_does_which_wraps_and_is_not_clamped"
+    },
+    {
+      "name": "an opacity a resource holds is clamped",
+      "file": "src/XamlQuality/ThemeAudit/ThemeInventory.cs",
+      "old": "            ? value\n            : null;",
+      "new": "            ? Math.Clamp(value, 0, 1)\n            : null;",
+      "killer": "An_opacity_outside_0_and_1_makes_the_alpha_Avalonia_does_which_wraps_and_is_not_clamped"
+    },
+    {
+      "name": "an opacity of 1 or more leaves the colour as it is",
+      "file": "src/XamlQuality/ThemeAudit/ThemeInventory.cs",
+      "old": "return color with { A = unchecked((byte)(int)(color.A * opacity)) };",
+      "new": "return opacity >= 1.0 ? color : color with { A = unchecked((byte)(int)(color.A * opacity)) };",
+      "killer": "An_opacity_outside_0_and_1_makes_the_alpha_Avalonia_does_which_wraps_and_is_not_clamped"
+    },
+    {
+      "name": "an opacity of NaN gives no colour",
+      "file": "src/XamlQuality/ThemeAudit/ThemeDefinitionScanner.cs",
+      "old": "CultureInfo.InvariantCulture, out literalOpacity))",
+      "new": "CultureInfo.InvariantCulture, out literalOpacity) || double.IsNaN(literalOpacity))",
+      "killer": "An_opacity_outside_0_and_1_makes_the_alpha_Avalonia_does_which_wraps_and_is_not_clamped"
+    },
+    {
+      "name": "the alpha is rounded",
+      "file": "src/XamlQuality/ThemeAudit/ThemeInventory.cs",
+      "old": "(int)(color.A * opacity)",
+      "new": "(int)Math.Round(color.A * opacity)",
+      "killer": "An_opacity_scales_the_alpha_truncated_once_as_Avalonia_draws_it"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/XamlQuality/ThemeAudit/ThemeInventory.cs",
+      "old": "Nothing is clamped, because Avalonia clamps nothing.",
+      "new": "Nothing is clamped, since Avalonia clamps nothing.",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
