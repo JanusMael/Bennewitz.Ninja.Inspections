@@ -19,7 +19,9 @@ values read from text and on saved data were measured on .NET 10.0.16, 2026-12-2
 typed patterns, enums, rewritten and followed files and `OrderBy`, all but the first three on .NET 10.0.12 under WSL 2 as
 well, and alike there but where an entry says otherwise. Those first three ran as cases of one program. Each other case
 ran in its own process, and ran twice, with the same outcome both times but for the counts and times an
-entry gives as about; each of the first set threw once. Every case installs handlers that print a line when
+entry gives as about; each of the first set threw once. The entries on `ObserveOn`'s threads,
+on a scheduler that wraps another, on a shared signal and on `SetAndRaise` were measured on 2026-12-25, on the same two
+systems and versions as those, twice on each, and alike. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -86,8 +88,12 @@ sample of each shape.
 | A retry that captured its first value | an older value applied last, SILENT | none |
 | A retry limit over a try that never answers | DEAD and SILENT | none |
 | A slow subscriber behind `Throttle` or another gate | WRONG: the producer waits, or deadlocks | none |
+| `ObserveOn` a pool scheduler, many times over | WRONG: a thread for each subscription | none |
+| A scheduler that wraps another and passes the action on | ENDS on a throw it was to catch | none |
+| A signal shared by `Publish`, read against a field a later subscriber sets | WRONG: one value behind | none |
 | `Throttle` over a value already held | WRONG: the value comes late | none |
 | `CombineLatest` with an empty DynamicData cache | WRONG: nothing comes | none |
+| `SetAndRaise` over a type whose `Equals` compares a key | WRONG: the old object stays | none |
 | A handler still running as its subscription is disposed | ENDS (task pool: SILENT) | none |
 | async void | ENDS | none |
 | An async lambda where a void delegate is expected | ENDS, or SILENT | none |
@@ -97,7 +103,7 @@ sample of each shape.
 | A `System.Threading.Timer` callback | ENDS | none |
 | A `System.Timers.Timer` `Elapsed` handler | SILENT | none |
 | A `System.Threading.Timer` nothing keeps | WRONG: it never fires | none |
-| A timer callback longer than its period, or running at `Dispose()` | WRONG: callbacks overlap, and outlive the timer | none |
+| A timer callback longer than its period, or running at `Dispose()` | WRONG: callbacks overlap, and outlive the timer | `CA1849`, on a `Dispose()` in an async method alone |
 | A `Thread`, a thread-pool work item | ENDS | none |
 | A catch that neither rethrows nor logs | SILENT | CA1031, a different question |
 | Raising a multicast event | later handlers skipped | none |
@@ -336,6 +342,19 @@ until each of its sources has given a value.
 **Fix:** `Connect(suppressEmptyChangeSets: false)`, or a `StartWith` of an empty value. Where the cache only says
 "look again", `Merge` the triggers rather than combine them.
 
+### DynamicData's `SetAndRaise` drops a new object that equals the one held
+
+**Symptom:** A row goes on showing a value that has been replaced, or holds an object its owner has already disposed.
+
+**Cause:** `SetAndRaise` compares with the type's own `Equals`. For an equal value it raises nothing, and does not store it either.
+A type whose `Equals` compares a key alone calls two objects equal that show different things.
+
+**Measured:** A line that is equal by its position was set twice, with the number 1818 and then 2994800. `PropertyChanged` was raised
+once, and the property still held the first object.
+
+**Fix:** Compare what is shown. `SetAndRaise(ref _line, value, ReferenceEqualityComparer.Instance)` raised twice and held the second
+object. Or make the type's `Equals` cover everything a view reads.
+
 ### Disposing a subscription does not wait for its handler
 
 **Symptom:** The application closes, now and then, as a view does.
@@ -350,6 +369,59 @@ unobserved until a forced collection. The subscription had an `onError`, which w
 
 **Fix:** `ObserveOn` the UI scheduler ahead of a handler that reads what the view owns, and tear down on that thread:
 the read then runs before the teardown or not at all. The handler keeps its own try/catch.
+
+### `ObserveOn` a pool scheduler holds a thread for each subscription, idle or not
+
+**Symptom:** The process has a thread for every open document or row, most of them doing nothing.
+
+**Cause:** `Scheduler.Default` and `TaskPoolScheduler` both offer Rx long-running work, and `ObserveOn` takes it: a thread
+that waits for the next value until the subscription ends.
+
+**Measured**, 50 subscriptions that heard one value each and then nothing for 3 s:
+
+| `ObserveOn` | More threads |
+|---|---|
+| `Scheduler.Default` | **50** |
+| `TaskPoolScheduler.Default` | **50** |
+| either, with `.DisableOptimizations()` | 1 |
+
+The threads came with the first value and not with the subscription, and were gone once the subscriptions were disposed.
+
+**Fix:** `ObserveOn(scheduler.DisableOptimizations())` wherever there are many subscriptions. An idle one then holds no thread.
+
+### A scheduler that wraps another sees only the first item of a burst
+
+**Symptom:** A scheduler written to catch, log or time what runs on it misses most of it. The process ends on a throw that
+the wrapper was there to catch.
+
+**Cause:** Scheduled work is handed a scheduler to go on with. A wrapper that passes the action straight on lets it be handed
+the inner one, and every later item then goes round the wrapper.
+
+**Measured**, with a wrapper of `Scheduler.Default` under `ObserveOn`:
+
+| The wrapper | `Schedule` calls for 100 items at once | The 5th of 10 items throws |
+|---|---|---|
+| passes the action on | **1** | **the process ends**, though the wrapper has a try/catch |
+| hands the action itself | 100 | caught |
+| Rx's own `Scheduler.Default.Catch<Exception>(…)` | not counted | caught |
+
+⚠ **Items that come one at a time hide it.** Five items 50 ms apart were five calls either way.
+
+**Fix:** Hand the action the wrapper: `inner.Schedule(state, (_, s) => action(this, s))`, in all three overloads. For
+catching alone, use Rx's `Catch`.
+
+### A signal shared by `Publish` arrives before a later subscriber has stored the value
+
+**Symptom:** What is shown is always one change behind.
+
+**Cause:** Subscribers of a shared source are called in the order they subscribed. One that hears only "something changed", and
+reads a field that a later one sets, reads the value before.
+
+**Measured**, with `Publish().RefCount()` and the values 1, 2 and 3: the listener read 0, 1 and 2 where it subscribed before the one
+that stores, and 1, 2 and 3 where it subscribed after.
+
+**Fix:** Carry the value in the signal. Where that cannot be, subscribe the one that stores first, and say in a comment that the
+order matters.
 
 ### `RetryWhen` over `Take(n)` ends the sequence as the last try starts, and no error reaches anyone
 
