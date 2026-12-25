@@ -23,7 +23,8 @@ entry gives as about; each of the first set threw once. The entries on `ObserveO
 on a scheduler that wraps another, on a shared signal and on `SetAndRaise` were measured on 2026-12-25, on the same two
 systems and versions as those, twice on each, and alike. So were, later that day, those
 on two subscribers that edit one list, a step left off a `TestScheduler`, an `[ObservableProperty]`, a `static readonly` path and
-`ExtractToFile`, alike but for the counts the second gives. Every case installs handlers that print a line when
+`ExtractToFile`, alike but for the counts the second gives, and the one on a reader that reads past
+what a poll saw. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -128,6 +129,7 @@ sample of each shape.
 | A typed pattern with `IgnorePatternWhitespace`, or no timeout | WRONG, or never ends | none |
 | `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
 | Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
+| A reader that reads past the length a poll took, or a poll that remembers what it never compared | WRONG: lines that are gone stay | none |
 | `OrderBy` read more than once | WRONG: sorted each time | none |
 | `ExtractToFile`, then a comparison of write times | WRONG: the time is the entry's | none |
 | A `FileSystemWatcher` handler | Windows: ENDS. Linux: DEAD, told only to `Error` | none |
@@ -999,6 +1001,38 @@ characters were lost. With `detectEncodingFromByteOrderMarks: false`, both lines
 
 **Fix:** Take what comes before the last line ending, and keep the rest for the next read. A CR that is the last
 character there is has not ended its line yet.
+
+### A reader that reads past what the poll saw keeps lines that are gone
+
+**Symptom:** A viewer of a growing file shows a line or two too many, or a line in the wrong place, and never puts it right.
+It happens seldom, and only while the file is being written fast.
+
+**Cause:** Some logs end in lines that each entry writes over, such as closing XML tags. A poll takes the length, compares the
+last bytes with those it remembered, remembers the new ones, and tells its readers "grown" or "written over from here". Two
+mistakes let a write in between the steps go unseen:
+
+- the reader reads to the end of the file, and not to the length the poll took, so it keeps lines no poll has compared;
+- the poll compares first, and then reads the bytes to remember, so it remembers bytes it never compared.
+
+After either, the next poll finds what it remembered unchanged, says "grown", and the reader goes on from its own end.
+
+**Measured**, by putting four writes in every place they can fall among the steps of the polls, 5,985 orders, and by 200 runs of
+a real writer of 150 entries, twice on each system:
+
+| | Wrong for good, of the 5,985 | Of 200 runs, Windows | Of 200 runs, Linux |
+|---|---|---|---|
+| both mistakes | 2,948 | 184, 117 | 199, 200 |
+| the reader reads to the end | 803 | 188, 134 | 200, 200 |
+| the poll remembers late | 1,471 | **0, 0** | **0, 1** |
+| neither | 0 | 0, 0 | 0, 0 |
+
+**Fix:** What is remembered is never newer than what was compared, and no reader keeps anything beyond the length the poll took.
+Read the bytes to remember before comparing, and hand the poll's length to every reader. A line that ends after that length is
+an unfinished one: read it again with the next poll.
+
+⚠ **A stress run does not prove the fix**, as the third row shows, and virtual time cannot show either mistake, since nothing is
+written between two reads there. Give the code a source whose content changes just before its n-th read, for each n. Compare
+the number of lines as well as their text.
 
 ### One bad saved item loses them all, and the next save makes it permanent
 

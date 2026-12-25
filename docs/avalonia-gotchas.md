@@ -1169,6 +1169,12 @@ That gets every turn over the rows, over the bars and over any band below the la
 
 Measured on Avalonia 12.1.3 with the Semi theme, not reproduced here: in headless fixtures on the same pin, whose wheel cases go through Avalonia's input stack, and by hand on Linux (GNOME on Wayland, the application under Xwayland), over the rows and over Semi's auto-hiding bar, with and without word wrap. The application's own log of 1,577 scroll requests showed one row a notch, or two or three where notches came faster than a frame. The end was reached with no overshoot, and the bar's last notch stepped rather than jumped.
 
+Measured here on Avalonia 12.2.2 and .NET 10, headless on Windows under the Fluent, Simple and Semi themes, alike. Over the panel's own content, its `OnPointerWheelChanged` override, a handler on the panel itself and a tunnelling handler on the `ScrollViewer` each heard the turn. Over the scroll bar, and below the last row the panel drew, only the `ScrollViewer`'s did.
+
+⚠ **A tunnelling handler on the panel itself is no fix**: it heard what the override heard, and no more.
+
+⚠ **Over the scroll bar, a turn left unhandled reaches the `ScrollViewer`'s handler twice**, the second time from the `ScrollContentPresenter`, so code that counts notches counts two. Marked handled, it came once.
+
 ### A `ScrollViewer` writes offsets back into an `ILogicalScrollable`, so not every offset write is the user
 
 **Symptom:** A panel that reads every write of its `Offset` as the user scrolling acts on its own echoes and on the framework's coercions.
