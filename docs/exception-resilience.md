@@ -4,6 +4,9 @@ Where **one** exception, from ordinary input — a file that went away, a settin
 or pasted — silently kills a long-lived feature, vanishes with nothing logged, or ends the process. Each
 entry gives the symptom, the cause, what was measured, and the fix.
 
+It also holds what C# or a .NET library does unexpectedly in an application's own code with no exception at all: a
+timer that never fires, a pushed value that waits for a slow subscriber, a file that is not what was read.
+
 Scope is plain .NET, System.Reactive and DynamicData. The Avalonia shapes — the dispatcher's global
 handler, `DispatcherTimer`, `Dispatcher.InvokeAsync`, a throw from layout, converters and setters under a
 binding — are in [avalonia-gotchas.md](avalonia-gotchas.md), under *Dispatcher / exceptions*,
@@ -11,7 +14,10 @@ binding — are in [avalonia-gotchas.md](avalonia-gotchas.md), under *Dispatcher
 
 **Measured on** Windows 11 (10.0.26300), .NET 10.0.14 (SDK 10.0.403), System.Reactive 6.1.0 and
 DynamicData 9.4.33, 2026-10-31 and 2026-11-01. The entries on retries, on a shared `Nullable<T>`, on
-values read from text and on saved data were measured on .NET 10.0.16, 2026-12-23 and 2026-12-24. Each case
+values read from text and on saved data were measured on .NET 10.0.16, 2026-12-23 and 2026-12-24. So were, on
+2026-12-24, those on gates, a first value, an empty cache, a disposed subscription, unkept and overlapping timers,
+typed patterns, enums, rewritten and followed files and `OrderBy`, all but the first three on .NET 10.0.12 under WSL 2 as
+well, and alike there but where an entry says otherwise. Those first three ran as cases of one program. Each other case
 ran in its own process, and ran twice, with the same outcome both times but for the counts and times an
 entry gives as about; each of the first set threw once. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
@@ -22,7 +28,7 @@ the second forces a garbage collection first. So:
   the same ending is exit 134 (SIGABRT).
 - **"nothing reported it"** means neither handler printed a line.
 
-One shape behaves differently on Linux, and its entry says so:
+Where a shape behaves differently on Linux, its entry says so. One that ends the process on Windows does not there:
 [a `FileSystemWatcher` handler](#a-filesystemwatcher-handler-that-throws-ends-the-process-on-windows-and-silences-the-watcher-on-linux).
 
 ## What one exception can do
@@ -32,6 +38,7 @@ One shape behaves differently on Linux, and its entry says so:
 | **DEAD** | the feature stops for good: a subscription disposed, a loop ended, a timer stopped, a watcher silent |
 | **SILENT** | nothing reports it, or only a later garbage collection does, whenever that is |
 | **ENDS** | the process ends |
+| **WRONG** | no exception at all: a wrong result, or a wait nobody expects |
 
 The worst are DEAD and SILENT together: the feature stops and nothing says so.
 
@@ -78,6 +85,10 @@ sample of each shape.
 | `RetryWhen` over `Take(n)` | the last try cut short, SILENT | none |
 | A retry that captured its first value | an older value applied last, SILENT | none |
 | A retry limit over a try that never answers | DEAD and SILENT | none |
+| A slow subscriber behind `Throttle` or another gate | WRONG: the producer waits, or deadlocks | none |
+| `Throttle` over a value already held | WRONG: the value comes late | none |
+| `CombineLatest` with an empty DynamicData cache | WRONG: nothing comes | none |
+| A handler still running as its subscription is disposed | ENDS (task pool: SILENT) | none |
 | async void | ENDS | none |
 | An async lambda where a void delegate is expected | ENDS, or SILENT | none |
 | A task nobody awaits | SILENT until a GC; a loop in it DEAD | CS4014, only inside async methods |
@@ -85,6 +96,8 @@ sample of each shape.
 | Awaiting `Task.WhenAll` | SILENT for every exception but one | none |
 | A `System.Threading.Timer` callback | ENDS | none |
 | A `System.Timers.Timer` `Elapsed` handler | SILENT | none |
+| A `System.Threading.Timer` nothing keeps | WRONG: it never fires | none |
+| A timer callback longer than its period, or running at `Dispose()` | WRONG: callbacks overlap, and outlive the timer | none |
 | A `Thread`, a thread-pool work item | ENDS | none |
 | A catch that neither rethrows nor logs | SILENT | CA1031, a different question |
 | Raising a multicast event | later handlers skipped | none |
@@ -99,7 +112,13 @@ sample of each shape.
 | One bad item in a saved list | every item lost at the next save, SILENT | CA1031, on the catch |
 | A catch that answers null, then `OfType` | the item lost at the next save, SILENT | CA1031, on the catch |
 | Text XML cannot hold | throws past a catch of `IOException`; a file saved over is cut short | none |
+| A match timeout and `Regex.Matches` | throws outside the `try` | none |
+| A typed pattern with `IgnorePatternWhitespace`, or no timeout | WRONG, or never ends | none |
+| `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
+| Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
+| `OrderBy` read more than once | WRONG: sorted each time | none |
 | A `FileSystemWatcher` handler | Windows: ENDS. Linux: DEAD, told only to `Error` | none |
+| A `FileSystemWatcher` on Linux with no inotify watch left | DEAD, told only to `Error` | none |
 | A `Process` event handler | ENDS | none |
 | A finalizer | ENDS | none |
 | A cancellation callback | thrown into whoever cancels | none |
@@ -156,6 +175,10 @@ subscription was dead. A one-shot action scheduled on it failed alone, and the n
 **Fix:** Give every time operator an explicit scheduler: the UI scheduler for work that touches the view, a
 pool scheduler otherwise. Then guard the handler, because the pool only turns ENDS into DEAD and SILENT. Do
 not leave `scheduler ?? Scheduler.Default` as the production default.
+
+⚠ **A pool scheduler does not free whoever pushes the values.** Behind `Throttle` and its kind a slow handler still makes the
+next `OnNext` wait, a UI thread's included, as
+[the entry on gates](#an-operator-with-a-gate-delivers-inside-the-lock-its-producer-needs-so-a-slow-subscriber-stops-the-producer) says.
 
 ⭐ **Checked by [`BNCQ1005`](codequality.md#bncq1005)**: each operator above called
 with no scheduler. A scheduler that was chosen, `Scheduler.Default` included, is not reported.
@@ -253,6 +276,80 @@ exception (see the binding entry in [avalonia-gotchas.md](avalonia-gotchas.md)).
 
 **Fix:** Guard the handlers. A view model's property must never be a channel for its subscribers'
 failures.
+
+### An operator with a gate delivers inside the lock its producer needs, so a slow subscriber stops the producer
+
+**Symptom:** The window freezes while a background search runs, though the search was given a pool scheduler. Or two
+threads stop for good, and nothing is logged.
+
+**Cause:** `Throttle`, and every operator that has to serialise what reaches it, delivers while it holds a lock that
+`OnNext` takes too. While a subscriber works, the next `OnNext` waits for it. A scheduler moves the work off the
+producer's thread, and the producer still waits for the lock.
+
+**Measured:** A subscriber took 1500 ms over one value. 300 ms into that a second value was pushed from another
+thread, and the push was timed, three times for each operator:
+
+| The second `OnNext` | Behind |
+|---|---|
+| waited for the rest, about 1200 ms | `Throttle`, with a scheduler or with none, `Sample`, `Buffer` by time, `Merge`, `CombineLatest`, `Select` then `Switch`, `Synchronize` |
+| came back at once | a `Subject` alone, `Select`, `Delay`, `ObserveOn`, and `Throttle` followed by `ObserveOn` |
+
+**It can deadlock too.** A `Throttle` behind `Subject.Synchronize`, whose subscriber pushed a value back into that
+subject while another thread was pushing one: that thread had not come back after 5 s. With an `ObserveOn` after
+the `Throttle` it did.
+
+**Fix:** For work that can be stopped, `Throttle`, then
+`Select(x => Observable.FromAsync(ct => Work(x, ct)))`, then `Switch()`. The producer was free, and of two values
+only the newer one's work finished. The work has to honour its token. For work that cannot, an `ObserveOn` after
+the gate frees the producer, but the work for every stale value still runs to its end, one after another: three values
+120 ms apart, with 600 ms of work each, ended at about 680, 1280 and 1890 ms.
+
+### `Throttle` holds back the first value too
+
+**Symptom:** A view shows its unset state for a moment as it opens: a new dialog's field is drawn as an error, then is
+not.
+
+**Cause:** `Throttle` waits for quiet before it gives any value, the one a `BehaviorSubject` already holds included.
+
+**Measured:** Through `Throttle(250 ms)`, the value a `BehaviorSubject` already held came after about 260 ms.
+
+**Fix:** Let the first value by: `source.Publish(p => p.Take(1).Merge(p.Skip(1).Throttle(quiet, scheduler)))` gave it
+within 20 ms. Or begin the view from a state that means "not known yet".
+
+### An empty DynamicData cache says nothing, and neither does what is combined with it
+
+**Symptom:** A feature works once the user has one item of some kind, and not before: settings are not saved, or lines
+are not formatted, until the first search exists.
+
+**Cause:** By default `Connect()` suppresses an empty change set, the first one included. `CombineLatest` gives nothing
+until each of its sources has given a value.
+
+**Measured**, on an empty `SourceCache`:
+
+| | Values |
+|---|---|
+| `Connect()` | 0 |
+| `Connect().QueryWhenChanged()` | 0 |
+| a `BehaviorSubject` in `CombineLatest` with `Connect()` | **0** |
+| `Connect(suppressEmptyChangeSets: false)` | 1 |
+
+**Fix:** `Connect(suppressEmptyChangeSets: false)`, or a `StartWith` of an empty value. Where the cache only says
+"look again", `Merge` the triggers rather than combine them.
+
+### Disposing a subscription does not wait for its handler
+
+**Symptom:** The application closes, now and then, as a view does.
+
+**Cause:** A handler behind a time operator runs on the scheduler's thread. `Dispose()` stops the next value and
+returns, while a handler that has begun goes on, over whatever the teardown disposes next.
+
+**Measured:** A handler behind `Throttle` had begun when its subscription was disposed. `Dispose()` returned with it
+running, a `BehaviorSubject` was disposed, and the handler then read its `Value`, which threw an
+`ObjectDisposedException`. On Rx's default scheduler the process ended. On `TaskPoolScheduler` the exception was
+unobserved until a forced collection. The subscription had an `onError`, which was not called.
+
+**Fix:** `ObserveOn` the UI scheduler ahead of a handler that reads what the view owns, and tear down on that thread:
+the read then runs before the teardown or not at all. The handler keeps its own try/catch.
 
 ### `RetryWhen` over `Take(n)` ends the sequence as the last try starts, and no error reaches anyone
 
@@ -416,6 +513,46 @@ task held both, and nothing reported the second.
 
 ⭐ **Checked by [`BNCQ1009`](codequality.md#bncq1009)**, with every timer, thread, watcher, process
 and finalizer entry below: a body not wholly inside one try/catch that takes everything.
+
+### A `System.Threading.Timer` that nothing keeps never fires
+
+**Symptom:** Something that should happen later never does, or only sometimes.
+
+**Cause:** Nothing roots a timer but its handle. Dropped, it goes at the next collection, and its callback with it.
+
+**Measured**, 20 timers of 300 ms, their handles dropped and a collection forced:
+
+| | Fired |
+|---|---|
+| `new Timer(callback, null, 300, Timeout.Infinite)` | **0 of 20** |
+| the same, each handle kept | 20 of 20 |
+| `new Timer(callback)`, then `Change(300, Timeout.Infinite)` | 20 of 20 |
+| a `PeriodicTimer` awaited in a loop | 20 of 20 |
+
+⚠ **The third row hides the mistake.** That constructor makes the timer its own state, which roots it while it is
+running, so a change of overload brings the defect in.
+
+A scheduler of your own over this timer has the same duty. With the handle `Schedule` returned dropped, 0 of 20
+actions ran where the scheduler rooted nothing, and 20 of 20 where it held its timers, as on `TaskPoolScheduler`, on
+Windows alone.
+`Observable.Timer` over the first one ran 20 of 20, so a test through it does not show the mistake.
+
+**Fix:** Keep the handle in a field, or in a collection, until the timer has fired or is disposed.
+
+### A timer's callbacks overlap, and `Dispose()` does not wait for one that is running
+
+**Symptom:** Work that should run once at a time runs several times over. Or it writes to something its owner has already
+torn down.
+
+**Cause:** `System.Threading.Timer` queues a callback at every tick, whether or not the last one has ended.
+`Dispose()` stops the next one alone.
+
+**Measured:** Every 20 ms, with 200 ms of work in the callback, up to 12 ran at once on Windows and 11 on Linux.
+`Dispose()` returned with 8 to 11 of them running, and each finished after it. `DisposeAsync()` and
+`Dispose(WaitHandle)` came back once the callback had finished.
+
+**Fix:** A loop over a `PeriodicTimer`, which cannot overlap itself. Or a timer that fires once and is set again at the end
+of its callback. Await `DisposeAsync()` before disposing what the callback uses.
 
 ### A `System.Timers.Timer` swallows a throw from `Elapsed` and keeps ticking
 
@@ -594,6 +731,119 @@ first bytes of the file.
 
 ⭐ **Checked by [`BNCQ1017`](codequality.md#bncq1017)**: a stream moved to its end after the writer over it is made.
 
+### `Regex.Matches` is lazy, so a match timeout is thrown outside the `try` around it
+
+**Symptom:** A pattern the user typed ends the operation, although the call to `Matches` is in a try that catches
+`RegexMatchTimeoutException`.
+
+**Cause:** `Matches` returns before it matches anything. The work, and the exception, come with `Count` or the loop.
+
+**Measured**, with `(a|aa)+$`, 60 a's and a b, and a timeout of 300 ms: `Matches()` returned, and `Count` then threw, as a
+`foreach` did. `IsMatch` threw at the call.
+
+**Fix:** Do the reading inside the try as well, `ToList()` included.
+
+### A pattern a user types needs a timeout, and not `IgnorePatternWhitespace`
+
+**Symptom:** A search for text that is on the screen finds nothing. Or a search never ends, with one core busy.
+
+**Cause:** `RegexOptions.IgnorePatternWhitespace` takes the spaces out of the pattern, and makes `#` begin a comment. And
+a pattern whose parts overlap is tried in every combination.
+
+**Measured:**
+
+| Pattern | Text | Plain | `IgnorePatternWhitespace` |
+|---|---|---|---|
+| `Request completed` | "Request completed" | matches | **does not** |
+| `Request completed` | "Requestcompleted" | does not | **matches** |
+| `issue #12` | "issue #99" | does not | **matches** |
+
+`(a|aa)+$` over a's and then a b took about 0.1 s for 26 of them, 0.6 to 1 s for 30 and 6 to 13 s for 34. For 60 it was
+not done after 5 s. With `RegexOptions.NonBacktracking` that one answered in under 0.1 s.
+
+**Fix:** Leave the option for patterns written in code. Give a typed pattern a match timeout, or `NonBacktracking`, which
+refuses the constructs it cannot run, such as a backreference.
+
+### `Enum.TryParse` takes numbers and lists, and `Enum.IsDefined` does not catch them all
+
+**Symptom:** A setting edited by hand loads as a value nobody wrote, or as one the code has no case for.
+
+**Cause:** `TryParse` reads a number as the value, defined or not, and a list with commas as the values combined, whether or
+not the enum has `[Flags]`.
+
+**Measured**, with `DayOfWeek`:
+
+| Text | `TryParse` | Value | `Enum.IsDefined` |
+|---|---|---|---|
+| "99" | true | 99 | false |
+| "3" | true | Wednesday | **true** |
+| "Monday,Tuesday" | true | **Wednesday** | **true** |
+| " Monday " | true | Monday | true |
+
+**Fix:** For text that should be a name, compare it with the names: `Enum.GetNames<T>()` holds none of the four. `IsDefined`
+is enough only where a number or a list is welcome.
+
+### Reading a file's lines and writing them back changes the file
+
+**Symptom:** A tool that changed one line shows every line as changed, or another program no longer takes the file.
+
+**Cause:** Lines are read without their endings, and written with the platform's, the last one included. The encoding
+written is UTF-8 with no byte order mark, whatever was read.
+
+**Measured**, with a mark, `one`, CRLF and `two`:
+
+| | Written back |
+|---|---|
+| `WriteAllLines(p, ReadAllLines(p))` on Windows | the mark gone, a final CRLF added |
+| the same on Linux | the mark gone, CRLF turned into LF, a final LF added |
+| `WriteAllText(p, ReadAllText(p))`, on both | the mark gone |
+| `WriteAllText`, with the `CurrentEncoding` a `StreamReader` had found | unchanged |
+
+A byte that was not valid UTF-8 came back as the three bytes of U+FFFD, from the third form as from any that decodes.
+
+**Fix:** Change the bytes, or the one span that changes. Where the text has to be decoded, read it whole, and write it in the
+encoding the reader found.
+
+### A line's length in bytes cannot be worked out from its text
+
+**Symptom:** A viewer that keeps positions in a file opens at the wrong place after some line, and at every line after it.
+
+**Cause:** A damaged byte is decoded as U+FFFD, which is three bytes long when it is encoded again.
+
+**Measured:** The line `61 E9` is 2 bytes. `Encoding.UTF8.GetByteCount` of the string read from it said 4.
+
+**Fix:** Count the bytes as they are read, and never the text's.
+
+### A `StreamReader` looks for a byte order mark wherever it begins
+
+**Symptom:** A log opened part way through reads as nonsense, for one file and not for the next.
+
+**Cause:** By default the reader takes the first bytes it sees for a file's start, and changes its encoding if they look like
+a mark.
+
+**Measured:** Begun at byte 6 of a Latin-1 file, where a line starts with `FF FE`, `CurrentEncoding` became utf-16 and
+the line's six characters were read as three. At a line that starts with `EF BB BF` it became utf-8, and those three
+characters were lost. With `detectEncodingFromByteOrderMarks: false`, both lines were read whole.
+
+**Fix:** Pass `false` for any start but 0. It is the reading side of
+[the entry on a `StreamWriter` and the seek](#a-streamwriter-made-before-the-seek-writes-a-byte-order-mark-inside-the-file).
+
+### Following a file with `ReadLine` splits a line that is still being written
+
+**Symptom:** A log viewer shows a line in two halves, or an empty line that is not in the file.
+
+**Cause:** `ReadLine` ends a line at the end of the file too, and takes a CR as an ending without waiting for the LF.
+
+**Measured**, read after each of two writes, by a new reader each time and by one that stayed open, alike:
+
+| Written | Lines given |
+|---|---|
+| `par`, then `tial` and an LF | "par", "tial" |
+| `one` and a CR, then an LF, `two` and an LF | "one", "", "two" |
+
+**Fix:** Take what comes before the last line ending, and keep the rest for the next read. A CR that is the last
+character there is has not ended its line yet.
+
 ### One bad saved item loses them all, and the next save makes it permanent
 
 **Symptom:** After an update or an edit by hand, a list the user had saved is empty, and then it is gone from
@@ -648,6 +898,22 @@ with `XmlConvert.IsXmlSurrogatePair`.
 
 ---
 
+## Sequences
+
+### `OrderBy` sorts again every time it is read
+
+**Symptom:** A list is slow to scroll, or its sort key is read far more often than it has items.
+
+**Cause:** `OrderBy` returns a query, and not a list. Each enumeration asks every item for its key and sorts again.
+
+**Measured**, over 1,000 items: one loop asked for 1,000 keys, a second loop took that to 2,000, and `First()` to 3,000.
+`Count()` asked for none. With `ToList()` it was 1,000 for all of them together.
+
+**Fix:** `ToList()` or `ToArray()`, once, wherever the result is read more than once. A property that a view reads is
+read more than once.
+
+---
+
 ## Files, processes and finalizers
 
 ### A `FileSystemWatcher` handler that throws ends the process on Windows, and silences the watcher on Linux
@@ -670,6 +936,25 @@ both.
 **Fix:** A try/catch that logs, inside every handler. Subscribe to `Error`, and rebuild the watcher there.
 
 ⭐ **Checked by [`BNCQ1009`](codequality.md#bncq1009)**, for the four events above.
+
+### A `FileSystemWatcher` on Linux says only to `Error` that it is watching nothing
+
+**Symptom:** On Linux, on one user's machine, the application never notices a file that changed. Nothing is logged.
+
+**Cause:** Each folder watched takes one of the user's inotify watches, which every program shares. When they have run
+out, turning the watcher on does not throw.
+
+**Measured** on Linux (Ubuntu 26.04 under WSL 2), .NET 10.0.12, with the limits lowered in a user namespace, a folder
+holding six others, and a file written into each:
+
+| Left to take | Turning it on | Files heard | `Error` |
+|---|---|---|---|
+| no watch | threw nothing, `EnableRaisingEvents` true | 0 of 7 | an `IOException` that names the limit |
+| 3 watches, with `IncludeSubdirectories` | threw nothing, true | **3 of 7** | the same |
+| no inotify instance | **threw** the `IOException` | | |
+
+**Fix:** Subscribe to `Error` before turning the watcher on, log it, and fall back to a poll. Catch the `IOException` around
+turning it on as well. A watcher that has raised `Error` may still be hearing some of its folders.
 
 ### A `Process` event handler that throws ends the process
 

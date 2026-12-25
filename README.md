@@ -98,7 +98,8 @@ claude plugin install drivable-ui@xamlquality
 
 [docs/exception-resilience.md](docs/exception-resilience.md): where one exception from ordinary
 input silently kills a feature, vanishes, or ends the process, in plain .NET, System.Reactive and
-DynamicData, each shape measured, with its fix.
+DynamicData, each shape measured, with its fix. It also holds what C# or a .NET library does
+unexpectedly with no exception at all, such as a timer that never fires.
 
 ## Releases
 
