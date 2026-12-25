@@ -650,6 +650,16 @@ Measured on Avalonia 12.1.3 and .NET 10 with Semi.Avalonia 12.1.0, headless on W
 
 Read in Avalonia 12.1.3's Fluent theme, not reproduced here; a headless test on Windows 11 that paints the label as Fluent does turned red with the destructive style's label setter removed.
 
+### `TryGetGlyphTypeface` answers true for a font that is not installed
+
+**Symptom:** A check that a font is there passes on a machine without it, and text is measured or drawn in another font.
+
+**Cause:** `FontManager.TryGetGlyphTypeface` falls back to the platform's default face, and says it succeeded.
+
+**Fix:** Compare the `FamilyName` of the face it gives with the name that was asked. Equality alone is too strict, since some installed families answer with a longer name.
+
+Measured on Avalonia 12.2.2 with Skia and .NET 10, headless on Windows: a name no font has gave true and `Segoe UI`, the default. 35 of the 198 installed families answered with another name, as `Bernard MT` did with `Bernard MT Condensed`. On 12.1.6 on Linux the made-up name gave `DejaVu Sans`, not reproduced here.
+
 ### Redefining Semi's palette keys does not recolour Semi's controls; redefining their component tokens does
 
 **Symptom:** An application redefines a key of Semi's palette in its own resources, such as the colour `SemiBlue5Color` or the brush `SemiColorPrimary`, and Semi's controls keep Semi's colour, though `Application.TryGetResource` returns the redefinition.
@@ -1192,6 +1202,26 @@ Measured on Avalonia 12.1.0, same process, same types, the only difference being
 
 ⭐ **So a partially correct column is the more dangerous shape, and it is the one an ordinary loop produces.** Read-then-force per type and everything before the first `Button` is wrong while everything after it is right, which looks like real per-type data and defeats the uniformity check. Read **every** value before forcing anything, or force everything before reading any.
 
+### A constructor that calls `AvaloniaXamlLoader.Load(this)` leaves every `x:Name` field null
+
+**Symptom:** A `NullReferenceException` at the first use of a named control. The build is clean, and the control is on the screen.
+
+**Cause:** The fields are set by the `InitializeComponent()` that Avalonia's generator writes for the view, which loads the markup and then finds each name. `AvaloniaXamlLoader.Load(this)` loads the markup alone, so a constructor that calls it alone sets none.
+
+**Fix:** Call `InitializeComponent()`. `this.GetControl<T>("Name")` finds the control after either.
+
+Measured on Avalonia 12.2.2 and .NET 10, headless on Windows, with one view of each kind: after `Load(this)` the field was null and `GetControl` found the control, and after `InitializeComponent()` the field held it. The same on 12.1.6, headless on Linux, not reproduced here.
+
+### There is no `CommandManager`, so a button stays disabled until its command raises `CanExecuteChanged`
+
+**Symptom:** A button ported from WPF never becomes enabled, although its command would run now.
+
+**Cause:** WPF asks every command again after input and focus changes, through `CommandManager.RequerySuggested`, and many a WPF command only forwards its `CanExecuteChanged` to that event. Avalonia has no such manager: a control asks when its command raises `CanExecuteChanged`, and at no other time measured here.
+
+**Fix:** Raise `CanExecuteChanged` wherever the answer changes. With a view model, let what it depends on raise it, as `[NotifyCanExecuteChangedFor]` and `ReactiveCommand` do.
+
+Measured on Avalonia 12.2.2 and .NET 10, headless on Windows with the Simple theme: a command whose `CanExecute` had begun to answer true left its button disabled after a focus change, the window's `Activate()` and a pointer move. The button was enabled once the command raised the event.
+
 ### A direct property is never private: one shared with `AddOwner` answers to the original owner's public field
 
 **Symptom:** A control keeps a value to itself, such as a live document it shows read-only, behind another control's direct property that it registers with `AddOwner` on an `internal` or `private` field. Code holding the other control's public field can still read the value, subscribe to it and change the object it returns, and, when the registration has a setter, set it.
@@ -1467,9 +1497,29 @@ Notes: `[ObservableProperty]`'s setter only raises `PropertyChanged` when the va
 
 Measured on Avalonia 12.1.3 and Avalonia.Headless 12.1.3 with Skia, Semi.Avalonia 12.1.0.1 and .NET 10, headless on Linux, not reproduced here: a probe bound a `TextBox`'s `Text`, two-way, to a source that always reports an error for `Text`, and read `DataValidationErrors` after the binding's first read, after the source raised `PropertyChanged` for `Text`, which is what WPF asked again on, and after the box wrote a value back. A source implementing `IDataErrorInfo` gave `HasErrors` false and no errors at all three. One implementing `INotifyDataErrorInfo`, the control, gave true and its message at all three, so data validation is on for `TextBox.Text` in that set-up, and the first source's false means `IDataErrorInfo` is never asked.
 
-⚠ **A leftover can cost more than nothing.** In the case measured, a search box's view model kept the `IDataErrorInfo` of the WPF code it was ported from, and a subscription that raised `PropertyChanged` for the box's text again whenever validity changed, so that WPF would ask for the error again. Under Avalonia the re-raise drew nothing. It also ran inside Rx's `Throttle` delivery, which holds the throttle's lock on its timer's thread, and fed back into the `CombineLatest` above the throttle. A key typed at that moment took the `CombineLatest`'s lock and waited for the throttle's, while the delivery held the throttle's and waited for the `CombineLatest`'s. In the application that freezes the window; in its test suite it was a test host hanging with no message, which a stack dump from `dotnet-stack`, run through `dnx`, named. A fixture that forces the interleaving failed 3 runs of 3 before the re-raise and the interface were removed and passed 3 of 3 after, and the whole suite then ran 8 times without a stall, where it had stalled in 2 of 3 runs that morning. The deadlock is Rx's and the application's, not Avalonia's; it hid in a WPF idiom that silently does nothing. Measured on the same versions, not reproduced here.
+⚠ **A leftover can cost more than nothing.** In the case measured, a search box's view model kept the `IDataErrorInfo` of the WPF code it was ported from, and a subscription that raised `PropertyChanged` for the box's text again whenever validity changed, so that WPF would ask for the error again. Under Avalonia the re-raise drew nothing. It also ran inside Rx's `Throttle` delivery, which holds the throttle's lock on its timer's thread, and fed back into the `CombineLatest` above the throttle. A key typed at that moment took the `CombineLatest`'s lock and waited for the throttle's, while the delivery held the throttle's and waited for the `CombineLatest`'s. In the application that freezes the window; in its test suite it was a test host hanging with no message, which a stack dump from `dotnet-stack`, run through `dnx`, named. A fixture that forces the interleaving failed 3 runs of 3 before the re-raise and the interface were removed and passed 3 of 3 after, and the whole suite then ran 8 times without a stall, where it had stalled in 2 of 3 runs that morning. The deadlock is Rx's and the application's, not Avalonia's; it hid in a WPF idiom that silently does nothing. Measured on the same versions, not reproduced here. Its Rx half has been measured here since, alone and with no Avalonia: see [the entry on gates](exception-resilience.md#an-operator-with-a-gate-delivers-inside-the-lock-its-producer-needs-so-a-slow-subscriber-stops-the-producer).
 
 ⭐ **Checked by [`BNXQ1017`](../README.md#rules)**: a type markup names as an `x:DataType`, or as a data template's `DataType`, that implements `IDataErrorInfo` and not `INotifyDataErrorInfo`. Measured here for the rule on 12.1.3, headless: a control bound to the first had no error, and one bound to the second had it. One declared as the first and given a derived type that implements both had its error too, so a type a scanned one like that derives from is named in `Skipped`. A model shared with a front end that does ask, as WPF does, is reported too.
+
+### A `{Binding}` on a plain CLR property of type `object` puts the binding in it, not the value
+
+**Symptom:** A control's property holds a `CompiledBinding`, and what is drawn is its type's name or nothing. The build is clean.
+
+**Cause:** Only an `AvaloniaProperty` can be bound. For any other property the compiler looks for a setter that takes the binding object itself. A setter that takes `object` does.
+
+**Fix:** Register the property as a `StyledProperty` or a direct one.
+
+Measured on Avalonia 12.2.2 and .NET 10, headless on Windows: a plain property of type `object` held an `Avalonia.Data.CompiledBinding`, where a `StyledProperty` beside it held the value. For a plain property of type `string` the build failed with `AVLN3000`, "Unable to find suitable setter or adder". The same on 12.1.6, headless on Linux, where a property whose type was an interface failed the build too, not reproduced here.
+
+### A `RowDefinition` bound in code throws "Cannot find a DataContext to bind to", and bound in markup it works
+
+**Symptom:** `row.Bind(RowDefinition.HeightProperty, new Binding("Size"))` throws an `InvalidOperationException`, "Cannot find a DataContext to bind to", even with the row in a `Grid` that has a data context.
+
+**Cause:** A `RowDefinition` is not a control and has no `DataContext`. In markup the binding takes the data context around it, by what was measured; the source was not read. In code it has nothing to take one from.
+
+**Fix:** Write the binding in markup, or give the one in code a `Source`.
+
+Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows, alike on both: `Bind` in code threw with the row in a `Grid` and before it was in one. In markup a `RowDefinition.Height`, by a compiled binding and by a reflection one, and a `ColumnDefinition.Width` each took the value. In code with a `Source`, the height did too, on 12.2.2. `Bind` on a `ColumnDefinition` in code was not run.
 
 ### Inside `OnDataContextBeginUpdate`, `DataContext` already reads the new value
 
@@ -1656,6 +1706,16 @@ private static byte[]? RenderToPng(int targetSize)
 ```
 
 Same caveat applies to any wrapper type that owns native resources via `IDisposable`.
+
+### `Shutdown()` never raises `ShutdownRequested`, so clean-up belongs on `Exit`
+
+**Symptom:** What an application does as it ends happens when the user closes the window or logs out, and not when they press its own Exit button. Or it happens too early, while the windows still use what it lets go of.
+
+**Cause:** `ShutdownRequested` asks whether the application may end. `Shutdown()` on the classic desktop lifetime does not ask. Where the event is raised, it comes before the windows close.
+
+**Fix:** Let go of things on `Exit`, which comes once, after the windows have closed. Keep `ShutdownRequested` for refusing. An Exit button that should be refusable calls `TryShutdown()`.
+
+Measured on Avalonia 12.2.2 and .NET 10, headless on Windows, with one window open: `Shutdown()` raised `ShutdownRequested` 0 times and `Exit` once, with the window closed. `TryShutdown()` raised `ShutdownRequested` once, with the window still open, then `Exit`, with it closed. In one application measured on 12.1.6, headless on Linux, clean-up on `ShutdownRequested` made a session save without part of its state. No real log-out was tried.
 
 ### `WindowIcon` size sweet-spot is 64×64 for dialog titlebars
 
@@ -2034,6 +2094,16 @@ window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
 ```
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, headless on Linux with Skia, not reproduced here: Space toggled nothing until the release was added; with it, Space checked and then unchecked each of four toggles a keyboard reaches.
+
+### Headless, `RunJobs()` does not tick a `DispatcherTimer` unless something else was posted
+
+**Symptom:** In a headless test, whatever is built on a `DispatcherTimer` never happens: a highlight does not clear, a debounce never fires. In the application it works.
+
+**Cause:** By what was measured, `Dispatcher.UIThread.RunJobs()` with nothing queued leaves the timers that have come due alone, and with a job queued it sees to them as well. The source was not read.
+
+**Fix:** Run the dispatcher rather than its queue: `Dispatcher.UIThread.MainLoop` with a token that ends it, or `PushFrame` with a frame that something ends. A test that passes only because its loop happens to post a job proves nothing about the timer.
+
+Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows, alike on both, with a 30 ms timer and 600 ms of `RunJobs()` in a loop: 0 ticks with nothing posted, whatever the timer's priority and with or without a sleep in the loop, and 18 or 19 with an empty job posted each time round. On 12.2.2, 600 ms of `MainLoop` gave 19 or 20 ticks, and of `PushFrame` the same.
 
 ### Headless, between dispatched jobs, a thread that asks for the UI thread can become it
 

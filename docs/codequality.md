@@ -975,7 +975,9 @@ One finding for a type.
   in the handler is taken for a check too, though the comparison alone is not enough there.
 - **A read of the window's `WindowState` on a part that runs later**: in a `DispatcherTimer`'s `Tick`, in what is posted
   to the dispatcher, after an `await`, or in a function handed to another type. Right on Windows; on X11, see above.
-- **A `WindowState` test in the handler itself never does.** It is the mistake.
+- **A `WindowState` test in the handler itself never does.** It is the mistake. Nor does handing the state on with the bounds:
+  the rule does not follow them into the other type. A type that keeps recent bounds and drops the last ones when the state
+  leaves `Normal` was right on Windows and wrong on X11, 3 runs of 3.
 
 **What it does not see:** a handler attached in XAML or by `AddClassHandler`, an Rx subscription, a handler in another
 type, a delegate read from a field, a timer handed in, a local given more than one value, the position or size an
