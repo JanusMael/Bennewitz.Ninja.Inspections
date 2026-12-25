@@ -21,7 +21,9 @@ well, and alike there but where an entry says otherwise. Those first three ran a
 ran in its own process, and ran twice, with the same outcome both times but for the counts and times an
 entry gives as about; each of the first set threw once. The entries on `ObserveOn`'s threads,
 on a scheduler that wraps another, on a shared signal and on `SetAndRaise` were measured on 2026-12-25, on the same two
-systems and versions as those, twice on each, and alike. Every case installs handlers that print a line when
+systems and versions as those, twice on each, and alike. So were, later that day, those
+on two subscribers that edit one list, a step left off a `TestScheduler`, an `[ObservableProperty]`, a `static readonly` path and
+`ExtractToFile`, alike but for the counts the second gives. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -91,6 +93,8 @@ sample of each shape.
 | `ObserveOn` a pool scheduler, many times over | WRONG: a thread for each subscription | none |
 | A scheduler that wraps another and passes the action on | ENDS on a throw it was to catch | none |
 | A signal shared by `Publish`, read against a field a later subscriber sets | WRONG: one value behind | none |
+| Two subscribers of one signal that each edit one list | WRONG: the state in between is seen | none |
+| A step left off a test's `TestScheduler` | WRONG: the test fails now and then | none |
 | `Throttle` over a value already held | WRONG: the value comes late | none |
 | `CombineLatest` with an empty DynamicData cache | WRONG: nothing comes | none |
 | `SetAndRaise` over a type whose `Equals` compares a key | WRONG: the old object stays | none |
@@ -113,6 +117,8 @@ sample of each shape.
 | `??=` then `.Value` on a shared `Nullable<T>` | throws, or gives a value nobody stored | none |
 | A semaphore taken without try/finally | DEAD: every later caller waits | none |
 | A busy flag reset without finally | DEAD: the feature is skipped | none |
+| An `[ObservableProperty]` used as a signal, set to the value it holds | WRONG: nobody is told | none |
+| A `static readonly` path a test redirects | WRONG: the first one read stays | none |
 | `NaN` from text, then a range check | passes it, and something later throws | none |
 | A `StreamWriter` made before the seek | SILENT: a byte order mark inside the text | none |
 | One bad item in a saved list | every item lost at the next save, SILENT | CA1031, on the catch |
@@ -123,6 +129,7 @@ sample of each shape.
 | `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
 | Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
 | `OrderBy` read more than once | WRONG: sorted each time | none |
+| `ExtractToFile`, then a comparison of write times | WRONG: the time is the entry's | none |
 | A `FileSystemWatcher` handler | Windows: ENDS. Linux: DEAD, told only to `Error` | none |
 | A `FileSystemWatcher` on Linux with no inotify watch left | DEAD, told only to `Error` | none |
 | A `Process` event handler | ENDS | none |
@@ -422,6 +429,52 @@ that stores, and 1, 2 and 3 where it subscribed after.
 
 **Fix:** Carry the value in the signal. Where that cannot be, subscribe the one that stores first, and say in a comment that the
 order matters.
+
+### Two subscribers that each edit one list show the state in between
+
+**Symptom:** What is worked out from a list is wrong for a moment, and something acts on it: a count is taken for final, a
+badge is shown.
+
+**Cause:** One shared signal has two subscribers, and each edits the same `SourceList`. Each `Edit` is a change set of its own, so
+everything below hears the list after the first and again after the second.
+
+**Measured.** One subscriber cleared the list and added a finished part, and another added a placeholder for what was still
+being counted. A reader asked, at each change, whether any item was a placeholder:
+
+| | What the reader heard for each signal |
+|---|---|
+| the one that clears subscribed first | **no**, then yes |
+| the one that clears subscribed last | yes, then **no**, and the placeholder is gone |
+| both changes in one `Edit` | yes |
+
+**Fix:** Make both changes in one `Edit`. Where they cannot be brought together, judge from what the data says, such as whether
+the first part begins at the start, and never from a placeholder being absent.
+
+### A `TestScheduler` moves only what was given it
+
+**Symptom:** A test passes alone and fails now and then in a full run. It reads as if it had no real time in it.
+
+**Cause:** The test moves virtual time and asserts at once, while one step of the code under test runs on a real thread. Nothing in
+the test names that second scheduler.
+
+**Measured**, 200 rounds of a `Throttle` on the test's scheduler, then one more step, asserted on right after `AdvanceBy`, twice on
+each system:
+
+| The step | There at once, Windows | There at once, Linux |
+|---|---|---|
+| on the test's scheduler | 200, 200 | 200, 200 |
+| `Observable.Start` in a `SelectMany` | **195, 196** | 139, 147 |
+| `ObserveOn(Scheduler.Default)` | 123, 178 | 104, 96 |
+| the same, with `DisableOptimizations()` | 0, 0 | 0, 0 |
+| `Delay` with no scheduler | 0, 0 | 0, 0 |
+
+The one that is nearly always there is the one that gets through review.
+
+⚠ **Waiting is not a cure on a busy machine.** With every pool thread held by other work, the step on
+`DisableOptimizations()` had not come after 5 s on either system, nor `Observable.Start` on Linux.
+
+**Fix:** Take the scheduler as a parameter, in every step that takes one, so that the test has one clock. Where a step has to
+stay on a real thread, wait with a limit for the state it brings about, and only then assert.
 
 ### `RetryWhen` over `Take(n)` ends the sequence as the last try starts, and no error reaches anyone
 
@@ -753,6 +806,37 @@ completed half a second later, and `CurrentCount` read 0.
 
 **Fix:** Reset it in `finally`.
 
+### An `[ObservableProperty]` set to the value it holds tells nobody
+
+**Symptom:** An edit is not saved, or a Save button stays disabled, for an item that was already marked as changed.
+
+**Cause:** The setter CommunityToolkit.Mvvm generates compares first. For an equal value it raises no `PropertyChanged` and calls no
+`On…Changed`, so a flag used as a signal, `IsModified = true`, says nothing the second time.
+
+**Measured**, with 8.4.0: a flag that was already true was set to true. `PropertyChanged` was raised 0 times, and
+`OnIsModifiedChanged` was called 0 times.
+
+**Fix:** Do not signal through a flag. Give the edit a method of its own that sets the flag and then runs what has to follow,
+whatever the flag was.
+
+### A `static readonly` path is worked out once, before a test can redirect it
+
+**Symptom:** A test writes into the developer's real home folder, or into another test's. It reads as a flaky test, since it
+depends on which ran first.
+
+**Cause:** The field is set when its type is first used and never again. An override that the test puts in place later does not
+reach it.
+
+**Measured**, with a folder that a test may override:
+
+| First read | Then read under | `static readonly` field | Property |
+|---|---|---|---|
+| with no override | sandbox 1 | **the real home** | sandbox 1 |
+| under sandbox 1 | sandbox 2 | **sandbox 1** | sandbox 2 |
+
+**Fix:** A property, `static string StatePath => …`. One character makes the difference, so say why beside it. A table that is
+itself `static readonly` holds a `Func<string>`, and not the path.
+
 ---
 
 ## Values read from text, and saved data
@@ -1027,6 +1111,19 @@ holding six others, and a file written into each:
 
 **Fix:** Subscribe to `Error` before turning the watcher on, log it, and fall back to a poll. Catch the `IOException` around
 turning it on as well. A watcher that has raised `Error` may still be hearing some of its folders.
+
+### `ExtractToFile` gives the file the entry's time, not the time it was written
+
+**Symptom:** Code, or a test, that compares write times to tell whether a file was written again says that it was not.
+
+**Cause:** `ZipArchiveEntry.ExtractToFile` sets the file's last write time to the entry's.
+
+**Measured:** One entry was extracted twice, 1.5 s apart, over the same file. The write time was the same both times, from 2020 as
+in the archive, and so was the creation time. `ExtractToDirectory` gave the entry's time as well. An entry holds its time to two
+seconds: one written with 5 s came back with 4.
+
+**Fix:** Compare the contents, or a hash of them. Where the write time must say when the file was written, copy the entry's
+stream into the file: that one had the current time.
 
 ### A `Process` event handler that throws ends the process
 

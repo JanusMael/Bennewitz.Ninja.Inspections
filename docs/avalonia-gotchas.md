@@ -146,6 +146,26 @@ Do **not** reach for `ClipToBounds="True"` across the tree. It costs a clip push
 
 <sub>Measured on Avalonia 12.1.2, .NET 10, in a WPF→Avalonia port (`LayoutClipFixture`, 10 tests). The `ClipToBounds` defaults, the centring and the automation bounds are captures and peer reads under the **headless** platform — Avalonia's own peers, not the Windows UIA provider; the original field measurement came through real UIA and agreed. The WPF half is stated from `ArrangeCore`'s documented behaviour and is **not** measured here.</sub>
 
+### `MaxHeight` on what a template shows cuts it off, and the page's scroller cannot reach the rest
+
+**Symptom:** The last rows of an editor or a list cannot be reached. The page's scroll bar is at its end, and nothing shows that more exists.
+
+**Cause:** `MaxHeight` limits what the control asks for, and does not scroll. The page's `ScrollViewer` is told the limited height, so its extent ends there, and what the control lays out below that is outside it.
+
+**Measured**, with ten rows of 50 in a page's `ScrollViewer`, everything scrolled to its end, in a window 150 tall:
+
+| The template's root | The page's extent | The last row |
+|---|---|---|
+| the rows alone | 500 | reached |
+| the rows, a `Border` or a `StackPanel` with `MaxHeight="200"` | 200 | **400 down, not reached** |
+| a `ScrollViewer` with `MaxHeight="200"` around the rows | 200 | reached |
+
+**Fix:** Put the `MaxHeight` on a `ScrollViewer`, or leave it out.
+
+⚠ **The tree does not show it.** The rows are there, with bounds and names, so a test that finds the last row passes. Compare its position with the window's, once everything is scrolled to its end. A quick look: a page that has `MaxHeight` on its templates and one vertical scroller has this.
+
+Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows with the Simple theme, twice on each, alike.
+
 ### Two `TextBlock`s in different fonts do not share a baseline, but the `Run`s of one `TextBlock` do
 
 **Symptom:** A label and a value side by side, each in its own vertically centred `TextBlock` with a different `FontFamily`, sit visibly off one line.
@@ -522,7 +542,7 @@ Measured on Avalonia 12.1.3, headless on Windows, each group of files compiled t
 
 `BrushHelper.Resolve` calls `TryGetResource(key, null, out …)`. That is correct for the `LE.*` tokens, which are declared **flat** and documented theme-neutral. Every `App*Brush` is declared inside `ResourceDictionary.ThemeDictionaries` with `Light` / `Dark` children — and a themed key looked up with a **null** variant is not found. The caller then falls back to its hardcoded hex, which is one literal for both themes: precisely the problem the token was introduced to remove, now invisible.
 
-**Fix:** `BrushHelper.ResolveThemed`, which passes `Application.Current.ActualThemeVariant`. Kept as a **separate method** rather than an optional parameter, because an optional parameter is a thing somebody forgets and the failure is silent.
+**Fix:** `BrushHelper.ResolveThemed`, which passes `Application.Current.ActualThemeVariant`. Kept as a **separate method** rather than an optional parameter, because an optional parameter is a thing somebody forgets and the failure is silent. A brush looked up once does not follow a later change of theme: see [the entry on a converter's brush](#a-brush-a-converter-looked-up-does-not-follow-the-theme).
 
 ⚠ **Off the UI thread, the variant read throws.** `ActualThemeVariant` and `RequestedThemeVariant` check the thread, so `ResolveThemed` called from a converter that a test calls outside a dispatch throws `InvalidOperationException`; `Resources`, `TryGetResource` and `FindResource` do not. Measured on Avalonia 12.1.3, headless on Windows 11, each read twice from a pool thread. ⭐ **Checked by [`BNCQ3006`](codequality.md#bncq3006)**, in Bennewitz.Ninja.CodeQuality: a converter whose `Convert` or `ConvertBack` reads either, itself, through a helper that reads `Application.Current`, or wherever the application is handed on.
 
@@ -548,6 +568,27 @@ Measured once on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1 and .NET 10, headle
 | `SemiTheme` (`app.Styles[0]`) asked directly | no variant: `White`; `Dark`: `#FF43444A` |
 
 ---
+
+### A brush a converter looked up does not follow the theme
+
+**Symptom:** After a change of theme, part of a screen keeps the old palette, and which part changes as one navigates.
+
+**Cause:** A converter runs when its binding's source changes. The theme is not the source, so a control keeps the brush it was given, while one built later gets the new one.
+
+**Measured**, a row's `Background` under `Light`, then with the application's `RequestedThemeVariant` set to `Dark`:
+
+| The background | `Light` | then `Dark` |
+|---|---|---|
+| by a converter that looks the key up with `ActualThemeVariant` | the light one | **the light one**; `Convert` was not called again |
+| by a class the binding sets, and a style with a `DynamicResource` | the light one | the dark one |
+
+The converter's gave the dark one only when the source was raised again.
+
+**Fix:** Let the binding choose a class, and a style choose the brush: `Classes.high="{Binding …}"` with a setter of `{DynamicResource …}`. Where a converter has to give the brush, give one shared brush for each key and set its `Color` on `ActualThemeVariantChanged`; elements that hold it are drawn again. That second way was measured elsewhere, not reproduced here. A brush shared like that is read-only to everyone else.
+
+⚠ **A test that calls `Convert` again passes on the broken code**: a fresh call under `Dark` gave the dark brush. The test that catches it keeps the brush, or the control, changes the variant, and does not convert again.
+
+Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows, alike.
 
 ### AvaloniaEdit under Semi resolves only with the compat dictionaries
 
@@ -1729,7 +1770,7 @@ Measured on Avalonia 12.2.2 and .NET 10, headless on Windows, with one window op
 
 ## Trim safety
 
-The first two entries come from an application's trimmed Release publish. The rest are from the other side. A LIBRARY has no publish of its own, so its trim hazards surface in a consumer's build unless it goes looking for them itself. The `trim` job in [`Bennewitz.Ninja.AppKit`](https://github.com/JanusMael/Bennewitz.Ninja.AppKit/tree/main/trimcheck) is the worked example.
+The first two entries and the last come from an application's trimmed Release publish. The rest are from the other side. A LIBRARY has no publish of its own, so its trim hazards surface in a consumer's build unless it goes looking for them itself. The `trim` job in [`Bennewitz.Ninja.AppKit`](https://github.com/JanusMael/Bennewitz.Ninja.AppKit/tree/main/trimcheck) is the worked example.
 
 ### `JsonArray.Add<T>(T)` is `RequiresUnreferencedCode` — cast to `JsonNode?`
 
@@ -1816,6 +1857,30 @@ They are the price of referencing DataGrid, not a defect to hunt for in your cod
 **Cause:** `<IsTrimmable>true</IsTrimmable>` compiles to `[assembly: AssemblyMetadata("IsTrimmable", "True")]`, and `partial` trims **only** assemblies that carry it. The same property is what switches on trim warnings for the library's own build, so a library without it has not checked itself either. `Bennewitz.Ninja`'s first package releases shipped that way: the package template set neither property, and no build or test noticed.
 
 **Fix:** Set `IsTrimmable` for every shipped project, and assert the mark on the **compiled** assembly rather than in the project file. A property inherited from a `Directory.Build.props` appears in no csproj, and the mark inside the DLL is the only thing a consumer's publish obeys.
+
+### Before 12.2.0, a `TrimMode=partial` publish warns of `Avalonia.DesignerSupport`
+
+**Symptom:** An application published with `TrimMode=partial` and warnings as errors fails, naming `Avalonia.DesignerSupport`, which it never uses.
+
+**Cause:** Up to 12.1.6 that assembly is not marked trimmable, so `partial` keeps it whole, and its code for the designer is analysed.
+
+**Fix:** Avalonia 12.2.0 or later, whose copy carries the mark. Before that, this, which trims that one assembly:
+
+```xml
+<TrimmableAssembly Include="Avalonia.DesignerSupport" />
+```
+
+**Measured**, one small application published for `win-x64` with .NET 10 and `-warnaserror`:
+
+| `TrimMode` | 12.1.6 | 12.2.2 |
+|---|---|---|
+| `partial` | **fails**, `IL2104` naming `Avalonia.DesignerSupport` | passes |
+| `partial`, with the entry above | passes | passes |
+| `link`, or none given | passes | passes |
+
+Elsewhere the same failure ended in `NETSDK1144`, with that assembly's `IL2026`, `IL2072` and `IL2075` listed and nothing said of the entry that was missing.
+
+⭐ **`TrimMode=link` is not the hazard it was.** [AvaloniaUI/Avalonia#16697](https://github.com/AvaloniaUI/Avalonia/issues/16697) reported, on 11.1.0, access violations in a trimmed application as soon as a screen reader or Magnifier asked it for its automation tree. The cause was COM interop, which .NET does not support when trimmed. The issue was closed in October 2024, together with the change that moved Avalonia's Windows automation to generated COM code. Measured here, the application published with `link` on 12.1.6 and on 12.2.2 was read by a UI Automation client on Windows: every button was found, and it ran on until it closed itself. So it did on 12.2.2 with `BuiltInComInteropSupport` set to `true`, which adds .NET's own `IL2026` about COM. A screen reader itself was not tried.
 
 ---
 
@@ -2059,6 +2124,18 @@ LocalizationService.ApplyCulture(DebugFlags.CultureOverride);
 DebugFlags.LogActiveFlags();                          // flush deferred warnings
 ```
 
+### Avalonia's build starts a telemetry process that can outlive the build and hold its folder
+
+**Symptom:** A git worktree, or a build folder, cannot be removed after a build that has long ended.
+
+**Cause:** The `Avalonia.BuildServices` package, which every project that takes Avalonia has, runs a task before each compile, and the task starts a collector process. Elsewhere that process kept a worktree for three quarters of an hour after its build.
+
+**Fix:** Set `AVALONIA_TELEMETRY_OPTOUT=1` for the builds that a script or CI starts.
+
+⚠ **The variable is not always heeded.** By the package's own README at 12.0.0, it is ignored where every Avalonia licence found on the machine is one that requires telemetry, as a Community or a trial licence does. With no licence at all it is heeded.
+
+The process that stayed was measured elsewhere, not reproduced here; the task and when it runs were read in the package's targets at 12.0.0.
+
 ## Testing
 
 ### A headless fixture can press a REAL key — key bindings are testable
@@ -2207,6 +2284,26 @@ It is no help beside a thread that never stops reading. Measured elsewhere, not 
 - **A post is a window too.** On 12.1.3 under `PerTest`, a thread that posts to the dispatcher as a dispatch ends, within about 5 µs a test, gets a `NullReferenceException` on its own thread, which ends the process when nothing there catches it. Under `PerAssembly` it has none.
 
 ⭐ **Checked by [`BNCQ3004`](codequality.md#bncq3004)**, in Bennewitz.Ninja.CodeQuality: a headless test assembly, one with `[AvaloniaTestApplication]`, an `[AvaloniaFact]` or `[AvaloniaTheory]` test, or a call to `Dispatch`, that does not state its isolation, and, under `PerAssembly`, one with no assembly fixture that dispatches, itself or through one helper. The two shapes the second ⚠ above names are checked too: [`BNCQ3005`](codequality.md#bncq3005) reports a null test of `Application.Current` that chooses between running work inline and posting it, and [`BNCQ3006`](codequality.md#bncq3006) a converter that reads the application's theme variant.
+
+### `HeadlessUnitTestSession.Dispatch(async () => …)` passes whatever its body does
+
+**Symptom:** A headless test is green, and stays green with `Assert.Fail()` as its first line. Elsewhere, 19 tests written this way hid two real defects, one of which lost data.
+
+**Cause:** An `async` lambda that returns nothing binds `Dispatch<TResult>(Func<TResult>, …)` with `TResult` as `Task`. The call returns a `Task<Task>`, which is a `Task`, so a test may return or await it. That waits for the outer one alone, which is done as soon as the lambda reaches its first `await`.
+
+**Measured**, with a body that throws, awaited as a test framework awaits what a test returns:
+
+| The body | Returned | The test |
+|---|---|---|
+| `async () => { …; }`, throwing before any `await` | `Task<Task>` | **passes** |
+| `async () => { …; }`, throwing after an `await` | `Task<Task>` | **passes**; the rest of the body never ran, nor after another dispatch |
+| a method that returns `Task`, passed as a `Func<Task>` | `Task<Task>` | **passes** |
+| `async () => { …; return true; }`, throwing before or after an `await` | `Task<bool>` | fails, as it should |
+| the first form with `.Unwrap()`, throwing after an `await` | | **had not ended after 5 s**: nothing pumps the dispatcher once the outer task is done |
+
+**Fix:** Return a value from the lambda, so that it binds `Dispatch<TResult>(Func<Task<TResult>>, …)`. Or dispatch nothing, for a body that needs no UI thread. Put `Assert.Fail()` first in a new headless test once, and see it fail.
+
+Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows, alike.
 
 ### A headless test that blocks on `HeadlessUnitTestSession.Dispatch` can hang the run, depending on test order
 
