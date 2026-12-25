@@ -80,3 +80,14 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BNCQ3007 | Bennewitz.Ninja.CodeQuality | Warning | A window's bounds are saved as it moves, with nothing checking them against the screen
 BNCQ3008 | Bennewitz.Ninja.CodeQuality | Warning | A test or a fixture ends on the headless session's thread
+
+## Release 2026.4.1224
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1016 | Bennewitz.Ninja.CodeQuality | Warning | A number parsed from text is range-checked with nothing refusing NaN
+BNCQ1017 | Bennewitz.Ninja.CodeQuality | Warning | A stream is moved to its end after the StreamWriter over it is made
+BNCQ1018 | Bennewitz.Ninja.CodeQuality | Disabled | A nullable field filled by ??= is read again with no lock
+BNCQ1019 | Bennewitz.Ninja.CodeQuality | Warning | The function given to RetryWhen limits the retries with Take
