@@ -74,6 +74,7 @@ packable case.
 | `NUGET_USER` is a repository **variable**, not a secret | A masked value hides why a trusted-publishing login fails | `release.yml`, step `Refuse to release without NUGET_USER` |
 | Packages resolve from nuget.org only | A second source added later silently starts supplying packages | `NuGet.config`, `packageSourceMapping` |
 | Versions are pinned centrally, one pin per package for the whole repository | Two projects drift to different versions of one dependency | `Directory.Packages.props` |
+| Transitive pinning stays off | A package lists dependencies its project does not reference, permanently for that version | `CentralPackageTransitivePinningEnabled` in `Directory.Packages.props` |
 | Warnings are errors | A warning ships | `Directory.Build.props`; `ci.yml` builds with `-warnaserror` |
 | A test run that lost a test fails: every test project's xUnit report exists and holds no error from outside a test | An `[AvaloniaFact]` whose application fails to set up never starts, the platform drops the error, and the run passes with a test missing | `scripts/assert-no-lost-tests.cs`, run by `ci.yml` and `release.yml` after the tests |
 | Every library is trimmable, or exempted with its reason | A consumer's trimmed publish keeps an unmarked assembly whole | `src/Directory.Build.props`; `repo-conventions check`; `XamlQuality`'s exemption in `.github/repository.json` |

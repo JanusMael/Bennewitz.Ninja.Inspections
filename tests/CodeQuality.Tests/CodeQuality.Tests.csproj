@@ -9,5 +9,8 @@
          which is the oldest compiler the package claims to support. The testing package itself
          floors Workspaces at 1.0.1 and leaves the version to the test project. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <!-- ⚠ Nothing here uses it. The testing package brings 9.0.6, which has known vulnerabilities, and a
+         pin raises only what a project references; Directory.Packages.props says which. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
 </Project>
