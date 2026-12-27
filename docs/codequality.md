@@ -52,6 +52,7 @@ where warnings are errors.
 | [`BNCQ3006`](#bncq3006) | on | A converter reads the application's theme |
 | [`BNCQ3007`](#bncq3007) | on | A window's bounds are saved as it moves, with nothing checking them against the screen |
 | [`BNCQ3008`](#bncq3008) | on | A test or a fixture ends on the headless session's thread |
+| [`BNCQ3009`](#bncq3009) | on | A logically scrolled panel notes the mouse wheel on itself, so never over its scroll bars |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -1045,6 +1046,58 @@ a helper that is virtual, a local function or in another project. Inert in a com
 
 What was measured is in
 [the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
+of `docs/avalonia-gotchas.md`.
+
+### BNCQ3009
+
+**A logically scrolled panel notes the mouse wheel on itself, so never over its scroll bars.** No counterpart.
+
+A panel that implements `ILogicalScrollable` is scrolled by the `ScrollViewer` around it, and may want to tell a notch of
+the wheel from a drag of the bar when its offset changes. A note made in its own `OnPointerWheelChanged` can't do that:
+the scroll bars are beside the panel and not in it, so a turn over one moves the offset and never reaches the panel.
+
+```csharp
+protected override void OnPointerWheelChanged(PointerWheelEventArgs e)   // BNCQ3009
+{
+    _wheel = true;                  // no turn over the scroll bar comes here
+    base.OnPointerWheelChanged(e);  // left unhandled, so the ScrollViewer scrolls
+}
+
+protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+{
+    base.OnAttachedToVisualTree(e);
+    _viewer = this.FindAncestorOfType<ScrollViewer>();
+    _viewer?.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);   // OnWheel sets e.Handled: clean
+}
+```
+
+Measured on Avalonia 12.2.2, headless, alike under Fluent, Simple and Semi:
+
+| The turn is over | The panel's override, or a handler on the panel, tunnelling or not | A tunnelling handler on the `ScrollViewer` |
+|---|---|---|
+| The panel's own content | hears it | hears it |
+| The scroll bar | nothing | hears it |
+| The space below the last row drawn | nothing | hears it |
+
+The rule reports an override of `OnPointerWheelChanged`, or a handler the panel adds to itself, that writes a field or a
+property of the panel's own and leaves the turn unhandled. It follows the turn into the panel's own methods.
+
+It is silent where:
+
+- the turn is marked handled anywhere in the handler, or handed to code outside the panel or to a method that can be
+  overridden, any of which may mark it. A panel that zooms by Ctrl and notes the other turns in one handler is missed;
+- all that is written is null, `false` or a default, which clears a note and makes none;
+- the panel, or a base of it in the same project, adds a tunnelling handler of the wheel to anything but itself. One that
+  another type adds for it is not seen, and is a reason to suppress the finding.
+
+A panel that scrolls by the turn itself and marks it handled misses the bars too, and is not reported: nothing in it is
+misled, and its bars scroll by the presenter's own step. Of 20 different public panels that hear the wheel on themselves,
+the rule reports one, which moves its own position and leaves the turn to the `ScrollViewer` as well.
+
+Inert in a compilation that cannot name `Avalonia.Controls.Primitives.ILogicalScrollable`.
+
+What was measured is in
+[the entry on a wheel turn](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-wheel-turn-bubbles-through-an-ilogicalscrollable-panel-only-over-its-own-content-and-never-over-the-scroll-bars)
 of `docs/avalonia-gotchas.md`.
 
 ## Licence

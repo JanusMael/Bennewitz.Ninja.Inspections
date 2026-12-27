@@ -1,3 +1,4 @@
+# ⚠ rerun-dropped-macos.yml waits on this name, and never runs under another.
 name: CI
 
 # ⚠ A branch is checked by its pull request, and a push only on `main`. A push to every branch ran

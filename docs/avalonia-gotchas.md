@@ -878,6 +878,25 @@ Combined with `AutomationProperties.AccessibilityView="Raw"` on the inner glyph,
 
 ⭐ **A UIA dump reports `Name` by default, so `HelpText` looks absent unless you ask for it** — read `element.Current.HelpText` explicitly before concluding the annotation did not apply.
 
+**Where the announcement must differ from the text**, `HelpText` is not enough, since what is announced still begins with the text. A `TextBlock` of the application's own does it, with a peer that prefers the name:
+
+```csharp
+public sealed class NamedTextBlock : TextBlock
+{
+    protected override Type StyleKeyOverride => typeof(TextBlock);   // so styles for TextBlock still reach it
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(NamedTextBlock owner) : TextBlockAutomationPeer(owner)
+    {
+        protected override string? GetNameCore() =>
+            AutomationProperties.GetName(Owner) is { Length: > 0 } name ? name : base.GetNameCore();
+    }
+}
+```
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a window on Windows read through UI Automation, alike. With the text `Hello, Grace.` and the name `Greeting: Hello, Grace.`, a stock `TextBlock` gave the text and this one the name. With no name, or an empty one, it gave the text. A name set later was read as set, a style for `TextBlock` reached it, and it was in the control view and the content view. A screen reader itself was not tried.
+
 ---
 
 ### A `ContentControl` names itself with its content's raw text, the mnemonic underscore and any emoji included
@@ -1174,6 +1193,8 @@ Measured here on Avalonia 12.2.2 and .NET 10, headless on Windows under the Flue
 ⚠ **A tunnelling handler on the panel itself is no fix**: it heard what the override heard, and no more.
 
 ⚠ **Over the scroll bar, a turn left unhandled reaches the `ScrollViewer`'s handler twice**, the second time from the `ScrollContentPresenter`, so code that counts notches counts two. Marked handled, it came once.
+
+⭐ **Checked by [`BNCQ3009`](codequality.md#bncq3009)**, in Bennewitz.Ninja.CodeQuality: an override, or a handler the panel adds to itself, that sets something of the panel's own and leaves the turn unhandled, where the panel takes no turn as it tunnels through anything else. A panel that handles the turn itself is not reported.
 
 ### A `ScrollViewer` writes offsets back into an `ILogicalScrollable`, so not every offset write is the user
 

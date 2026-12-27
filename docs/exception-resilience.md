@@ -24,7 +24,9 @@ on a scheduler that wraps another, on a shared signal and on `SetAndRaise` were 
 systems and versions as those, twice on each, and alike. So were, later that day, those
 on two subscribers that edit one list, a step left off a `TestScheduler`, an `[ObservableProperty]`, a `static readonly` path and
 `ExtractToFile`, alike but for the counts the second gives, and the one on a reader that reads past
-what a poll saw. Every case installs handlers that print a line when
+what a poll saw. On 2026-12-26, on the same two systems, so were those on a poll disposed in the middle of its
+body, `TakeUntil` with `Repeat`, a decoder's `Fallback`, UTF-16's line ends, a shared `FileInfo`, a memory map and a `MemoryStream`'s
+overloads, twice on each, and alike but where an entry says otherwise. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -100,6 +102,8 @@ sample of each shape.
 | `CombineLatest` with an empty DynamicData cache | WRONG: nothing comes | none |
 | `SetAndRaise` over a type whose `Equals` compares a key | WRONG: the old object stays | none |
 | A handler still running as its subscription is disposed | ENDS (task pool: SILENT) | none |
+| A poll replaced by `Switch` in the middle of its body | WRONG: its news is lost, its state stays | none |
+| `TakeUntil(x).Repeat()` over a `RefCount` source, one subscriber | WRONG: built anew without end | none |
 | async void | ENDS | none |
 | An async lambda where a void delegate is expected | ENDS, or SILENT | none |
 | A task nobody awaits | SILENT until a GC; a loop in it DEAD | CS4014, only inside async methods |
@@ -130,7 +134,12 @@ sample of each shape.
 | `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
 | Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
 | A reader that reads past the length a poll took, or a poll that remembers what it never compared | WRONG: lines that are gone stay | none |
+| A `Fallback` set on a two-byte code page's decoder | WRONG: never asked, and an LF after half a letter goes | none |
+| UTF-16 told from bytes by its line ends | WRONG for Chinese and Czech | none |
 | `OrderBy` read more than once | WRONG: sorted each time | none |
+| One `FileInfo` asked from two threads | WRONG on Linux: a length of 0 | none |
+| A poll of a file's write time, where the file is mapped | WRONG: the change is missed | none |
+| Both `Read` overloads of a `MemoryStream` overridden | WRONG: a span read counted twice | none |
 | `ExtractToFile`, then a comparison of write times | WRONG: the time is the entry's | none |
 | A `FileSystemWatcher` handler | Windows: ENDS. Linux: DEAD, told only to `Error` | none |
 | A `FileSystemWatcher` on Linux with no inotify watch left | DEAD, told only to `Error` | none |
@@ -379,6 +388,27 @@ unobserved until a forced collection. The subscription had an `onError`, which w
 **Fix:** `ObserveOn` the UI scheduler ahead of a handler that reads what the view owns, and tear down on that thread:
 the read then runs before the teardown or not at all. The handler keeps its own try/catch.
 
+### A poll disposed in the middle of its body keeps what it wrote, and its news goes unheard
+
+**Symptom:** A watch that is replaced by another, as `Switch` does, misses a change now and then, for good.
+
+**Cause:** Disposing a recurring action does not end the one under way, as [the entry above](#disposing-a-subscription-does-not-wait-for-its-handler)
+says of a handler. What the old poll says goes to a disposed observer, but the "last seen" it writes stays written. The new
+poll starts from that and finds nothing changed.
+
+**Measured** on both systems, with the old poll held in its body while `Switch` moved to the new one, and a size that went from 10
+to 20:
+
+| "Last seen" is stored | Heard |
+|---|---|
+| before the change is told | **nothing** |
+| after it is told, and only by the watch that is still the current one | 20 |
+
+**Fix:** The second row. Better still, let the state travel with the message and never change in place.
+
+⚠ **Virtual time cannot show it:** a cancelled item on a `HistoricalScheduler` or a `TestScheduler` is not run at all. Hold the
+body with an event, or use a scheduler driven by hand that still runs an item after it was cancelled.
+
 ### `ObserveOn` a pool scheduler holds a thread for each subscription, idle or not
 
 **Symptom:** The process has a thread for every open document or row, most of them doing nothing.
@@ -477,6 +507,24 @@ The one that is nearly always there is the one that gets through review.
 
 **Fix:** Take the scheduler as a parameter, in every step that takes one, so that the test has one clock. Where a step has to
 stay on a real thread, wait with a limit for the state it brings about, and only then assert.
+
+### `TakeUntil(x).Repeat()` over a `RefCount` source goes round for ever with one subscriber
+
+**Symptom:** A shared source that restarts on a change works with two readers, tests included, and with one it pegs a core and shows
+nothing.
+
+**Cause:** With one subscriber the count falls to 0 between the end and the repeat, so the source is torn down and built anew. Where
+building it is what raises the change, that ends the new one as well.
+
+**Measured** on both systems, with a source that raises the change as it is built, stopped at 5,000:
+
+| Subscribers | Built, `Publish().RefCount()` | Built, `Replay(1).RefCount()` |
+|---|---|---|
+| the repeating one alone | **5,000, and no value came** | **5,000** |
+| the repeating one and another | 1 | 1 |
+
+**Fix:** Keep the source connected for as long as its owner lives, with `Publish()` or `Replay(1)` and one `Connect()`, or see that
+building it raises no change. Test it with one reader.
 
 ### `RetryWhen` over `Take(n)` ends the sequence as the last try starts, and no error reaches anyone
 
@@ -986,6 +1034,60 @@ characters were lost. With `detectEncodingFromByteOrderMarks: false`, both lines
 **Fix:** Pass `false` for any start but 0. It is the reading side of
 [the entry on a `StreamWriter` and the seek](#a-streamwriter-made-before-the-seek-writes-a-byte-order-mark-inside-the-file).
 
+### A decoder of a two-byte code page ignores the `Fallback` set on it
+
+**Symptom:** `decoder.Fallback = mine` compiles and reads back as set, and `mine` is never asked: a bad byte still comes out as `?`.
+The same line works for UTF-8.
+
+**Measured** on both systems, with the encodings of `CodePagesEncodingProvider`, decoding `A`, a lead byte with no second half, an LF and `B`:
+
+| Code page | A fallback set on the decoder | Came out | One set on a cloned `Encoding` |
+|---|---|---|---|
+| 936, 949, 950, 51949 | **never asked** | `A?B`, **the LF gone** | asked, with the lead byte and the LF |
+| 932, 20932 | **never asked** | `A・B`, **the LF gone** | asked, with the lead byte and the LF |
+| 54936 (GB18030) | **never asked** | `A?`, the LF, `B` | asked, with the lead byte |
+| 65001 (UTF-8) | asked | what the fallback gives, the LF, `B` | asked |
+
+874, 1250, 1252 and 1258 gave each byte a letter, so no fallback is asked of them.
+
+⚠ **Half a letter takes the byte after it along**, but for GB18030. A log line cut to a length in bytes is then joined to the next
+line, and a byte position counted back from the letters is one short from there on.
+
+**Fix:** Set it on the encoding, then take the decoder. To keep the LF, let the fallback give a plain second byte back as a letter of
+its own, where `bytesUnknown is [_, < 0x80]`:
+
+```csharp
+Encoding own = (Encoding)encoding.Clone();
+own.DecoderFallback = mine;
+Decoder decoder = own.GetDecoder();
+```
+
+Test it with a lead byte of the page in hand: `D6` is a letter by itself in 932.
+
+### Counting line ends does not tell UTF-16 from bytes
+
+**Symptom:** A log in UTF-16 with no byte order mark is read as one-byte text, but only in some languages.
+
+**Cause:** A rule that weighs `0A 00` pairs against every other `0A` or `0D` at the same place in a letter is beaten by ordinary text.
+U+4E0D and U+4E0A, both very common in Chinese, and U+010D in Czech, hold one of those bytes, and a line has more of them than ends.
+
+**Measured** on both systems, on 20 lines of each, in both byte orders:
+
+| Text | That rule sees UTF-16 | The rule below does |
+|---|---|---|
+| English | yes | yes |
+| Chinese with U+4E0D and U+4E0A | **no** | yes |
+| Czech with U+010D | **no** | yes |
+| One-byte text with noughts after each line | **yes, wrongly** | no |
+
+**Fix:** Count a line end only where the letters on both sides of it are not nought, and count against it only a `0A` or a `0D` at the
+other place in the letter.
+
+⚠ **It is still a guess.** One-byte lines with a single nought before and after each were taken for UTF-16 by both rules: `00 0A`
+between two other bytes is a line end in one reading and a nought and a line end in the other. A byte order mark, or a setting, is no guess.
+
+⚠ A test with English text alone passes the wrong rule.
+
 ### Following a file with `ReadLine` splits a line that is still being written
 
 **Symptom:** A log viewer shows a line in two halves, or an empty line that is not in the file.
@@ -1029,6 +1131,9 @@ a real writer of 150 entries, twice on each system:
 **Fix:** What is remembered is never newer than what was compared, and no reader keeps anything beyond the length the poll took.
 Read the bytes to remember before comparing, and hand the poll's length to every reader. A line that ends after that length is
 an unfinished one: read it again with the next poll.
+
+A notice made anew is the first mistake by another road: one held back by a pause, and built on resuming from the file's size at that
+moment, covers a part no poll compared. Pass on what the poll found.
 
 ⚠ **A stress run does not prove the fix**, as the third row shows, and virtual time cannot show either mistake, since nothing is
 written between two reads there. Give the code a source whose content changes just before its n-th read, for each n. Compare
@@ -1145,6 +1250,61 @@ holding six others, and a file written into each:
 
 **Fix:** Subscribe to `Error` before turning the watcher on, log it, and fall back to a poll. Catch the `IOException` around
 turning it on as well. A watcher that has raised `Error` may still be hearing some of its folders.
+
+### One `FileInfo` asked from two threads gives a length of 0, on Linux
+
+**Symptom:** A file that never changes is said, now and then, to be empty or cut short.
+
+**Cause:** A `FileInfo` keeps what its last look found, and is not safe to share between threads. `Refresh()` drops that, so another
+thread that asks in between reads a length of 0, with no exception.
+
+**Measured** on a file of 1,000 bytes that never changed, while a second thread called `Refresh()` in a loop, twice on each system:
+
+| The first thread | Wrong lengths of 200,000, Linux | Windows |
+|---|---|---|
+| calls `Refresh()`, then `Length` | **9,515, 8,224**, each 0 | 0, 0 |
+| calls `Length` alone | **192,696, 192,951**, each 0 | 0, 0 |
+| makes a `FileInfo` for each look | 0, 0 | 0, 0 |
+
+With a lock around the one `FileInfo`, 0 of 20,000 on both. `Exists`, read after each `Length`, was right every time.
+
+**Fix:** Make a new `FileInfo(path)` for each look.
+
+### A write through a memory map moves a file's write time late, or never
+
+**Symptom:** A watcher that polls a file's length and its last write time misses what a program writes into a file it has mapped. The
+length does not move either, where the program made the file longer ahead.
+
+**Measured** with `MemoryMappedFile` and four single-byte writes to one page, 1.2 s apart, each read by another handle within 0.2 s:
+
+| | Windows (NTFS) | Linux, ext4 | Linux, tmpfs |
+|---|---|---|---|
+| the first write | **stands still** | moves | moves |
+| the three after it | **stand still** | **stand still** | **stand still** |
+| a write after `Flush()` | **stands still** | moves | **stands still** |
+| 10 s after the map and the file were closed | **stands still** | no further move | no further move |
+
+So on Windows the time never told of any of it. On Linux it moves when a clean page is first written to, and not again until that
+page has been written back to a disk, which tmpfs has none of.
+
+**Fix:** Compare the content of a file that may be mapped, whatever its time says. One that ends in several noughts, so with room left
+for more, is a likely one.
+
+### Overriding both `Read` overloads of a `MemoryStream` counts each span read twice
+
+**Symptom:** A test's stream that adds up what is read says 20 for a read of 10.
+
+**Cause:** In a type derived from `MemoryStream`, `Read(Span<byte>)` goes to the virtual `Read(byte[], int, int)`, so each override counts it.
+
+**Measured** on both systems, reading 10 bytes:
+
+| Overridden | `Read(Span)` | `Read(byte[], …)` | `ReadExactly` | `ReadAsync(Memory)` |
+|---|---|---|---|---|
+| both | **20** | 10 | **20** | 10 |
+| the array overload alone | 10 | 10 | 10 | 10 |
+| the span overload alone | 10 | **0** | 10 | **0** |
+
+**Fix:** Override the array overload alone.
 
 ### `ExtractToFile` gives the file the entry's time, not the time it was written
 
