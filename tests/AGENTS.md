@@ -139,7 +139,7 @@ executable that is never packed.
 | `CodeQuality.Tests/Mutations/bncq3002.json` | `BNCQ3002`'s mutation set, by `plans/00010`, run with `mutate --swap src/CodeQuality/CodeQuality.csproj`; no test reads it |
 | `CodeQuality.Tests/Mutations/bncq1012.json` | `BNCQ1012`'s mutation set, by `plans/00014`, run the same way; no test reads it |
 | `CodeQuality.Tests/Mutations/bncq3004.json`, `bncq3005.json`, `bncq3006.json` | `BNCQ3004`'s, `BNCQ3005`'s and `BNCQ3006`'s mutation sets, by `plans/00015`, run the same way; no test reads them |
-| `CodeQuality.Tests/Mutations/bncq3008.json` | `BNCQ3008`'s mutation set, run the same way; no test reads it |
+| `CodeQuality.Tests/Mutations/bncq3008.json`, `bncq3009.json` | `BNCQ3008`'s and `BNCQ3009`'s mutation sets, run the same way; no test reads them |
 | `CodeQuality.Tests/Mutations/bncq1011.json`, `bncq3003.json` | `BNCQ1011`'s and `BNCQ3003`'s mutation sets, by `plans/00013`, run the same way; no test reads them |
 | `CodeQuality.Tests/Mutations/bncq1013.json` | `BNCQ1013`'s mutation set, by `plans/00017`, run the same way; no test reads it. `RunStateTests` builds its sources as a console app, with a stand-in `AppMain` named as AppServices' is and the real Serilog `LoggingReferences` brings |
 | `CodeQuality.Tests/Mutations/bncq3007.json` | `BNCQ3007`'s mutation set, by `plans/00019`, run the same way; no test reads it |

@@ -1,0 +1,217 @@
+{
+  // BNCQ3009's own set: the gate shut and open, each way of hearing the wheel and each write left unread, each thing
+  // that may mark the turn handled ignored, each limit on what counts as a note, each limit on the cure, the message,
+  // and a control. The default is held by the build, which refuses one AnalyzerReleases.Unshipped.md does not say.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3009.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ScrolledPanelWheelTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            ? new Scope(scrollable, element, turn)\n            : null;",
+      "new": "            ? (turn.Name.Length > 0 ? null : new Scope(scrollable, element, turn))\n            : null;",
+      "killer": "An_override_fires_at_its_name"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            ? new Scope(scrollable, element, turn)\n            : null;",
+      "new": "            ? new Scope(scrollable, element, turn)\n            : new Scope(compilation.ObjectType, compilation.ObjectType, compilation.ObjectType);",
+      "killer": "Without_Avalonia_the_rule_registers_nothing"
+    },
+    {
+      "name": "a type that does not scroll logically is read",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "if (type.TypeKind != TypeKind.Class || !type.AllInterfaces.Contains(scope.Scrollable, SymbolEqualityComparer.Default))",
+      "new": "if (type.TypeKind != TypeKind.Class)",
+      "killer": "What_does_not_scroll_logically_or_hears_another_is_silent"
+    },
+    {
+      "name": "the event is unread",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "if (assignment.Adds\n",
+      "new": "if (!assignment.Adds\n",
+      "killer": "A_handler_on_the_type_itself_fires_in_each_spelling"
+    },
+    {
+      "name": "another control's event is the type's own",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "                    && IsItself(reference.Instance)\n                    && HandlerIn(assignment.HandlerValue)",
+      "new": "                    && HandlerIn(assignment.HandlerValue)",
+      "killer": "What_does_not_scroll_logically_or_hears_another_is_silent"
+    },
+    {
+      "name": "AddHandler on another control is the type's own",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "return IsItself(call.Instance) && Names(call.Arguments, scope);",
+      "new": "return Names(call.Arguments, scope);",
+      "killer": "What_does_not_scroll_logically_or_hears_another_is_silent"
+    },
+    {
+      "name": "a class handler is unread",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "case \"AddClassHandler\":",
+      "new": "case \"AddClassHandlerNever\":",
+      "killer": "A_handler_on_the_type_itself_fires_in_each_spelling"
+    },
+    {
+      "name": "a disposable handler is unread",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "case \"AddDisposableHandler\":",
+      "new": "case \"AddDisposableHandlerNever\":",
+      "killer": "A_handler_on_the_type_itself_fires_in_each_spelling"
+    },
+    {
+      "name": "a step up or down is no write",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": ", OperationKind.CoalesceAssignment, OperationKind.Increment, OperationKind.Decrement);",
+      "new": ", OperationKind.CoalesceAssignment);",
+      "killer": "Each_way_of_keeping_a_note_fires"
+    },
+    {
+      "name": "a coalescing write is no write",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment,",
+      "new": "OperationKind.CompoundAssignment,",
+      "killer": "Each_way_of_keeping_a_note_fires"
+    },
+    {
+      "name": "a compound write is no write",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "OperationKind.SimpleAssignment, OperationKind.CompoundAssignment,",
+      "new": "OperationKind.SimpleAssignment,",
+      "killer": "Each_way_of_keeping_a_note_fires"
+    },
+    {
+      "name": "Handled is not read",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            body.MayHandle |= !IsCleared(value);\n            return;",
+      "new": "            return;",
+      "killer": "A_turn_that_is_or_may_be_marked_handled_is_silent"
+    },
+    {
+      "name": "leaving the turn unhandled in words counts as handling it",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "body.MayHandle |= !IsCleared(value);",
+      "new": "body.MayHandle = true;",
+      "killer": "Each_way_of_keeping_a_note_fires"
+    },
+    {
+      "name": "a method the turn is handed to is not followed",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            body.Calls.Add(method);",
+      "new": "            _ = method;",
+      "killer": "Each_way_of_keeping_a_note_fires"
+    },
+    {
+      "name": "code the turn is handed to never handles it",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "        else if (whole)",
+      "new": "        else if (whole && !part)",
+      "killer": "A_turn_that_is_or_may_be_marked_handled_is_silent"
+    },
+    {
+      "name": "a method that can be overridden is read as written",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "&& !method.IsVirtual && !method.IsAbstract && !method.IsOverride);\n        if (own)",
+      "new": ");\n        if (own)",
+      "killer": "A_turn_that_is_or_may_be_marked_handled_is_silent"
+    },
+    {
+      "name": "the framework's own override may handle the turn",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "if (method.Name == \"OnPointerWheelChanged\" && SymbolEqualityComparer",
+      "new": "if (method.Name == \"OnPointerWheelChangedNever\" && SymbolEqualityComparer",
+      "killer": "An_override_fires_at_its_name"
+    },
+    {
+      "name": "a note cleared is a note made",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "if (!IsCleared(value) && (IsItself(",
+      "new": "if ((IsItself(",
+      "killer": "A_handler_that_keeps_nothing_is_silent"
+    },
+    {
+      "name": "another object's state is the type's own",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "(IsItself(reference.Instance) || IsParameterOf(reference.Instance, type))",
+      "new": "(reference.Instance is not null)",
+      "killer": "A_handler_that_keeps_nothing_is_silent"
+    },
+    {
+      "name": "a class handler's own parameter is not the type",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "(IsItself(reference.Instance) || IsParameterOf(reference.Instance, type))",
+      "new": "IsItself(reference.Instance)",
+      "killer": "Tunnelling_on_the_type_itself_is_no_cure"
+    },
+    {
+      "name": "what a lambda writes later is written now",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "                case IAnonymousFunctionOperation lambda:\n                    return lambda.Symbol;\n                case ILocal",
+      "new": "                case ILocal",
+      "killer": "A_handler_that_keeps_nothing_is_silent"
+    },
+    {
+      "name": "no cure is read",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "&& !(cured ??= IsCured(type, end.CancellationToken))",
+      "new": "&& !(cured ??= false)",
+      "killer": "Tunnelling_on_the_scroll_viewer_is_silent"
+    },
+    {
+      "name": "any route is a cure",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            && Mentions(call.ArgumentList, \"Tunnel\");",
+      "new": "            ;",
+      "killer": "What_does_not_tunnel_or_is_not_the_wheel_is_no_cure"
+    },
+    {
+      "name": "any event is a cure",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "            && Mentions(call, RoutedEvent)\n",
+      "new": "",
+      "killer": "What_does_not_tunnel_or_is_not_the_wheel_is_no_cure"
+    },
+    {
+      "name": "a base's cure is not read",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)\n        {\n            foreach (SyntaxReference",
+      "new": "for (INamedTypeSymbol? current = type; current is not null; current = null)\n        {\n            foreach (SyntaxReference",
+      "killer": "A_base_type_that_tunnels_cures_the_types_derived_from_it"
+    },
+    {
+      "name": "a cure in the type's other half is not read",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "foreach (SyntaxReference declaration in current.DeclaringSyntaxReferences)",
+      "new": "foreach (SyntaxReference declaration in System.Linq.Enumerable.Take(current.DeclaringSyntaxReferences, 1))",
+      "killer": "A_cure_in_the_types_other_half_counts"
+    },
+    {
+      "name": "a class handler for the type itself is a cure",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "        return !forItself\n            && name",
+      "new": "        return name",
+      "killer": "Tunnelling_on_the_type_itself_is_no_cure"
+    },
+    {
+      "name": "the message names no fix",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "handler, RoutingStrategies.Tunnel), and mark it handled.\",\n        Catalog",
+      "new": "handler), and mark it handled.\",\n        Catalog",
+      "killer": "The_message_names_the_type_and_the_fix"
+    },
+    {
+      "name": "control: a remark's word",
+      "file": "src/CodeQuality/Rules/ScrolledPanelWheelAnalyzer.cs",
+      "old": "⛔ <b>Inert where Avalonia is not referenced.</b>",
+      "new": "⛔ <b>Inert where Avalonia is not there.</b>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
