@@ -878,6 +878,25 @@ Combined with `AutomationProperties.AccessibilityView="Raw"` on the inner glyph,
 
 ⭐ **A UIA dump reports `Name` by default, so `HelpText` looks absent unless you ask for it** — read `element.Current.HelpText` explicitly before concluding the annotation did not apply.
 
+**Where the announcement must differ from the text**, `HelpText` is not enough, since what is announced still begins with the text. A `TextBlock` of the application's own does it, with a peer that prefers the name:
+
+```csharp
+public sealed class NamedTextBlock : TextBlock
+{
+    protected override Type StyleKeyOverride => typeof(TextBlock);   // so styles for TextBlock still reach it
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(NamedTextBlock owner) : TextBlockAutomationPeer(owner)
+    {
+        protected override string? GetNameCore() =>
+            AutomationProperties.GetName(Owner) is { Length: > 0 } name ? name : base.GetNameCore();
+    }
+}
+```
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a window on Windows read through UI Automation, alike. With the text `Hello, Grace.` and the name `Greeting: Hello, Grace.`, a stock `TextBlock` gave the text and this one the name. With no name, or an empty one, it gave the text. A name set later was read as set, a style for `TextBlock` reached it, and it was in the control view and the content view. A screen reader itself was not tried.
+
 ---
 
 ### A `ContentControl` names itself with its content's raw text, the mnemonic underscore and any emoji included
