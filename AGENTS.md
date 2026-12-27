@@ -121,6 +121,9 @@ family's own section adds its steps.
 
 **Avalonia and drivable-UI lessons** for the whole family of repositories live here, in
 `docs/avalonia-gotchas.md` and `docs/ai-drivable-ui.md`; XamlQuality's section says how they are kept.
+A gotcha, a trap or a correction for another of the family's lists goes to the session of
+Bennewitz.Ninja.Templates by message, with the versions and the measurement or source behind it. That
+session passes it on to its list.
 
 **Every change:** update `PROGRESS.md` in the same commit. Commits are Conventional Commits.
 
