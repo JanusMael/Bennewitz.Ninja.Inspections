@@ -1175,6 +1175,8 @@ Measured here on Avalonia 12.2.2 and .NET 10, headless on Windows under the Flue
 
 ⚠ **Over the scroll bar, a turn left unhandled reaches the `ScrollViewer`'s handler twice**, the second time from the `ScrollContentPresenter`, so code that counts notches counts two. Marked handled, it came once.
 
+⭐ **Checked by [`BNCQ3009`](codequality.md#bncq3009)**, in Bennewitz.Ninja.CodeQuality: an override, or a handler the panel adds to itself, that sets something of the panel's own and leaves the turn unhandled, where the panel takes no turn as it tunnels through anything else. A panel that handles the turn itself is not reported.
+
 ### A `ScrollViewer` writes offsets back into an `ILogicalScrollable`, so not every offset write is the user
 
 **Symptom:** A panel that reads every write of its `Offset` as the user scrolling acts on its own echoes and on the framework's coercions.
