@@ -1,7 +1,12 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- ⛔ Off, because this repository publishes packages. With it on, `dotnet pack` lists every
+         package pinned here that a project only reaches through another as a dependency of its own,
+         and a published version's dependencies can never be corrected. A version below therefore
+         applies only to a project that references the package: to raise one that arrives through
+         another package, reference it in the project that needs it. -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup Label="Versioning">
@@ -74,10 +79,10 @@
     <!-- The rules for analyzer authors (RS****). Build-time only; the newest is fine. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
-    <!-- ⛔ Pinned through transitive pinning, for CodeQuality's tests alone: Analyzer.Testing 1.1.4
+    <!-- ⛔ Referenced by CodeQuality's tests alone, for its version: Analyzer.Testing 1.1.4
          reaches it through NuGet.Packaging 7.0.3 at 9.0.6, which GHSA-2fmv-rv2c-59x7 (moderate) and
          GHSA-846f-f764-76mx (high), both published 2026-10-13, make a restore error here. Both are
-         patched in 10.0.13. Remove the pin when Analyzer.Testing brings a patched one itself. -->
+         patched in 10.0.13. Remove the pin and the reference when Analyzer.Testing brings a patched one itself. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
