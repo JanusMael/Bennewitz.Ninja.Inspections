@@ -51,8 +51,11 @@ is the runbook. Whether a family has anything to release is in its section below
 request as well, so each pull request asked for two macOS runners. Of the 60 runs before the change, 15 lost
 `build (macos-latest)` with no step run, GitHub's "not acquired by Runner of type hosted" after 15 minutes: 7 on
 branch pushes, 3 on pull requests and 5 on `main`. Pushes now run on `main` alone, as Templates' `ci.yml` has it. That
-removes the 7; the shortage itself is GitHub's, so a pull request or `main` may still lose the job, and
-`gh run rerun <id> --failed` runs it again.
+removes the 7; the shortage itself is GitHub's, so a pull request or `main` may still lose the job. **Since
+2026-12-26, by the developer's decision that day, `rerun-dropped-macos.yml` runs such a job again, once**: only where
+nothing but `build (macos-latest)` failed, and it was cancelled with no step run. Its script was run on ten past runs,
+four of them drops, and seven made-up ones, with the call that reruns stubbed: it chose the drops alone, and left two
+real macOS failures. A second drop stays red, and `gh run rerun <id> --failed` runs it again by hand.
 
 **Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
 `release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
@@ -607,7 +610,7 @@ documents, by the developer's decision of 2026-10-12.
 | 2026-12-24 | ClaudeForge | `BNCQ3007`'s report on it is a false one, since the type it hands the bounds to also takes the state and drops what is under 500 ms old; and what the X11 figure in that rule's section covers | The report stands: run on its `ed691d34` with `2026.4.1224`, and the same two designs were measured wrong on X11 in the port. The rule's section says so now. The answer waits on the developer's approval of its text |
 | 2026-12-24 | Templates | Eight lessons, by its `plans/00017`: five for `docs/avalonia-gotchas.md`, on an async lambda given to `Dispatch`, `MaxHeight` on a template's root, a converter's themed brush, `TrimMode=link` and the build's telemetry collector; three for `docs/exception-resilience.md`, on an equal assignment to an `[ObservableProperty]`, a `static readonly` path and `ExtractToFile`'s write time. Later, by the same plan's step 4, dividing the gotchas into a root and files | In one pull request with the two traps of 2026-12-25 below, each measured here but one. Six hold as sent. An async lambda given to `Dispatch` is worse than told: what follows its first `await` never runs. **The one on trimming is out of date**: Avalonia marks `Avalonia.DesignerSupport` trimmable from 12.2.0, so `partial` needs no entry there, and `TrimMode=link` was read by a UI Automation client with no fault on 12.1.6 and 12.2.2, the COM interop behind the issue it cites having been replaced in 2024; the entry says both. The telemetry collector was not run here, since running it sends data about this machine, and its entry says so. The first is a rule candidate, which waits on the developer. Dividing the gotchas is still to come, and the outcome waits on the developer's approval of its text |
 | 2026-12-25 | One of our WPF-to-Avalonia ports, through Templates | Four traps with the program behind them, one of DynamicData and three of System.Reactive: `SetAndRaise` over a type equal by a key, a signal shared by `Publish`, `ObserveOn(Scheduler.Default)`'s thread for each subscription, and a scheduler that wraps another | Each measured here by a program of our own on Windows and Linux, and all four hold. Three gained by it: `TaskPoolScheduler` holds the threads too; the cure the sender had not measured, handing the action the wrapper, holds; and a wrapper with a try/catch that does not lets the process end on the fifth item of a burst. The sender's candidate rule, `SetAndRaise` over a type with an `Equals` of its own, goes to the developer. In the same change, the document's analyzer column, written as "none" for the entries of 2026-12-24 before it was run, was run: `CA1849` reports one of them |
-| 2026-12-25 | One of our WPF-to-Avalonia ports, through Templates | A candidate CodeQuality rule: `x?.Text.Should().Be("a")` asserts nothing where `x` is null, since `?.` skips the rest of the chain, so the test passes. Five such checks in two of its test projects, and one in chisel's | Open: it waits on the developer, who decides whether it goes on the rule backlog. Not reproduced here yet. A rule tied to the name `Should` would miss an asserting extension of another name |
+| 2026-12-25 | One of our WPF-to-Avalonia ports, through Templates | A candidate CodeQuality rule: `x?.Text.Should().Be("a")` asserts nothing where `x` is null, since `?.` skips the rest of the chain, so the test passes. Five such checks in two of its test projects, and one in chisel's | On the rule backlog below, by the developer's decision of 2026-12-26. Not reproduced here yet. A rule tied to the name `Should` would miss an asserting extension of another name |
 | 2026-12-25 | One of our WPF-to-Avalonia ports, through Templates | Two more traps: two subscribers that each edit one `SourceList` show the state in between, and a `TestScheduler` drives only what was given it | Both measured here on Windows and Linux, and both hold. Two gained by it: with the subscribers in the other order the placeholder is lost for good, and how often a step left on a real thread is there in time goes by the step, from never to 196 of 200, while a wait of 5 s is not enough where the pool is taken |
 | 2026-12-25 | One of our WPF-to-Avalonia ports, through Templates | One more trap: a poll of a growing file, and readers that read further than the poll looked, miss a write in between and never recover | Measured here on Windows and Linux, and it holds. Gained by it: every order of four writes among the polls' steps, which shows that each of the two mistakes is enough by itself, where the sender's stress run could show only one; and that the sender's rule leaves none of the 5,985 wrong. In the same change, the gotchas entry on a wheel turn is measured here, on 12.2.2, with two cautions it lacked |
 | 2026-12-25 | One of our WPF-to-Avalonia ports, three messages through Templates | Eight traps, all met in following a growing file but the last: one `FileInfo` asked from two threads, a poll disposed in its body, a notice made anew after a pause, `TakeUntil` and `Repeat` over a `RefCount` source, UTF-16 told by its line ends, a decoder's `Fallback` ignored, a memory map's write time, and a `MemoryStream` with both `Read` overloads overridden | In `docs/exception-resilience.md`, the third as a paragraph of the entry on a poll. Seven measured here on Windows and Linux, and all hold; the third is by reasoning. Gained by it: the shared `FileInfo` goes wrong on Linux alone; on Windows a mapped file's time had not moved 10 s after the file was closed; GB18030 keeps the LF that the other two-byte pages lose; and the sender's better rule for UTF-16 still takes one-byte lines with one nought at each side for it |
@@ -625,7 +628,7 @@ click where it draws nothing, from the gotchas entry on a row whose `Background`
 written as `BNXQ1010`, by the developer's decision of 2026-09-28. The five that read markup alone are `BNXQ1012` to `BNXQ1016`,
 and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all written on 2026-12-15. `BNXQ1022`, which reads markup alone, was written on 2026-12-16,
 by the developer's decision that day. The four candidates and two changes to `BNCQ1007` the developer put here on
-2026-12-23 were written on 2026-12-24, as `BNCQ1016` to `BNCQ1019`, under *CodeQuality* below. Two candidates are open:
+2026-12-23 were written on 2026-12-24, as `BNCQ1016` to `BNCQ1019`, under *CodeQuality* below. Seven candidates are open, five of them put here by the developer on 2026-12-26:
 
 - **An `ILogicalScrollable` that hears the wheel by bubbling:** a type implementing `ILogicalScrollable` that
   overrides `OnPointerWheelChanged`, or handles `PointerWheelChanged` on itself, with no handler added with
@@ -639,7 +642,10 @@ by the developer's decision that day. The four candidates and two changes to `BN
   a type has no other reason to implement it. A
   CodeQuality rule, reading source. ClaudeForge, DiffView and ScopedEditors implement no `ILogicalScrollable`, so it
   would report nothing on them today. **To be written, by the developer's decision of 2026-12-24**, in a pull request of
-  its own and for a release after `2026.4.1224`. No id until it is written.
+  its own and for a release after `2026.4.1224`. **Narrowed by the developer on 2026-12-26** to a type that keeps
+  something of the turn and does not mark it handled. A draft of the rule as first agreed was run on 25 public files that
+  declare such a type: it reported 20 different panels, of which 7 scroll by the turn themselves and 13 are harmless, a
+  zoom by Ctrl, a tooltip cleared, an empty override. No id until it is written.
 - **A window's bounds read as it closes, with no test of its state:** a handler of `Closing`, or an override of
   `OnClosing`, that keeps the window's `Position` and its size and reads no `WindowState`. Measured on Avalonia 12.1.3 on
   Win32 on 2026-12-16: closing a maximised window stored the maximised bounds 9 of 9. Left out of `BNCQ3007` by plan
@@ -648,6 +654,18 @@ by the developer's decision that day. The four candidates and two changes to `BN
   `WindowBoundsReader`'s following of a value would serve. **Searched for first, by the developer's decision of
   2026-12-24**: public Avalonia applications are searched for the pattern, and the developer decides with the count and
   the false reports in hand. No id until it is written.
+- **An async lambda given to `HeadlessUnitTestSession.Dispatch`**, whose body after the first `await` never runs, so the
+  test passes whatever it asserts: the gotchas entry on it. A CodeQuality rule.
+- **A `?.` before an assertion**, as in `x?.Text.Should().Be("a")`, which asserts nothing where `x` is null: the request
+  of 2026-12-25 above. A CodeQuality rule. One tied to the name `Should` would miss an assertion of another name.
+- **A view that calls `AvaloniaXamlLoader.Load(this)` and has named controls**, whose fields all stay null: the gotchas
+  entry on it. The names are in markup and the call in code, so which family takes it is open.
+- **A `{Binding}` on a plain CLR property of type `object`**, which holds the binding and not the value: the gotchas entry
+  on it. An XamlQuality rule that reads the compiled type, as `BNXQ1018` does.
+- **A `System.Threading.Timer` that nothing keeps**, which may be collected and then never fires: the entry in
+  `docs/exception-resilience.md`. A CodeQuality rule.
+
+Each of the five is run on real code before it is finished, as the wheel's was, and has no id until it is written.
 
 **Not a rule, kept here:** the contrast check scoring a translucent stroke over both its grounds. A `Border`'s
 stroke lies half over its own `Background` and half over what is beneath the border, as the entry on such a stroke in
