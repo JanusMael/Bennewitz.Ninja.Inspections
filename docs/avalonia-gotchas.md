@@ -82,6 +82,16 @@ This one is GOOD — it's how the nav-tree icon column hides on sub-items withou
            Width="18" />
 ```
 
+### A height or a width of `Auto` does not build, and `NaN` is what says it
+
+**Symptom:** `Height="Auto"` on a control, or a style's setter with `Value="Auto"`, fails to build with `AVLN1000: The input string 'Auto' was not in a correct format.`
+
+**Cause:** `Width` and `Height` are plain numbers whose default, `NaN`, means "as the content asks". `Auto` belongs to a `Grid`'s row and column definitions, not to a control's size.
+
+**Fix:** Leave the property out. Where a style must undo a size another style gives, set it to `NaN`: a `Border` styled 40 high went back to its content's 17.
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a build on Windows, and headless through the runtime loader on Windows and Linux, alike.
+
 ### A hidden control keeps the `Bounds` it was last arranged at, and so does every child of a hidden parent
 
 **Symptom:** A check that walks `GetVisualDescendants()` and reads each control's `Bounds`, such as a detector for controls that overflow their parent, reports a hidden control where it used to be. A bar centred while the window was 1000 wide, then hidden, is reported at `425..575` inside a parent 480 wide once the window is resized.
@@ -373,6 +383,38 @@ Measured on Avalonia 12.1.3, not reproduced here: of 108 characters tried in `Bo
 
 ⭐ **Checked by [`BNXQ1014`](../README.md#rules)**, for a class markup sets: one no selector can name. A control takes it without a word, since `Classes` refuses only a name that starts with `:`. Measured here for the rule on 12.1.3: `scope/a`, `a.b`, `a:b`, `2col`, `-wide`, `a#b` and `a+b` were each set, and none was picked by a selector that spells it. A class added in code, and the selector itself, are outside its reach.
 
+### After an attached property, a selector takes no further `[`, unless a class or `:is()` stands between
+
+**Symptom:** A style for a control with two attached properties set, `Border[(a|Own.Flag)=True][(a|Own.Other)=True]`, fails to build with `AVLN2201: Unable to parse selector: Expected an identifier, got '['`. Two plain properties in a row, `Border[IsEnabled=True][IsVisible=True]`, build.
+
+**Cause:** Read in the source at 12.2.2: after a type, a class, a name, `:is()` or a plain property, the parser looks for a `[`; after an attached property, or a `:not()`, it does not, and reads the `[` as the start of a type's name (`SelectorGrammar`, `ParseAttachedProperty` returning `State.Middle` where `ParseProperty` returns `State.CanHaveType`). So it is not two attached properties that are refused but anything in `[` after one.
+
+**Fix:** Any of these:
+
+- Put the attached property last: `Border[IsEnabled=True][(a|Own.Flag)=True]`.
+- Put an `:is()` of the type, which changes nothing else, or a class the control has, between two: `Border[(a|Own.Flag)=True]:is(Border)[(a|Own.Other)=True]`.
+- Nest one style in the other: `^[(a|Own.Other)=True]` inside `Border[(a|Own.Flag)=True]`.
+
+⚠ **The parentheses go round the owner and the property**, `[(a|Own.Flag)=True]`. `[(a|Own).Flag=True]` is refused with "Expected '.', got ')'", and `[a|Own.Flag=True]` with "Expected '=', got '|'".
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a build on Windows, and headless through the runtime loader on Windows and Linux, alike: each selector of the fix picked exactly the controls with the properties it names.
+
+### Text whose `Foreground` is null is not drawn: null does not mean "inherit"
+
+**Symptom:** A text disappears, while its layout, its automation name and its `Text` are as they should be. Its `Foreground`, or its `Run`'s, comes from a converter that returns null to say "no colour of its own".
+
+**Cause:** Null is a value, and a value set on the element outranks the one it would inherit. A run of text with no brush is not drawn. The two other answers a converter may give do not say "inherit" either, except one of them in one place:
+
+| What the converter returns | Bound on the element | Bound in a style's setter |
+|---|---|---|
+| null | nothing drawn | nothing drawn |
+| `AvaloniaProperty.UnsetValue` | the property's default, black | black |
+| `BindingOperations.DoNothing` | the inherited colour, where the binding had given none before | black |
+
+**Fix:** Leave the property unset where the text is to inherit: put the setter in a style that a class picks, and set the class only where there is a colour. Or say the colour outright, with `TargetNullValue` where the converter returns null and `FallbackValue` where it returns `UnsetValue`. `TargetNullValue` does nothing for an `UnsetValue`.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike, on a `TextBlock` and on a `Run`, under a parent whose ink is yellow: with nothing set, 919 pixels of ink on Windows and 929 on Linux; with null, 0 on both; in each cell above, the colour it names.
+
 ### A style added to the application while a text is shown takes its `Run`s' styles away for good
 
 **Symptom:** A `Run` coloured by a style, through its class, falls back to its text's colour once a style is added to `Application.Styles` while the text is shown. It stays that way, through a change of theme too, until the text is built again.
@@ -430,6 +472,24 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, the cause 
 ⚠ **A `ToggleButton` style does not reach a `CheckBox`, and a check box's ring adorns its template's focus target.** A type selector matches the exact type, as the entry on a `ListBox` bound to `ItemsSource` says, so `Selector="ToggleButton"` never reaches a `CheckBox`, which then draws the adorner layer's default ring, the theme's. Measured: the check boxes drew Semi's ring in every state, never the checked ring the application's `ToggleButton` style gives its toggles. Read, not measured: `Control.OnGotFocus` adorns `GetTemplateFocusTarget()` (`Control.cs`, lines 392 to 422), and Semi marks a `CheckBox`'s `PART_GlyphPanel` with `TemplatedControl.IsTemplateFocusTarget`, so a ring template that binds to properties of the element it adorns, as the fix in the entry above does, reads them from that panel and not from the `CheckBox`.
 
 ⭐ **Checked by [`BNXQ1016`](../README.md#rules)**: an adorner's root whose left or top margin is negative. Measured here for the rule on 12.1.3, headless under Simple, a ring around a 40 px control in an ancestor that clips 4 px outside it: with `Margin="-4"` on the root only the left and top edges were drawn; with the margin on a child of a `Panel`, with `AdornerLayer.IsClipEnabled="False"`, with `Margin="0,0,-4,-4"` and with `Margin="4"`, all four were. A 10 px badge aligned to a corner with a margin of -4 over it was drawn whole, so a root aligned or sized that way is named in `Skipped`. A margin the root's theme gives it, as Fluent's default ring takes one from a resource, is not decided.
+
+### An adorner added to the layer by hand outlives its control, and any adorner is still drawn over a control that is hidden
+
+**Symptom:** An overlay put on a control, a badge or a highlight, stays on the screen when the control, or a panel around it, is hidden. And one added with `AdornerLayer.GetAdornerLayer(control).Children.Add(adorner)` stays in the layer once the control is gone from the window, where `IsEffectivelyVisible` answers true for it.
+
+**Cause:** Read in the source at 12.2.2: the layer lays an adorner out by the adorned control's bounds and position and never asks whether that control is visible. A hidden control keeps [the bounds it was last arranged at](#a-hidden-control-keeps-the-bounds-it-was-last-arranged-at-and-so-does-every-child-of-a-hidden-parent). For a control that has left the window there is no position, so the adorner is drawn at a scale of nothing, but it is still a child of the layer, and it holds the control.
+
+**Fix:** Give the adorner with `AdornerLayer.SetAdorner(control, adorner)`, or `AdornerLayer.Adorner` in markup, which adds it as the control enters the window and takes it out as it leaves. Whoever adds one to `Children` takes it out. For a control that may be hidden, bind the adorner's `IsVisible` to the control's; that does not see a panel around it being hidden, so there, take the adorner off with `SetAdorner(control, null)` in the code that hides the panel.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike, a red adorner over a control of 30 × 20:
+
+| What became of the control | Added to `Children` | Given with `SetAdorner` |
+|---|---|---|
+| Removed | in the layer, not drawn, and the control still held after five full collections | out of the layer, the control collected |
+| Removed and put back | drawn | drawn |
+| Hidden, or its panel hidden | drawn, all 600 pixels | drawn, all 600 pixels |
+
+A focus ring is not caught by this: Avalonia takes it off as the control loses the focus.
 
 ---
 
@@ -899,6 +959,16 @@ Measured on Avalonia 12.1.6 and 12.2.2, in a window on Windows read through UI A
 
 ---
 
+### Taking an `AutomationId` away changes nothing where the control has a `Name`
+
+**Symptom:** A test finds a control by its automation id. To see the test fail, the `AutomationId` is taken out of the markup, and the test still passes.
+
+**Cause:** A control's peer answers `AutomationProperties.AutomationId`, and where none is set, its `Name`. With `x:Name="Copy"` beside an id of `Copy`, the answer is `Copy` with or without the id.
+
+**Fix:** To break it, give the control a different id, not none. An empty one breaks it too, since a peer answers the empty id and not the name. For the control itself, [`BNXQ1007`](xamlquality.md#rules) reports one with a name and no id.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless, on Windows and Linux, alike.
+
 ### A `ContentControl` names itself with its content's raw text, the mnemonic underscore and any emoji included
 
 **Symptom:** A `Button` whose content is `_Save` reports the automation name `_Save`, and one whose content starts with an emoji reports the emoji as part of its name. A UI test that looks the button up by its visible text, `Save`, does not find it.
@@ -1301,6 +1371,14 @@ Measured on Avalonia 12.2.2 and .NET 10, headless on Windows with the Simple the
 **Cause:** `AddOwner` gives the new registration the original's id, and properties compare equal by id. `GetValue`, `GetObservable` and `SetValue` resolve a direct property on an object by finding the registration on its type that equals the one passed in, so the public field reaches the hidden registration. A field's visibility hides nothing in any case: `AvaloniaPropertyRegistry.Instance.GetRegisteredDirect(type)` is public and lists every direct property a type has, and `PropertyChanged` carries each new value as `NewValue`, even from a type that registered nothing and raised the change through another type's property with `SetAndRaise`, where `GetValue` and `GetObservable` throw `ArgumentException`. Measured on 12.1.3, headless: through the owner's public field, `GetValue` returned the object behind a sibling's `internal` or `private` registration, a change made through that object reached the sibling, `GetObservable` streamed each new value, and `SetValue` changed the sibling's field through an `internal` registration with a setter. A fresh `private` registration was listed by the registry and read through it. With no registration, `SetAndRaise` raised `OnPropertyChanged`, `INotifyPropertyChanged`, and `PropertyChanged` with the object as `NewValue`.
 
 **Fix:** Treat every registered property, and every value raised through one, as public. Keep a value that must not leave the control out of the property system, and publish a read-only view of it if others need to see it.
+
+### A static class cannot own an attached property by type argument, and can by `typeof`
+
+**Symptom:** `AvaloniaProperty.RegisterAttached<Own, Control, bool>("Flag")`, with `Own` a static class, fails to build with `CS0718: 'Own': static types cannot be used as type arguments`. The class is made non-static for it.
+
+**Fix:** Keep it static and use the overload that takes the owner as a value: `AvaloniaProperty.RegisterAttached<Control, bool>("Flag", typeof(Own))`. Markup and selectors find the property by its owner's name as they would otherwise.
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a build, and headless with styles that select by two such properties.
 
 ### A `ContextMenu` inherits its target's `DataContext`, and `ContextRequested` BUBBLES
 
@@ -1966,6 +2044,8 @@ Elsewhere the same failure ended in `NETSDK1144`, with that assembly's `IL2026`,
 
 **Fix:** Read whether an action took from the application, from its log or its automation tree, and take a grab as a look at the result, never as the verdict. Check a grab's pixels before trusting it: one with no pixel brighter than black is a session not presenting, not the application's state.
 
+⚠ **A window that a Wayland window covers can take five seconds to draw.** Measured on GNOME on Wayland, the application under Xwayland, in October 2026, not reproduced here: an appended line reached a capture of the covered window up to 5.2 s late, in 3 of 8 tries more than 2 s, against 0.57 s uncovered. So the short wait that serves on a clear desktop is not enough beside a person's own windows, and the harness cannot see that it is covered, as the entry below on the X11 lists says. Poll for the state with a deadline well past that, or have the application draw itself, with a `RenderTargetBitmap`, on request.
+
 ### Under X11, `xdotool getwindowgeometry` counts a window frame twice, and `xwininfo` lists windows in free text
 
 **Symptom:** Positions a harness takes from `xdotool getwindowgeometry` are off by the offset of the window's frame. A harness that parses `xwininfo`'s list of the root's children breaks when the session's language changes.
@@ -1973,6 +2053,19 @@ Elsewhere the same failure ended in `NETSDK1144`, with that assembly's `IL2026`,
 **Cause:** Found in the environment of the entries above, not reproduced here. A reparenting window manager's frame is a window of its own, and `xdotool getwindowgeometry` counts its offset twice. `xwininfo`'s per-window field labels are fixed strings and are not translated, but each line of the root's child list holds the window's name, which is free text.
 
 **Fix:** Take positions from `xwininfo`'s absolute upper-left, and grab the client window, not the frame. Read each line of the root's child list by its two ends, the window id first and the geometry last. A harness that parses English text breaks exactly when someone is checking a translation.
+
+### The X11 window lists leave out Wayland windows, and `_NET_WORKAREA` is one rectangle over every monitor
+
+**Symptom:** On GNOME under Wayland, a harness reads `_NET_CLIENT_LIST_STACKING` to learn whether something covers its window, and is told that nothing does while a terminal lies over it. Or it places a window by `_NET_WORKAREA`, and with two monitors the window is under a panel or across the gap between them.
+
+**Cause:** Read in mutter's source at 48.7. It writes only X11 clients into both lists (`meta-x11-stack.c`, `x11_stack_sync_to_xserver`), and a window that talks to the compositor by Wayland is none. And it writes one rectangle to `_NET_WORKAREA` for each workspace, made of all the monitors together (`meta-x11-display.c`, `set_work_area_hint`).
+
+**Fix:**
+
+- **What covers a window** cannot be asked over X11 there. Run the application on [a display of its own](ai-drivable-ui.md#5-writing-a-harness), where every window is an X11 one.
+- **The work area of each monitor** is in `_GTK_WORKAREAS_D0`, with the workspace's number for the 0, four numbers a monitor, which mutter writes beside the other. Avalonia reads that one first, so `Screen.WorkingArea` in the application is right where `_NET_WORKAREA` is not. Read in its source at 12.2.2.
+
+Both failings were met on GNOME on Wayland in October 2026, and not reproduced here; `_GTK_WORKAREAS_D0` is read in the two sources and not measured.
 
 ### A nested X server takes `xdotool`'s input without touching the desktop, and the AT-SPI tree still answers from it
 
@@ -2476,6 +2569,32 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced 
 **Fix:** Load a theme in a test that opens a popup, or turn `OverlayPopups` off. Either way, a tooltip and a flyout take the application's theme variant and follow each change of it while open, and one opened from inside a `ThemeVariantScope` that requests `Dark` stays dark through the application's changes, in the overlay and in a top level alike.
 
 Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here.
+
+### Headless without Skia, every character is one width, so text wraps where the application's does not
+
+**Symptom:** A headless test of wrapping or trimming fails on a layout the application never shows, or passes on one it never has.
+
+**Cause:** With `UseHeadlessDrawing` left true and no `UseSkia()`, the headless platform hands out a font of its own for every family (`HeadlessFontManagerStub`, read in the source at 12.2.2), and as measured, each character of it is as wide as the font's size.
+
+**Fix:** For any test that depends on how wide a text is, set up `UseSkia()` with `UseHeadlessDrawing = false`. Give it a font of its own too, such as Avalonia.Fonts.Inter, named in the test's styles: the default font is the machine's, and the widths go with it.
+
+Measured on Avalonia 12.1.6 and 12.2.2, with the default font at a size of 12:
+
+| | Without Skia | Skia, Windows | Skia, Linux |
+|---|---|---|---|
+| Ten `i` | 120 | 30 | 34 |
+| Ten `W` | 120 | 113 | 119 |
+| "will it fit in here", wrapped at 130 | 3 lines | 1 line | 1 line |
+
+### A headless frame is `Rgba8888`, so read as `Bgra8888` its red and blue change places
+
+**Symptom:** A pixel test finds blue where the application draws red, while its checks of green, white and grey pass.
+
+**Cause:** The frame `CaptureRenderedFrame()` gives is `Rgba8888`. A `RenderTargetBitmap`, and a `WriteableBitmap` made with no format, are `Bgra8888` on the same machine, so code written for one of those reads the frame wrong.
+
+**Fix:** Read the order from the bitmap, `ILockedFramebuffer.Format` after `Lock()`, and never assume it. Prove the reader on a window that is pure red.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows x64 and Linux x64, alike: a red window's first pixel was the bytes 255, 0, 0, 255.
 
 ### A `PrintWindow` capture of an Avalonia window is solid black, and reports success, without `PW_RENDERFULLCONTENT`
 
