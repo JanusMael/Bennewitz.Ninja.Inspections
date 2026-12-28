@@ -1,0 +1,181 @@
+{
+  // BNCQ1020's own set: the gate shut, open and for one library alone, how a chain is walked to its Should, each
+  // assertion that a value is not null and each that is not one, the message, the default severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1020.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ConditionalAssertionTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "AwesomeAssertions opens no gate",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "\"AwesomeAssertions.AssertionExtensions\"",
+      "new": "\"AwesomeAssertions.AssertionExtensionsNever\"",
+      "killer": "An_assertion_a_null_skips_fires"
+    },
+    {
+      "name": "FluentAssertions opens no gate",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "\"FluentAssertions.AssertionExtensions\"",
+      "new": "\"FluentAssertions.AssertionExtensionsNever\"",
+      "killer": "A_chain_with_two_steps_fires_once"
+    },
+    {
+      "name": "the gate opens without either library",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"FluentAssertions.AssertionExtensions\");",
+      "new": "GetTypeByMetadataName(\"FluentAssertions.AssertionExtensions\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_an_assertion_library_the_rule_registers_nothing"
+    },
+    {
+      "name": "each step of a chain is read as a chain",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "outer.WhenNotNull == chain)",
+      "new": "outer.WhenNotNull is null)",
+      "killer": "A_chain_with_two_steps_fires_once"
+    },
+    {
+      "name": "only the first step of a chain is read",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "step = access.WhenNotNull)",
+      "new": "step = null)",
+      "killer": "A_chain_with_two_steps_fires_once"
+    },
+    {
+      "name": "a parenthesis does not end the chain",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "if (Should(access.WhenNotNull) is not { } should)",
+      "new": "if ((Should(access.WhenNotNull) ?? (chain.Parent is ParenthesizedExpressionSyntax { Parent: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax past } } ? past : null)) is not { } should)",
+      "killer": "A_chain_that_ends_before_the_assertion_is_silent"
+    },
+    {
+      "name": "Should right after the ?. is unread",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "Expression: MemberBindingExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: \"Should\" }",
+      "new": "Expression: MemberBindingExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: \"ShouldNever\" }",
+      "killer": "An_assertion_a_null_skips_fires"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "/// <summary>The rule's ID. Public API: a consumer's suppressions name it.</summary>",
+      "new": "/// <summary>The rule's ID, which is public API: a consumer's suppressions name it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    },
+    {
+      "name": "any call is a Should",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "Expression: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: \"Should\" } name }",
+      "new": "Expression: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax name }",
+      "killer": "An_assertion_off_the_chain_is_silent"
+    },
+    {
+      "name": "an assertion a null passes is reported",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "if (!PassesOnNull(call)",
+      "new": "if (call is not null",
+      "killer": "An_assertion_a_null_passes_is_silent_unless_another_follows"
+    },
+    {
+      "name": "what follows an assertion a null passes is unread",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "&& assertion.Parent is not MemberAccessExpressionSyntax;",
+      "new": "&& assertion.Parent is not null;",
+      "killer": "An_assertion_a_null_passes_is_silent_unless_another_follows"
+    },
+    {
+      "name": "an earlier assertion after a ?. is unread",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "current = access.WhenNotNull;",
+      "new": "current = null;",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "no earlier assertion is read",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "skipping.FirstOrDefault(value => !IsAsserted(chain, value))",
+      "new": "skipping.FirstOrDefault(value => value.Length > 0)",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "one step asserted answers for every other",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "skipping.FirstOrDefault(value => !IsAsserted(chain, value))",
+      "new": "skipping.Take(1).FirstOrDefault(value => !IsAsserted(chain, value))",
+      "killer": "Another_assertion_does_not_answer_for_it"
+    },
+    {
+      "name": "an assertion after the chain answers for it",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "block.TakeWhile(before => before != statement)",
+      "new": "block.Where(before => before != statement)",
+      "killer": "Another_assertion_does_not_answer_for_it"
+    },
+    {
+      "name": "only the nearest block is read",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "chain.Ancestors().OfType<StatementSyntax>()",
+      "new": "chain.Ancestors().OfType<StatementSyntax>().Take(1)",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "NotNull and IsNotNull are unread",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "name is \"NotNull\" or \"IsNotNull\" &&",
+      "new": "name is \"NotNullNever\" &&",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "any call given the value asserts it",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "name is \"NotNull\" or \"IsNotNull\" &&",
+      "new": "name.Length > 0 &&",
+      "killer": "Another_assertion_does_not_answer_for_it"
+    },
+    {
+      "name": "any assertion of the value asserts it is not null",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "name.StartsWith(\"NotBeNull\", StringComparison.Ordinal)",
+      "new": "name.Length > 0",
+      "killer": "Another_assertion_does_not_answer_for_it"
+    },
+    {
+      "name": "NotBeNull of any value answers",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "                && Written(expression, asserted.Span.End) == value)",
+      "new": "                && Written(expression, asserted.Span.End).Length > 0)",
+      "killer": "Another_assertion_does_not_answer_for_it"
+    },
+    {
+      "name": "an assertion followed by another is unread",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "            current = member.Expression;\n            while",
+      "new": "            current = null;\n            while",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "a ! makes another value",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": " && !token.IsKind(SyntaxKind.ExclamationToken)",
+      "new": "",
+      "killer": "A_value_asserted_not_null_first_is_silent"
+    },
+    {
+      "name": "a step is written without what comes before it",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "Written(chain, access.Expression.Span.End)",
+      "new": "Written(access.Expression)",
+      "killer": "The_message_names_the_step_nothing_asserted"
+    },
+    {
+      "name": "it is reported as information",
+      "file": "src/CodeQuality/Rules/ConditionalAssertionAnalyzer.cs",
+      "old": "Diagnostic.Create(Rule, should.GetLocation(), unasserted)",
+      "new": "Diagnostic.Create(Rule, should.GetLocation(), DiagnosticSeverity.Info, null, null, unasserted)",
+      "killer": "By_default_it_is_a_warning_that_names_the_value"
+    }
+  ]
+}

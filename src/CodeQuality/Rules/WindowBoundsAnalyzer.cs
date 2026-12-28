@@ -57,30 +57,14 @@ internal sealed class WindowBoundsAnalyzer : ScopedAnalyzer<WindowBoundsAnalyzer
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
     /// <inheritdoc />
-    protected override Scope? EnterScope(Compilation compilation, AnalyzerOptions options, CancellationToken cancellationToken)
-    {
-        foreach (AssemblyIdentity identity in compilation.ReferencedAssemblyNames)
-        {
-            if (TestFrameworks.Is(identity))
-            {
-                return null;
-            }
-        }
-
-        INamedTypeSymbol? window = compilation.GetTypeByMetadataName("Avalonia.Controls.Window");
-        INamedTypeSymbol? screen = compilation.GetTypeByMetadataName("Avalonia.Platform.Screen");
-        return window is null || screen is null
-            ? null
-            : new Scope(
-                window,
-                screen,
-                compilation.GetTypeByMetadataName("Avalonia.Controls.Control"),
-                compilation.GetTypeByMetadataName("Avalonia.Threading.Dispatcher"),
-                compilation.GetTypeByMetadataName("Avalonia.Threading.DispatcherTimer"));
-    }
+    protected override Scope? EnterScope(Compilation compilation, AnalyzerOptions options, CancellationToken cancellationToken) => Scope.Of(compilation);
 
     /// <inheritdoc />
     protected override void Register(CompilationStartAnalysisContext context, Scope scope) =>
+        ReadTypes(context, scope, closes: false, Rule);
+
+    /// <summary>Reads each type whole, as it ends, and reports the first store nothing checks: what this rule and <c>BNCQ3010</c> share.</summary>
+    internal static void ReadTypes(CompilationStartAnalysisContext context, Scope scope, bool closes, DiagnosticDescriptor rule) =>
         context.RegisterSymbolStartAction(typeContext =>
         {
             var type = (INamedTypeSymbol)typeContext.Symbol;
@@ -91,9 +75,9 @@ internal sealed class WindowBoundsAnalyzer : ScopedAnalyzer<WindowBoundsAnalyzer
 
             typeContext.RegisterSymbolEndAction(end =>
             {
-                if (new WindowBoundsReader(type, members, scope).FirstUnchecked() is { } store)
+                if (new WindowBoundsReader(type, members, scope, closes).FirstUnchecked() is { } store)
                 {
-                    end.ReportDiagnostic(Diagnostic.Create(Rule, store.Location, store.Handler));
+                    end.ReportDiagnostic(Diagnostic.Create(rule, store.Location, store.Handler));
                 }
             });
         }, SymbolKind.NamedType);
@@ -101,13 +85,38 @@ internal sealed class WindowBoundsAnalyzer : ScopedAnalyzer<WindowBoundsAnalyzer
     /// <summary>The symbols the rule compares against, resolved once per compilation.</summary>
     internal sealed class Scope
     {
-        public Scope(INamedTypeSymbol window, INamedTypeSymbol screen, INamedTypeSymbol? control, INamedTypeSymbol? dispatcher, INamedTypeSymbol? timer)
+        private Scope(INamedTypeSymbol window, INamedTypeSymbol screen, INamedTypeSymbol? state, INamedTypeSymbol? control, INamedTypeSymbol? dispatcher, INamedTypeSymbol? timer)
         {
             Window = window;
             Screen = screen;
+            State = state;
             Control = control;
             Dispatcher = dispatcher;
             Timer = timer;
+        }
+
+        /// <summary>The types, or null in a test project and where a window or a screen cannot be named.</summary>
+        public static Scope? Of(Compilation compilation)
+        {
+            foreach (AssemblyIdentity identity in compilation.ReferencedAssemblyNames)
+            {
+                if (TestFrameworks.Is(identity))
+                {
+                    return null;
+                }
+            }
+
+            INamedTypeSymbol? window = compilation.GetTypeByMetadataName("Avalonia.Controls.Window");
+            INamedTypeSymbol? screen = compilation.GetTypeByMetadataName("Avalonia.Platform.Screen");
+            return window is null || screen is null
+                ? null
+                : new Scope(
+                    window,
+                    screen,
+                    compilation.GetTypeByMetadataName("Avalonia.Controls.WindowState"),
+                    compilation.GetTypeByMetadataName("Avalonia.Controls.Control"),
+                    compilation.GetTypeByMetadataName("Avalonia.Threading.Dispatcher"),
+                    compilation.GetTypeByMetadataName("Avalonia.Threading.DispatcherTimer"));
         }
 
         /// <summary><c>Avalonia.Controls.Window</c>.</summary>
@@ -115,6 +124,9 @@ internal sealed class WindowBoundsAnalyzer : ScopedAnalyzer<WindowBoundsAnalyzer
 
         /// <summary><c>Avalonia.Platform.Screen</c>.</summary>
         public INamedTypeSymbol Screen { get; }
+
+        /// <summary><c>Avalonia.Controls.WindowState</c>.</summary>
+        public INamedTypeSymbol? State { get; }
 
         /// <summary><c>Avalonia.Controls.Control</c>.</summary>
         public INamedTypeSymbol? Control { get; }

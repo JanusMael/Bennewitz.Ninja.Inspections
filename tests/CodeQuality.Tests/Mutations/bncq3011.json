@@ -1,0 +1,181 @@
+{
+  // BNCQ3011's own set: the gate shut and open, each type a body's task has, whose Dispatch it is, each way the body's
+  // task is taken, the default severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3011.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/HeadlessDispatchTaskTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "if (session is null)",
+      "new": "if (session is null || session.Name.Length > 0)",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "the gate opens without Avalonia.Headless",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Headless.HeadlessUnitTestSession\");",
+      "new": "GetTypeByMetadataName(\"Avalonia.Headless.HeadlessUnitTestSession\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_Avalonia_Headless_the_rule_registers_nothing"
+    },
+    {
+      "name": "a Task is no task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "{ \"System.Threading.Tasks.Task\", ",
+      "new": "{ ",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "a ValueTask is no task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "\"System.Threading.Tasks.ValueTask\", ",
+      "new": "",
+      "killer": "Whatever_returns_a_task_with_no_value_fires"
+    },
+    {
+      "name": "a ValueTask of a value is no task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": ", \"System.Threading.Tasks.ValueTask`1\" }",
+      "new": " }",
+      "killer": "Whatever_returns_a_task_with_no_value_fires"
+    },
+    {
+      "name": "a body that returns any value is reported",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "scope.Tasks.Contains(results[0].OriginalDefinition, SymbolEqualityComparer.Default)",
+      "new": "results[0].Name.Length > 0",
+      "killer": "A_body_that_returns_a_value_or_is_an_action_is_silent"
+    },
+    {
+      "name": "any Dispatch is the session's",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "SymbolEqualityComparer.Default.Equals(method.ContainingType, scope.Session)",
+      "new": "method.ContainingType is not null",
+      "killer": "Another_types_Dispatch_is_silent"
+    },
+    {
+      "name": "a body that is over when it returns is reported",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Calls.Function(argument.Value) is { } body && IsOverAtReturn(body)",
+      "new": "Calls.Function(argument.Value) is { } body && body.Syntax is null",
+      "killer": "A_body_that_is_over_when_it_returns_is_silent"
+    },
+    {
+      "name": "an async body is over when it returns",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "        !body.Symbol.IsAsync\n        && body.Body",
+      "new": "        body.Symbol.IsAsync\n        || body.Body",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "one task that is over answers for every return",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": ".All(returned => returned.ReturnedValue",
+      "new": ".Any(returned => returned.ReturnedValue",
+      "killer": "A_body_that_may_still_run_when_it_returns_fires"
+    },
+    {
+      "name": "what a lambda in the body returns is the body's",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Bodies.Nearest(returned) == body",
+      "new": "returned.Syntax is not null",
+      "killer": "A_body_that_is_over_when_it_returns_is_silent"
+    },
+    {
+      "name": "CompletedTask is not over",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Name: \"CompletedTask\"",
+      "new": "Name: \"CompletedTaskNever\"",
+      "killer": "A_body_that_is_over_when_it_returns_is_silent"
+    },
+    {
+      "name": "FromResult is not over",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Name: \"FromResult\"",
+      "new": "Name: \"FromResultNever\"",
+      "killer": "A_body_that_is_over_when_it_returns_is_silent"
+    },
+    {
+      "name": "default is not over",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "        IDefaultValueOperation => true,\n",
+      "new": "",
+      "killer": "A_body_that_is_over_when_it_returns_is_silent"
+    },
+    {
+      "name": "Unwrap takes nothing",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "TargetMethod.Name: \"Unwrap\"",
+      "new": "TargetMethod.Name: \"UnwrapNever\"",
+      "killer": "A_body_whose_task_is_taken_is_silent"
+    },
+    {
+      "name": "an await takes nothing",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "return IsUsed(awaited);",
+      "new": "return awaited.Syntax is null;",
+      "killer": "A_body_whose_task_is_taken_is_silent"
+    },
+    {
+      "name": "any await takes the body's task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "return IsUsed(awaited);",
+      "new": "return awaited.Syntax is not null;",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "GetResult takes nothing",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "return IsUsed(result);",
+      "new": "return result.Syntax is null;",
+      "killer": "A_body_whose_task_is_taken_is_silent"
+    },
+    {
+      "name": "any GetResult takes the body's task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "return IsUsed(result);",
+      "new": "return result.Syntax is not null;",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "Result takes nothing",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Property.Name: \"Result\"",
+      "new": "Property.Name: \"ResultNever\"",
+      "killer": "A_body_whose_task_is_taken_is_silent"
+    },
+    {
+      "name": "ConfigureAwait hides what takes the task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "TargetMethod.Name: \"ConfigureAwait\" or \"GetAwaiter\"",
+      "new": "TargetMethod.Name: \"GetAwaiter\"",
+      "killer": "A_body_whose_task_is_taken_is_silent"
+    },
+    {
+      "name": "a discard uses the body's task",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": " or ISimpleAssignmentOperation { Target: IDiscardOperation }",
+      "new": "",
+      "killer": "An_async_lambda_that_returns_nothing_fires"
+    },
+    {
+      "name": "it is reported as information",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "Diagnostic.Create(Rule, Calls.NameOf(call))",
+      "new": "Diagnostic.Create(Rule, Calls.NameOf(call), DiagnosticSeverity.Info, null, null)",
+      "killer": "By_default_it_is_a_warning_that_names_the_mend"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/HeadlessDispatchTaskAnalyzer.cs",
+      "old": "/// <summary>The types the rule compares against, resolved once per compilation.</summary>",
+      "new": "/// <summary>The types against which the rule compares, resolved once per compilation.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

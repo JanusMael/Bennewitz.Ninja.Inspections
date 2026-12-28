@@ -40,8 +40,8 @@
     {
       "name": "a finding is placed where no pragma reaches",
       "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
-      "old": "Diagnostic.Create(Rule, store.Location, store.Handler)",
-      "new": "Diagnostic.Create(Rule, Location.None, store.Handler)",
+      "old": "Diagnostic.Create(rule, store.Location, store.Handler)",
+      "new": "Diagnostic.Create(rule, Location.None, store.Handler)",
       "killer": "A_pragma_suppresses_it"
     },
     {
@@ -89,8 +89,8 @@
     {
       "name": "any method of two parameters starts a path",
       "file": "src/CodeQuality/WindowBoundsReader.cs",
-      "old": "member is IMethodSymbol { IsOverride: true } method && (",
-      "new": "member is IMethodSymbol method && (method.Parameters.Length == 2 || ",
+      "old": "member is IMethodSymbol { IsOverride: true } method\n                && (_closes ? method.Name == \"OnClosing\" : ",
+      "new": "member is IMethodSymbol method\n                && (_closes ? method.Name == \"OnClosing\" : method.Parameters.Length == 2 || ",
       "killer": "What_the_rule_cannot_see_is_silent"
     },
     {

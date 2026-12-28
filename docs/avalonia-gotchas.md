@@ -1280,6 +1280,10 @@ Measured on Avalonia 12.1.0, same process, same types, the only difference being
 
 Measured on Avalonia 12.2.2 and .NET 10, headless on Windows, with one view of each kind: after `Load(this)` the field was null and `GetControl` found the control, and after `InitializeComponent()` the field held it. The same on 12.1.6, headless on Linux, not reproduced here.
 
+⚠ **An `InitializeComponent()` written by hand is called in place of the generated one**, whose parameter is optional, so a constructor that looks right may still load the markup alone. Older templates wrote that method. Delete it.
+
+⭐ **Checked by [`BNCQ3012`](codequality.md#bncq3012)**, in Bennewitz.Ninja.CodeQuality: a view that calls `Load(this)`, never the generated method, and uses a field nothing it wrote sets.
+
 ### There is no `CommandManager`, so a button stays disabled until its command raises `CanExecuteChanged`
 
 **Symptom:** A button ported from WPF never becomes enabled, although its command would run now.
@@ -2076,6 +2080,26 @@ Measured here since on Win32, on Avalonia 12.1.3 in Windows Sandbox, nine window
 
 ⭐ **Checked by [`BNCQ3007`](codequality.md#bncq3007)**, in Bennewitz.Ninja.CodeQuality: a window's position and size kept on a path from a move or a resize, with no read of a screen's area on it, nor of `WindowState` on a part that runs later. A test of the state in the handler does not count.
 
+### A window's bounds read as it closes are the maximised ones, and in `Closed` its position is gone
+
+**Symptom:** An application that saves its window's position and size on the way out reopens as large as the screen after it was closed maximised, in a window that is not maximised. Closed minimised, it reopens where nobody sees it. Saved in `Closed` instead, the window goes back to the screen's top left corner every time.
+
+**Cause:** `Position`, `Width`, `Height` and `ClientSize` are the present ones, and Avalonia keeps no normal bounds beside them. By `Closed` the platform's window is gone, and `Position` answers (0, 0).
+
+**Fix:** Save in `Closing`, or an override of `OnClosing`, and only where `WindowState` is `Normal`. Otherwise save the state and leave the bounds saved before. No change is under way there, so the test is enough, unlike in a move or a resize, as the entry above says.
+
+Measured on Win32 with a window of 400 × 300 at (200, 150), three times each, closed by `Close()` and by `WM_CLOSE`, on Avalonia 12.2.2 and .NET 10:
+
+| The window was | In `Closing` | In `Closed` |
+|---|---|---|
+| Normal | (200, 150), 400 × 300 | **(0, 0)**, 400 × 300 |
+| Maximised, by `WindowState`, by `ShowWindow` or by the title bar's message | (-13, -13), 1440 × 809.5, `WindowState` `Maximized` | **(0, 0)**, 1440 × 809.5 |
+| Minimised | (-32000, -32000), 400 × 300, `WindowState` `Minimized` | **(0, 0)**, 400 × 300 |
+
+On 12.1.3 the maximised bounds were read in `Closing` too, 9 of 9.
+
+⭐ **Checked by [`BNCQ3010`](codequality.md#bncq3010)**, in Bennewitz.Ninja.CodeQuality: a window's position and size kept on a path from its `Closing`, with no read of a `WindowState` or a screen's area on it. It does not read `Closed`.
+
 ### Avalonia on X11 logs a warning at every start where no session manager runs, and the setting for it does not stop that
 
 **Symptom:** With `SESSION_MANAGER` unset, as on a display of its own with a bare window manager, the log gains a Warning at every start, `SMLib/ICELib reported a new error: …`. A harness that fails a run on any warning fails there. `AVALONIA_X11_USE_SESSION_MANAGEMENT=0` changes nothing.
@@ -2331,6 +2355,8 @@ It is no help beside a thread that never stops reading. Measured elsewhere, not 
 **Fix:** Return a value from the lambda, so that it binds `Dispatch<TResult>(Func<Task<TResult>>, …)`. Or dispatch nothing, for a body that needs no UI thread. Put `Assert.Fail()` first in a new headless test once, and see it fail.
 
 Measured on Avalonia 12.1.6 and 12.2.2 and .NET 10, headless on Windows, alike.
+
+⭐ **Checked by [`BNCQ3011`](codequality.md#bncq3011)**, in Bennewitz.Ninja.CodeQuality: a call to Avalonia's own `Dispatch` whose body returns a task with no value, a `Func<Task>` handed on included.
 
 ### A headless test that blocks on `HeadlessUnitTestSession.Dispatch` can hang the run, depending on test order
 
