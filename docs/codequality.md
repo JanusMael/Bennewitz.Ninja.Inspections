@@ -3,7 +3,7 @@
 Roslyn analyzers for the shape of a .NET library's source: a namespace segment that shadows a
 referenced root namespace, an implementation type leaking into the public surface, a cancellation
 token a caller can leave out, the System.Reactive calls, callbacks and gates where one exception
-ends the process, vanishes or leaves a feature shut, and the values that pass their checks and fail later. Three rules are the compile-time counterparts of
+ends the process, vanishes or leaves a feature shut, the values that pass their checks and fail later, and the tests that pass whatever they check. Three rules are the compile-time counterparts of
 [Bennewitz.Ninja.AssemblyQuality](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/assemblyquality.md)
 rules that read the shipped assembly, and carry their numbers: `BNCQ1004` finds while you type what
 `BNAQ1004` finds after the build. A rule with no counterpart takes the next free number, and a rule
@@ -44,6 +44,7 @@ where warnings are errors.
 | [`BNCQ1017`](#bncq1017) | on | A stream is moved to its end after the StreamWriter over it is made |
 | [`BNCQ1018`](#bncq1018) | off | A nullable field filled by ??= is read again with no lock |
 | [`BNCQ1019`](#bncq1019) | on | The function given to RetryWhen limits the retries with Take |
+| [`BNCQ1020`](#bncq1020) | on | A null-conditional operator before Should() skips the assertion where the value is null |
 | [`BNCQ3001`](#bncq3001) | on | An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch |
 | [`BNCQ3002`](#bncq3002) | on | A wait blocks on the task a headless dispatch returns |
 | [`BNCQ3003`](#bncq3003) | on | An Avalonia resource lookup's key does not come from a marked parameter |
@@ -53,6 +54,9 @@ where warnings are errors.
 | [`BNCQ3007`](#bncq3007) | on | A window's bounds are saved as it moves, with nothing checking them against the screen |
 | [`BNCQ3008`](#bncq3008) | on | A test or a fixture ends on the headless session's thread |
 | [`BNCQ3009`](#bncq3009) | on | A logically scrolled panel notes the mouse wheel on itself, so never over its scroll bars |
+| [`BNCQ3010`](#bncq3010) | on | A window's bounds are saved as it closes, whether or not it is maximised |
+| [`BNCQ3011`](#bncq3011) | on | A headless dispatch is given a body whose task nobody awaits |
+| [`BNCQ3012`](#bncq3012) | on | A view loads its markup without setting the fields of its named controls |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -754,6 +758,37 @@ keep the sequence alive among them, leaves the call unread.
 where the retry sits inside a sequence that must outlive it, as under a `Switch`; report the failure in a `Do` before
 the `RetryWhen` there. Inert in a compilation that cannot name `System.Reactive.Linq.Observable`.
 
+### BNCQ1020
+
+**A null-conditional operator before Should() skips the assertion where the value is null.** No counterpart.
+
+A `?.` skips the whole rest of its chain when what comes before it is null, and an assertion written in that chain is
+part of the rest. So the test passes exactly where it should fail, and no compiler or .NET analyzer says so:
+
+```csharp
+line?.Text.Should().Be("a");     // BNCQ1020: checks nothing where line is null
+line?.Should().NotBeNull();      // BNCQ1020: can never fail
+
+(line?.Text).Should().Be("a");   // clean: the chain ends at the parenthesis, and a null fails
+line.Should().NotBeNull();       // clean, and so is a line?. after it
+```
+
+Measured on .NET 10 with AwesomeAssertions 9.6.0: on a null, both forms marked above pass, and both of their mends fail.
+
+The rule reports the `Should` a `?.` or a `?[` on the same chain can skip, and names the value whose null skips it. It is
+silent where:
+
+- the value was asserted not null earlier in the same block or one around it, by `Should().NotBeNull()`, or by a call named
+  `NotNull` or `IsNotNull` given the value. A chain with two `?.` needs both values asserted;
+- a null would pass the assertion too: `BeNull`, `BeNullOrEmpty`, `BeNullOrWhiteSpace` or `NotBe`, with nothing after it.
+
+In 60 public repositories with such tests it reports 124 assertions. 92 of them are in one repository. Of the other 32, 26 hide a value that is missing, and six skip on purpose. An
+assertion skipped on purpose, for a value that may rightly be absent, reads better in an `if`; suppress it otherwise.
+
+It is tied to the name `Should`, on whatever type declares it: Shouldly's `ShouldBe` and an asserting extension of
+another name are not read. Inert in a compilation that cannot name `AssertionExtensions` of FluentAssertions or
+AwesomeAssertions.
+
 ### BNCQ3001
 
 **An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch.** No counterpart.
@@ -982,8 +1017,8 @@ One finding for a type.
 
 **What it does not see:** a handler attached in XAML or by `AddClassHandler`, an Rx subscription, a handler in another
 type, a delegate read from a field, a timer handed in, a local given more than one value, the position or size an
-event's arguments carry, and bounds saved as one string. An application that saves its bounds only as the window
-closes has no order to get wrong, and is not read either: it needs the state test, and the rule does not ask for it.
+event's arguments carry, and bounds saved as one string. Bounds saved as the window closes have no order to get wrong, and
+need the state test alone: [`BNCQ3010`](#bncq3010) asks for it.
 
 It is silent where the bounds go to another window, a control, a log or native code. Code that keeps a window's bounds
 and never saves them, such as a backdrop that follows its window, a preview placed beside it, or a file compiled for
@@ -1098,6 +1133,148 @@ Inert in a compilation that cannot name `Avalonia.Controls.Primitives.ILogicalSc
 
 What was measured is in
 [the entry on a wheel turn](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-wheel-turn-bubbles-through-an-ilogicalscrollable-panel-only-over-its-own-content-and-never-over-the-scroll-bars)
+of `docs/avalonia-gotchas.md`.
+
+### BNCQ3010
+
+**A window's bounds are saved as it closes, whether or not it is maximised.** No counterpart.
+
+`Position`, `Width`, `Height` and `ClientSize` are the window's present ones, and Avalonia keeps no normal bounds beside
+them. A window closed while it is maximised saves the screen's bounds as its own, and the next start opens a normal window
+as large as the screen, whose restore button does nothing visible. One closed while minimised saves a position off every
+screen on Windows. Measured there, on Avalonia 12.1.3 and 12.2.2: the maximised bounds 9 of 9 on each, however the window
+was maximised, and on 12.2.2 (-32000, -32000) 3 of 3.
+
+```csharp
+protected override void OnClosing(WindowClosingEventArgs e)
+{
+    _settings.X = Position.X;            // BNCQ3010
+    _settings.Y = Position.Y;
+    _settings.Width = Width;
+    _settings.Height = Height;
+    base.OnClosing(e);
+}
+
+protected override void OnClosing(WindowClosingEventArgs e)
+{
+    _settings.Maximized = WindowState == WindowState.Maximized;
+    if (WindowState == WindowState.Normal)
+    {
+        Keep(Position, ClientSize);      // clean
+    }
+    base.OnClosing(e);
+}
+```
+
+A test of the state is enough here, unlike in a move or a resize, which [`BNCQ3007`](#bncq3007) reads: nothing is
+changing as the window closes, and `WindowState` read right in every run. A window that closes maximised then keeps the
+bounds saved before; an application that wants the ones it had just before the maximise records them as it moves, as
+that rule's section says.
+
+**What it reads.** A path starts at a handler of a window's `Closing` or at an override of `OnClosing` in a window, and is
+followed as [`BNCQ3007`](#bncq3007) follows one. The rule reports the first place on it that keeps the window's `Position`
+and its size, both. One finding for a type.
+
+**What silences it:** a read of a `WindowState` anywhere on the path, or of a field or a property that holds one or was
+given a value made from one; and a read of `Screen.WorkingArea` or `Screen.Bounds`. It does not ask what the read decides,
+so bounds saved beside the state, for a restore that ignores them when it was maximised, are silent as well.
+
+⚠ **`Closed` is too late, and is not read.** By then `Position` reads (0, 0) for every window, whatever its state, so a
+handler there saves the screen's corner. Save in `Closing`.
+
+A window that cannot be maximised is reported all the same, since its `CanResize="False"` is in markup, which an
+analyzer does not see. Of the 40 windows it reports in 279 projects of public applications, four are such. Suppress it there, with the reason:
+
+```csharp
+#pragma warning disable BNCQ3010 // CanResize is False in the markup, so this window is never maximised.
+```
+
+Inert where [`BNCQ3007`](#bncq3007) is: in a test project, and where the compilation cannot name
+`Avalonia.Controls.Window` and `Avalonia.Platform.Screen`. What was measured is in
+[the entry on a window's bounds as it closes](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-windows-bounds-read-as-it-closes-are-the-maximised-ones-and-in-closed-its-position-is-gone)
+of `docs/avalonia-gotchas.md`.
+
+### BNCQ3011
+
+**A headless dispatch is given a body whose task nobody awaits.** No counterpart.
+
+`HeadlessUnitTestSession.Dispatch` takes an action, a function that returns a value, or a function that returns a
+`Task<TResult>`. An `async` lambda that returns nothing is the second of these, with `Task` as the value, so the call
+returns a `Task<Task>`. Awaiting it, or returning it from a test, waits for the outer task alone:
+
+```csharp
+[Fact]
+public Task Loads() => Session.Dispatch(async () =>   // BNCQ3011: passes whatever it asserts
+{
+    await vm.LoadAsync();
+    Assert.Equal(3, vm.Items.Count);
+}, CancellationToken.None);
+
+[Fact]
+public Task Loads() => Session.Dispatch(async () =>   // clean: the overload that awaits the body
+{
+    await vm.LoadAsync();
+    Assert.Equal(3, vm.Items.Count);
+    return true;
+}, CancellationToken.None);
+```
+
+Measured headless on Avalonia 12.1.6 and 12.2.2: a body that throws passes, before its first `await` or after it, and what
+follows the first `await` may never run. A method group or a `Func<Task>` handed on does the same, so one test helper of
+the form `Dispatch(body, …)` hides the failures of every test that goes through it.
+
+The rule reads which overload the compiler took, so whatever returns a `Task`, a `ValueTask` or a `ValueTask<T>` is
+reported alike. It is silent where:
+
+- the body is a lambda that is not `async` and returns only tasks that are over, `Task.CompletedTask`, a `FromResult` or a
+  `default`. It throws as the session runs it, and the dispatch hears that;
+- the body's own task is taken: by `Unwrap()`, or by an `await`, a `GetResult()` or a `Result` whose value is used. Prefer
+  the value returned there too: nothing pumps the dispatcher once the outer task is done, so a body with an `await` of its
+  own can hang.
+
+In 147 projects of 60 public repositories it reports ten calls, every one of which loses what its body throws: one lambda, and nine
+helpers that hand a `Func<Task>` on.
+
+Avalonia's own method alone is read. A project's wrapper of the same name may await its body, and what matters is the
+call to Avalonia inside it. Inert in a compilation that cannot name `Avalonia.Headless.HeadlessUnitTestSession`. What was
+measured is in
+[the entry on an async `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#headlessunittestsessiondispatchasync----passes-whatever-its-body-does)
+of `docs/avalonia-gotchas.md`.
+
+### BNCQ3012
+
+**A view loads its markup without setting the fields of its named controls.** No counterpart.
+
+Avalonia's generator declares a field for each control a view's markup names, and writes the `InitializeComponent` that
+loads the markup and then sets every field. `AvaloniaXamlLoader.Load(this)` loads the markup alone. A view that calls it
+and not the generated method shows its controls, and the first use of a field is a `NullReferenceException`:
+
+```csharp
+public partial class SendView : UserControl
+{
+    public SendView()
+    {
+        InitializeComponent();                 // calls the one below
+        SendButton.Click += OnSend;            // NullReferenceException
+    }
+
+    private void InitializeComponent() => AvaloniaXamlLoader.Load(this);   // BNCQ3012
+}
+```
+
+⚠ **That hand-written method is what older templates had, and the compiler prefers it**: the generated one has an optional
+parameter, `bool loadXaml = true`, so a call with no argument binds the one without. Delete it, and the same constructor
+calls the generated one.
+
+The rule reports the load, and names the first field the type uses. It is silent where the type calls the generated
+`InitializeComponent`, where it sets the field itself, as by `SendButton = this.GetControl<Button>("SendButton")`, and
+where it only tests the field for null, by `?.` or `??` included. So a view that finds its controls itself, which is
+common and right, is never reported. In 60 public repositories, where 1,270 files call `Load(this)`, it
+reports two views, and both use a null field in their constructor.
+
+A field used from another type, and a generated `InitializeComponent` called from one, are not seen. Inert in a
+compilation that cannot name `Avalonia.Markup.Xaml.AvaloniaXamlLoader`. What was measured is in
+[the entry on `AvaloniaXamlLoader.Load`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-constructor-that-calls-avaloniaxamlloaderloadthis-leaves-every-xname-field-null)
 of `docs/avalonia-gotchas.md`.
 
 ## Licence

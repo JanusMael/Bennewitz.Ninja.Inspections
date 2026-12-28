@@ -7,8 +7,9 @@ using Scope = Bennewitz.Ninja.CodeQuality.Rules.WindowBoundsAnalyzer.Scope;
 namespace Bennewitz.Ninja.CodeQuality;
 
 /// <summary>
-/// One type, read whole for <c>BNCQ3007</c>: the paths from its move and resize handlers, and the first place on one of
-/// them that keeps a window's position and size with nothing on the way telling a maximised window's from its own.
+/// One type, read whole for <c>BNCQ3007</c> and <c>BNCQ3010</c>: the paths from its move and resize handlers, or from
+/// what runs as a window closes, and the first place on one of them that keeps a window's position and size with nothing
+/// on the way telling a maximised window's from its own.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,6 +18,11 @@ namespace Bennewitz.Ninja.CodeQuality;
 /// handler of its <c>PropertyChanged</c>, or an override of <c>OnPropertyChanged</c>, that names one of the properties
 /// the bounds are in. What runs there for another property alone is no move: by the time <c>WindowState</c> is told, the
 /// bounds have changed. So a finding needs one of the two, the position or the size, kept where a move or a resize runs.
+/// </para>
+/// <para>
+/// ⭐ <b>Or, for <c>BNCQ3010</c>, where a window closes</b>: a handler added to its <c>Closing</c>, or an override of
+/// <c>OnClosing</c> in a window. No change is under way there, so any read of a window's state on the path is a check:
+/// the <c>WindowState</c> itself, or a field or a property that holds one or was given a value made from one.
 /// </para>
 /// <para>
 /// ⭐ <b>It goes on through the type's own members</b>: each method, local function, property getter and lambda it
@@ -51,16 +57,19 @@ internal sealed class WindowBoundsReader
 
     private readonly INamedTypeSymbol _type;
     private readonly Scope _scope;
+    private readonly bool _closes;
     private readonly List<(ISymbol Member, IOperation Operation)> _all = [];
     private readonly Dictionary<IOperation, ISymbol> _owners = [];
     private readonly Dictionary<IMethodSymbol, List<IOperation>> _bodies = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<ISymbol, List<IOperation>> _references = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<ISymbol, List<IOperation>> _values = new(SymbolEqualityComparer.Default);
 
-    public WindowBoundsReader(INamedTypeSymbol type, IEnumerable<(ISymbol Member, ImmutableArray<IOperation> Blocks)> members, Scope scope)
+    /// <summary>Reads <paramref name="type"/> from its moves and resizes, or, where <paramref name="closes"/>, from its closing.</summary>
+    public WindowBoundsReader(INamedTypeSymbol type, IEnumerable<(ISymbol Member, ImmutableArray<IOperation> Blocks)> members, Scope scope, bool closes = false)
     {
         _type = type;
         _scope = scope;
+        _closes = closes;
         foreach ((ISymbol member, ImmutableArray<IOperation> blocks) in members)
         {
             foreach (IOperation block in blocks)
@@ -99,14 +108,15 @@ internal sealed class WindowBoundsReader
         return first;
     }
 
-    /// <summary>The handlers of a move or a resize, each as the value that attaches it or, for an override, its body.</summary>
+    /// <summary>The handlers a path starts at, each as the value that attaches it or, for an override, its body.</summary>
     private List<(string Handler, IOperation Body)> Starts()
     {
         List<(string, IOperation)> starts = [];
         bool isWindow = IsWindow(_type);
         foreach ((ISymbol member, IOperation block) in _all)
         {
-            if (isWindow && member is IMethodSymbol { IsOverride: true } method && (BoundsOverrides.Contains(method.Name) || method.Name == "OnPropertyChanged" && NamesBounds(block)))
+            if (isWindow && member is IMethodSymbol { IsOverride: true } method
+                && (_closes ? method.Name == "OnClosing" : BoundsOverrides.Contains(method.Name) || method.Name == "OnPropertyChanged" && NamesBounds(block)))
             {
                 starts.Add(($"The override of {method.Name}", block));
             }
@@ -115,7 +125,7 @@ internal sealed class WindowBoundsReader
             {
                 if (operation is IEventAssignmentOperation { Adds: true, EventReference: IEventReferenceOperation { Instance: { } instance } reference } assignment
                     && IsWindow(Unwrap(instance).Type)
-                    && (BoundsEvents.Contains(reference.Event.Name) || reference.Event.Name == "PropertyChanged"))
+                    && (_closes ? reference.Event.Name == "Closing" : BoundsEvents.Contains(reference.Event.Name) || reference.Event.Name == "PropertyChanged"))
                 {
                     starts.Add((reference.Event.Name, assignment.HandlerValue));
                 }
@@ -367,6 +377,25 @@ internal sealed class WindowBoundsReader
 
     private bool IsWindow(ITypeSymbol? type) => Is(type, _scope.Window);
 
+    /// <summary>Whether an operation reads a window's state: one, or a field or a property that was given a value made from one.</summary>
+    private bool ReadsState(IOperation operation)
+    {
+        if (operation is not (IFieldReferenceOperation or IPropertyReferenceOperation) || IsWritten(operation))
+        {
+            return false;
+        }
+
+        return IsState(operation)
+            || Named(operation) is { } held && _values.TryGetValue(held, out List<IOperation>? values) && values.Any(value => value.DescendantsAndSelf().Any(IsState));
+    }
+
+    /// <summary>A read of a <c>WindowState</c>, but for the enumeration's own members, which every test of one names.</summary>
+    private bool IsState(IOperation operation) =>
+        operation is IMemberReferenceOperation member
+        && !IsWritten(operation)
+        && SymbolEqualityComparer.Default.Equals(operation.Type, _scope.State)
+        && !SymbolEqualityComparer.Default.Equals(member.Member.ContainingType, _scope.State);
+
     private static bool Is(ITypeSymbol? type, INamedTypeSymbol? @base)
     {
         for (ITypeSymbol? current = type is ITypeParameterSymbol parameter ? parameter.ConstraintTypes.FirstOrDefault() : type; current is not null && @base is not null; current = current.BaseType)
@@ -437,6 +466,7 @@ internal sealed class WindowBoundsReader
         private readonly List<IPropertyReferenceOperation> _positions = [];
         private readonly List<IPropertyReferenceOperation> _sizes = [];
         private bool _readsScreen;
+        private bool _readsState;
         private bool _readsStateLater;
 
         public Path(WindowBoundsReader reader) => _reader = reader;
@@ -460,6 +490,7 @@ internal sealed class WindowBoundsReader
                     _moving.Add(operation);
                 }
 
+                _readsState |= _reader._closes && _reader.ReadsState(operation);
                 switch (operation)
                 {
                     case IPropertyReferenceOperation property:
@@ -596,7 +627,7 @@ internal sealed class WindowBoundsReader
         /// <summary>The first place, in source order, that keeps one window's position and size and that nothing on the path checks.</summary>
         public Location? FirstUnchecked()
         {
-            if (_readsScreen || _positions.Count == 0 || _sizes.Count == 0)
+            if (_readsScreen || _readsState || _positions.Count == 0 || _sizes.Count == 0)
             {
                 return null;
             }

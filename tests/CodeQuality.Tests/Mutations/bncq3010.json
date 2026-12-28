@@ -1,0 +1,133 @@
+{
+  // BNCQ3010's own set: the gate shut and open, each way a path starts, each read of the state that silences it and
+  // each that does not, what the closing is told apart from, the default severity, and a control. How a value is
+  // followed to where it is kept is bncq3007.json's to hold, since the two rules share the reader.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3010.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/WindowClosingBoundsTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/WindowClosingBoundsAnalyzer.cs",
+      "old": "        WindowBoundsAnalyzer.Scope.Of(compilation);",
+      "new": "        compilation.Language.Length > 0 ? null : WindowBoundsAnalyzer.Scope.Of(compilation);",
+      "killer": "A_window_held_by_another_type_fires"
+    },
+    {
+      "name": "a test project is read",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "if (TestFrameworks.Is(identity))",
+      "new": "if (TestFrameworks.Is(identity) && identity.Name.Length == 0)",
+      "killer": "Without_Avalonia_or_in_a_test_project_the_rule_registers_nothing"
+    },
+    {
+      "name": "the rule reads moves and resizes",
+      "file": "src/CodeQuality/Rules/WindowClosingBoundsAnalyzer.cs",
+      "old": "closes: true",
+      "new": "closes: false",
+      "killer": "What_keeps_less_or_runs_at_another_moment_is_silent"
+    },
+    {
+      "name": "a handler of Closing starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_closes ? reference.Event.Name == \"Closing\"",
+      "new": "_closes ? reference.Event.Name == \"ClosingNever\"",
+      "killer": "A_window_held_by_another_type_fires"
+    },
+    {
+      "name": "an override of OnClosing starts no path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_closes ? method.Name == \"OnClosing\"",
+      "new": "_closes ? method.Name == \"OnClosingNever\"",
+      "killer": "A_handler_and_an_override_that_keep_the_bounds_fire"
+    },
+    {
+      "name": "a handler of Closed starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_closes ? reference.Event.Name == \"Closing\"",
+      "new": "_closes ? reference.Event.Name is \"Closing\" or \"Closed\"",
+      "killer": "What_keeps_less_or_runs_at_another_moment_is_silent"
+    },
+    {
+      "name": "an override of OnClosed starts a path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_closes ? method.Name == \"OnClosing\"",
+      "new": "_closes ? method.Name is \"OnClosing\" or \"OnClosed\"",
+      "killer": "What_keeps_less_or_runs_at_another_moment_is_silent"
+    },
+    {
+      "name": "a read of the state is no check",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "_readsState |= _reader._closes && _reader.ReadsState(operation);",
+      "new": "_readsState |= false;",
+      "killer": "A_path_that_reads_the_state_is_silent"
+    },
+    {
+      "name": "a value made from the state and kept is no read of it",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "value.DescendantsAndSelf().Any(IsState)",
+      "new": "value.DescendantsAndSelf().Any(one => false)",
+      "killer": "A_state_the_type_keeps_is_a_read_of_it"
+    },
+    {
+      "name": "any field that was given a value is a read of the state",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "value.DescendantsAndSelf().Any(IsState)",
+      "new": "value.DescendantsAndSelf().Any(one => true)",
+      "killer": "What_reads_no_state_on_the_path_checks_nothing"
+    },
+    {
+      "name": "setting the state is a read of it",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "        if (operation is not (IFieldReferenceOperation or IPropertyReferenceOperation) || IsWritten(operation))",
+      "new": "        if (operation is IPropertyReferenceOperation { Property.Name: \"WindowState\" })\n        {\n            return true;\n        }\n\n        if (operation is not (IFieldReferenceOperation or IPropertyReferenceOperation) || IsWritten(operation))",
+      "killer": "What_reads_no_state_on_the_path_checks_nothing"
+    },
+    {
+      "name": "naming a member of the enumeration is a read of the state",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "        && !SymbolEqualityComparer.Default.Equals(member.Member.ContainingType, _scope.State);",
+      "new": "        && member.Member.Name.Length > 0;",
+      "killer": "What_reads_no_state_on_the_path_checks_nothing"
+    },
+    {
+      "name": "a screen on the path is no check",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (_readsScreen || _readsState ||",
+      "new": "if (_readsScreen && _positions.Count == 0 || _readsState ||",
+      "killer": "A_screen_read_on_the_path_is_silent"
+    },
+    {
+      "name": "a position is not asked for",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "            else if (named.Name == \"Position\")\n            {\n                _positions.Add(property);\n            }\n            else if (Sizes.Contains(named.Name))",
+      "new": "            else if (named.Name is \"Position\" or \"Height\")\n            {\n                _positions.Add(property);\n            }\n\n            if (Sizes.Contains(named.Name))",
+      "killer": "What_keeps_less_or_runs_at_another_moment_is_silent"
+    },
+    {
+      "name": "what runs later is off the path",
+      "file": "src/CodeQuality/WindowBoundsReader.cs",
+      "old": "if (_now.Contains(store) || !_readsStateLater)",
+      "new": "if (_now.Contains(store))",
+      "killer": "What_runs_later_is_on_the_path_and_so_is_its_test"
+    },
+    {
+      "name": "it is reported as information",
+      "file": "src/CodeQuality/Rules/WindowBoundsAnalyzer.cs",
+      "old": "Diagnostic.Create(rule, store.Location, store.Handler)",
+      "new": "Diagnostic.Create(rule, store.Location, DiagnosticSeverity.Info, null, null, store.Handler)",
+      "killer": "By_default_it_is_a_warning_that_names_the_handler_and_the_mend"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/WindowClosingBoundsAnalyzer.cs",
+      "old": "/// <summary>The rule's ID. Public API: a consumer's suppressions name it.</summary>",
+      "new": "/// <summary>The rule's ID, which is public API: a consumer's suppressions name it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  // BNCQ3012's own set: the gate shut and open, what loads and what the generated method is, which fields are read,
+  // each way a view sets one itself, each test of one for null, the default severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3012.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ViewLoadedAloneTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Markup.Xaml.AvaloniaXamlLoader\");",
+      "new": "GetTypeByMetadataName(\"Avalonia.Markup.Xaml.AvaloniaXamlLoaderNever\");",
+      "killer": "A_view_that_loads_alone_and_uses_a_named_control_fires"
+    },
+    {
+      "name": "the gate opens without Avalonia",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Markup.Xaml.AvaloniaXamlLoader\");",
+      "new": "GetTypeByMetadataName(\"Avalonia.Markup.Xaml.AvaloniaXamlLoader\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_Avalonia_the_rule_registers_nothing"
+    },
+    {
+      "name": "a field is a tool's whoever wrote it",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "member.DeclaringSyntaxReferences.All(reference => GeneratedFiles.Is(reference.SyntaxTree, cancellationToken))",
+      "new": "member.DeclaringSyntaxReferences.All(reference => reference.SyntaxTree is not null)",
+      "killer": "A_half_no_tool_wrote_is_silent"
+    },
+    {
+      "name": "a load of anything is the view's",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "            && call.Arguments.Any(argument => Bodies.Unwrap(argument.Value) is IInstanceReferenceOperation))",
+      "new": "            && call.Arguments.Length > 0)",
+      "killer": "Other_loads_and_other_fields_are_silent"
+    },
+    {
+      "name": "the generated method is not told",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "seen.CallsGenerated = true;",
+      "new": "seen.CallsGenerated = false;",
+      "killer": "A_view_that_calls_the_generated_method_is_silent"
+    },
+    {
+      "name": "a method written by hand is taken for the generated one",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "SymbolEqualityComparer.Default.Equals(method.ContainingType, type) && IsGenerated(method, cancellationToken))",
+      "new": "SymbolEqualityComparer.Default.Equals(method.ContainingType, type) && !cancellationToken.IsCancellationRequested)",
+      "killer": "A_view_that_loads_alone_and_uses_a_named_control_fires"
+    },
+    {
+      "name": "any field is read",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "if (!generated.Contains(reference.Field))",
+      "new": "if (generated.IsEmpty)",
+      "killer": "Other_loads_and_other_fields_are_silent"
+    },
+    {
+      "name": "an assignment sets nothing",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "case ISimpleAssignmentOperation assignment when assignment.Target == reference:",
+      "new": "case ISimpleAssignmentOperation assignment when assignment.Target is null:",
+      "killer": "A_view_that_finds_its_controls_itself_is_silent"
+    },
+    {
+      "name": "??= sets nothing",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "case ICoalesceAssignmentOperation filled when filled.Target == reference:",
+      "new": "case ICoalesceAssignmentOperation filled when filled.Target is null:",
+      "killer": "A_view_that_finds_its_controls_itself_is_silent"
+    },
+    {
+      "name": "a field passed by out is not set",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "Parameter.RefKind: RefKind.Ref or RefKind.Out",
+      "new": "Parameter.RefKind: RefKind.Ref",
+      "killer": "A_view_that_finds_its_controls_itself_is_silent"
+    },
+    {
+      "name": "one field set answers for every other",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "seen.Uses.Where(use => !seen.Set.ContainsKey(use.Field))",
+      "new": "seen.Uses.Where(use => seen.Set.IsEmpty)",
+      "killer": "A_field_that_is_set_does_not_answer_for_another"
+    },
+    {
+      "name": "a pattern is a use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "INameOfOperation or IIsPatternOperation or",
+      "new": "INameOfOperation or",
+      "killer": "A_field_only_tested_for_null_is_silent"
+    },
+    {
+      "name": "a ?. is a use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "IIsPatternOperation or IConditionalAccessOperation:",
+      "new": "IIsPatternOperation:",
+      "killer": "A_field_only_tested_for_null_is_silent"
+    },
+    {
+      "name": "a field a ?? tests is a use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "when coalesce.Value == reference:",
+      "new": "when coalesce.Value is null:",
+      "killer": "A_field_only_tested_for_null_is_silent"
+    },
+    {
+      "name": "what a ?? falls back to is no use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "when coalesce.Value == reference:",
+      "new": "when coalesce.Value is not null:",
+      "killer": "Every_use_counts_and_the_first_is_named"
+    },
+    {
+      "name": "nameof is a use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "case INameOfOperation or ",
+      "new": "case ",
+      "killer": "A_field_only_tested_for_null_is_silent"
+    },
+    {
+      "name": "a comparison with null is a use",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "            case IConversionOperation { Parent: IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } }:\n",
+      "new": "",
+      "killer": "A_field_only_tested_for_null_is_silent"
+    },
+    {
+      "name": "the last use is named",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "unset[0].Field.Name, Named(unset[0].Member)",
+      "new": "unset[unset.Count - 1].Field.Name, Named(unset[0].Member)",
+      "killer": "Every_use_counts_and_the_first_is_named"
+    },
+    {
+      "name": "it is reported as information",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "Diagnostic.Create(Rule, load, unset[0]",
+      "new": "Diagnostic.Create(Rule, load, DiagnosticSeverity.Info, null, null, unset[0]",
+      "killer": "By_default_it_is_a_warning_that_names_the_mend"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ViewLoadedAloneAnalyzer.cs",
+      "old": "/// <summary>The rule's ID. Public API: a consumer's suppressions name it.</summary>",
+      "new": "/// <summary>The rule's ID, which is public API: a consumer's suppressions name it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    }
+  ]
+}
