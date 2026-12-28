@@ -605,6 +605,8 @@ can be collected first).
 | A launcher exited right after starting the application on a desktop of its own, and the application died with no log | Hold the desktop until the application's first log line (section 5) |
 | A program started on a display of its own opened on the person's desktop, `WAYLAND_DISPLAY` having been left out of its environment | Set `WAYLAND_DISPLAY` empty (section 5) |
 | Two sweeps at once ended each other's applications | End only what carries the run's own id (section 5) |
+| Under Xwayland, a window that a Wayland window covered took up to 5.2 s to draw what had changed, against 0.57 s uncovered | Poll with a deadline well past that, or have the application draw itself ([gotchas](avalonia-gotchas.md#under-x11-a-grab-cannot-say-whether-an-action-took)) |
+| `_NET_CLIENT_LIST_STACKING` showed nothing over a window that a Wayland window covered, and `_NET_WORKAREA` is one rectangle over every monitor | Use a display of its own; read a monitor's work area from `_GTK_WORKAREAS_D0` ([gotchas](avalonia-gotchas.md#the-x11-window-lists-leave-out-wayland-windows-and-_net_workarea-is-one-rectangle-over-every-monitor)) |
 
 ---
 
