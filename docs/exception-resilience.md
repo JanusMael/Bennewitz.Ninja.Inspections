@@ -28,7 +28,8 @@ what a poll saw. On 2026-12-26, on the same two systems, so were those on a poll
 body, `TakeUntil` with `Repeat`, a decoder's `Fallback`, UTF-16's line ends, a shared `FileInfo`, a memory map and a `MemoryStream`'s
 overloads, twice on each, and alike but where an entry says otherwise. On 2026-12-30, on the same two, so were the one on a region
 read while the file is cut short, the one on a file read in the wrong
-encoding, and the two questions added to UTF-16's line ends. Every case installs handlers that print a line when
+encoding, the two questions added to UTF-16's line ends, the one on an async method that finishes before its call returns, and the one
+on a member with a type's name, which was built with SDK 11.0.101 on Windows and 10.0.401 on Linux. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -111,6 +112,7 @@ sample of each shape.
 | A task nobody awaits | SILENT until a GC; a loop in it DEAD | CS4014, only inside async methods |
 | A continuation that ignores the fault | SILENT until a GC | CA2008, about schedulers |
 | Awaiting `Task.WhenAll` | SILENT for every exception but one | none |
+| A field set from the async call that clears it | WRONG now and then: it stays set | none |
 | A `System.Threading.Timer` callback | ENDS | none |
 | A `System.Timers.Timer` `Elapsed` handler | SILENT | none |
 | A `System.Threading.Timer` nothing keeps | WRONG: it never fires | none |
@@ -140,6 +142,7 @@ sample of each shape.
 | A region read while the file is cut short and written again | WRONG: lines missing, or one in two halves | none |
 | A `Fallback` set on a two-byte code page's decoder | WRONG: never asked, and an LF after half a letter goes | none |
 | UTF-16 told from bytes by its line ends | WRONG for Chinese and Czech | none |
+| A `const` with a type's name, in a pattern | WRONG: compared with its value | none |
 | `OrderBy` read more than once | WRONG: sorted each time | none |
 | One `FileInfo` asked from two threads | WRONG on Linux: a length of 0 | none |
 | A poll of a file's write time, where the file is mapped | WRONG: the change is missed | none |
@@ -679,6 +682,24 @@ CA2008 fired on the `ContinueWith`. It asks for a `TaskScheduler`; it says nothi
 task held both, and nothing reported the second.
 
 **Fix:** Catch, then log the `WhenAll` task's `Exception`, an `AggregateException` holding every failure.
+
+### An async method can finish before the call that started it returns, so a field set from that call stays set for good
+
+**Symptom:** A feature reads as busy for ever, now and then. Its test is green on a desk and red on a CI runner.
+
+**Cause:** `InFlight = RunAsync(work)`, where `RunAsync` awaits the work and then sets `InFlight` to null. An await of a task that has already
+finished does not leave the method, with `ConfigureAwait(false)` or without. So the null is written first, and the finished task over it.
+
+**Measured:** with work already finished, the field was still set 200 ms later; with work still running, it was null. How often
+`Task.Run(() => { })` had finished by the await:
+
+| Between the start and the await | Windows | Linux |
+|---|---|---|
+| nothing | 1.5% of 200,000 | 1.4% |
+| `Thread.Sleep(0)` | 50% of 200,000 | 82% |
+| `Thread.Sleep(1)` | 499 of 500 | 499 of 500 |
+
+**Fix:** Do not clear the field, ask the task: `InFlight is { IsCompleted: false }`.
 
 ---
 
@@ -1298,6 +1319,31 @@ load again.
 document to a string, or to a temporary file, before touching the good one. To keep such text in XML, encode it,
 as Base64 does; `XmlConvert.IsXmlChar` tells which characters it can hold, a surrogate pair being asked about
 with `XmlConvert.IsXmlSurrogatePair`.
+
+---
+
+## Names and patterns
+
+### A member with a type's name takes the type's place in some patterns, and a `const` does it in silence
+
+**Symptom:** `o is not Marker` fails to compile with CS0150, "A constant value is expected", which names neither the member nor the type. Or it
+compiles, and is true of a `Marker`.
+
+**Cause:** In a pattern where a constant may stand, a bare name is looked up as a value before it is taken as a type. A property or constant of the
+class around it that has the type's name is found first, whatever its own type is.
+
+**Measured**, in a class with a member named `Marker`, over an object of the type `Marker`:
+
+| Pattern | The member is a property | The member is a `const string` | No such member |
+|---|---|---|---|
+| `o is Marker`, `o is Marker m`, `o is Marker { }` | compiles | true | true |
+| `o is not Marker` | CS0150 | **true** | false |
+| `o is Marker or Other` | CS0150 | **false** | true |
+| the switch arm `Marker => …`, and `case Marker:` | CS0150 | **not taken** | taken |
+
+With a constant the pattern compares with its value. No analyzer of the SDK's says so, with `AnalysisMode=All`.
+
+**Fix:** Qualify the type, `is not Shadow.Marker`, or give the member another name.
 
 ---
 
