@@ -65,6 +65,7 @@ Avalonia either.
 | `BNXQ1020` | Every compiled path steps through a nullable property with ?., onto a target that can take the null. |
 | `BNXQ1021` | Every lookup by name of a resource that varies by theme passes the theme variant. |
 | `BNXQ1022` | No dictionary's entry is a DynamicResource, which a DynamicResource cannot take. |
+| `BNXQ1023` | Every tooltip placed above or below its control sets its VerticalOffset, whose default covers the control. |
 <!-- END GENERATED RULES -->
 
 The table above is rendered from the rule types — `Id` and `Summary` on each `IXamlRule` — and a
@@ -288,6 +289,14 @@ however it is taken, since what takes it may be in another project. Write `<Stat
 which both take, or, where `T` must be looked up again as the theme changes, take `T` itself. WPF's and MAUI's markup is
 left out.
 
+**`BNXQ1023`, a tooltip placed above or below its control with no `VerticalOffset`.** `ToolTip.VerticalOffset` is 20 unless
+set, which keeps a tip at the pointer clear of it and pushes one placed elsewhere down by as much. With
+`ToolTip.Placement="Top"` the tip covers 20 px of the control wherever it is shown, but at the window's upper edge. With
+`Bottom` it does so where the window's lower edge turns it up. The two placements aligned to an edge do as each does.
+Set `ToolTip.VerticalOffset="0"`, on the control or in the style that places the tip; it is not inherited. A tip placed to a
+side is clear either way, and is not reported. Measured on 12.1.6 and 12.2.2. It reads markup alone, and leaves WPF's and
+MAUI's out.
+
 **`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
 than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles, and all five read
 compiled types, so pass the application's assembly to `WithAssemblies`. Each claim about Avalonia was
@@ -409,7 +418,9 @@ not say, a `FuncValueConverter` among them, or a target whose own mode is not re
 says the edit may be lost. For `BNXQ1020` it is a path with an indexer, an attached property or a start the
 rule cannot type, a step compiled without nullable annotations, and, with no assemblies, every path of two
 steps or more. For `BNXQ1021` it is a key defined both in a variant's theme dictionary and outside one, where
-the lookup finds only the second, and a type whose code could not be read.
+the lookup finds only the second, and a type whose code could not be read. For `BNXQ1023` it is a placement markup does
+not evaluate, and one whose offset another style may give, which one for another type, or in a neighbour's own `Styles`, may
+not.
 None is a violation, and some are correct; all are places where a clean result is not what it seems.
 
 ## The theme audit

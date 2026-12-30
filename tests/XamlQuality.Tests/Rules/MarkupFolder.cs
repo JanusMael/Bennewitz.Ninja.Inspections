@@ -4,7 +4,7 @@ using Bennewitz.Ninja.XamlQuality;
 namespace XamlQuality.Tests.Rules;
 
 /// <summary>
-/// A fresh folder of markup for one test, scanned by one rule: what <c>BNXQ1012</c> to <c>BNXQ1022</c> are run over,
+/// A fresh folder of markup for one test, scanned by one rule: what <c>BNXQ1012</c> to <c>BNXQ1023</c> are run over,
 /// <c>BNXQ1017</c> to <c>BNXQ1021</c> with this assembly, whose fakes stand for a consumer's compiled code.
 /// </summary>
 internal sealed class MarkupFolder : IDisposable
