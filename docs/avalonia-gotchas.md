@@ -491,6 +491,44 @@ Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux
 
 A focus ring is not caught by this: Avalonia takes it off as the control loses the focus.
 
+### An adorner is drawn over whatever covers its control, and the `VisualLayerManager` that mends it keeps popups open
+
+**Symptom:** Marks drawn over a scroll bar as an adorner show through a drawer that opens over them, and stay at full colour under a half-transparent panel that dims everything else.
+
+**Cause:** Read in the source at 12.2.2: a window has one adorner layer, above all of its content, so what covers the control lies under its adorner. `AdornerLayer.GetAdornerLayer` takes the layer of the nearest `VisualLayerManager` around the control, which is the window's unless there is one nearer.
+
+**Fix:** Put a `VisualLayerManager` round the control, inside what may be covered. Its adorner layer is on by default and its overlay layer off, so popups are still drawn where they were.
+
+```xml
+<VisualLayerManager>
+    <ListBox ItemsSource="{Binding Rows}" />
+</VisualLayerManager>
+```
+
+⛔ **A popup opened from inside that manager no longer closes on a click outside it.** The layer that hears such a click belongs to the nearest manager around the popup's placement target, and is only as large as that manager (`LightDismissOverlayLayer.GetLightDismissOverlayLayer`). The popup is drawn as before, so it looks right until somebody clicks away from it, and then what they clicked acts while the popup stays. So:
+
+- Put the manager round as little as may be, and keep a `ComboBox`, or anything else that opens a popup of its own, out of it.
+- Give a popup the manager itself as its target: `Popup.PlacementTarget`, `Flyout.ShowAt(manager)`, or the `ContextMenu` set on the manager and not on what it holds. The search starts above the target, and so finds the window's.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike. A red adorner of 2,400 pixels over a control, and what covers it laid over that:
+
+| Pixels still full red | Under an opaque panel | Under a half-black one |
+|---|---|---|
+| In the window's layer | 2,400 | 2,400 |
+| In a manager of its own | 0 | 0 |
+| In a manager with `EnableAdornerLayer="False"` | 2,400 | 2,400 |
+
+And what a click outside the manager did, on an empty part of the window or on a button there:
+
+| Opened | From a control outside the manager | From one inside it | With the manager as its target |
+|---|---|---|---|
+| `Popup` with `IsLightDismissEnabled`, `Flyout` | closed | still open | closed |
+| `MenuFlyout`, `ComboBox` | closed | still open | not tried |
+| `ContextMenu`, popups in windows of their own | closed | still open | closed |
+| `ContextMenu`, popups in the overlay layer | closed | closed | closed |
+
+⚠ **A headless test says a `ContextMenu` closes, and on the desktop it need not.** A menu also closes on any press it hears in the window it is in (`DefaultMenuInteractionHandler.RootPointerPressed`). In the overlay layer, where headless popups open unless `OverlayPopups` is false, that window is the application's. On Windows and X11 it is the menu's own, unless the application sets `OverlayPopups` in `Win32PlatformOptions` or `X11PlatformOptions`, which is off by default. The last two rows are headless with `OverlayPopups` true and false; a real desktop window was not tried.
+
 ---
 
 ### An unresolvable `DynamicResource` is silent in FOUR places at once
