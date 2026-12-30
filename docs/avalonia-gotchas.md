@@ -67,11 +67,12 @@ Same caveat applies to `Orientation="Vertical" StackPanel` in the vertical direc
 
 `ToolTip.ShowOnDisabled` and `ToolTip.ServiceEnabled` are inherited, so they may be set once on a page. `Placement`, the offsets and the delays are not: they are read from the control that has the tip. Both measured on Avalonia 12.1.6 and 12.2.2, headless, on Windows and Linux.
 
-### A tooltip placed below its control lies over it where the window's edge turns it up
+### A tooltip placed above its control lies over it, and one placed below does at the window's lower edge
 
-**Symptom:** With `ToolTip.Placement="Bottom"`, the tip of a control near the lower edge covers the control.
+**Symptom:** With `ToolTip.Placement="Top"` the tip covers the upper part of its control. With `Bottom` it covers the
+control only near the window's lower edge.
 
-**Cause:** Read in the source at 12.2.2: where a popup does not fit, `ManagedPopupPositioner` turns its anchor and gravity over and adds the same offset, with the same sign. A tooltip's `VerticalOffset` is 20 unless set, which is right for one at the pointer and pushes a turned one 20 pixels down, over its control.
+**Cause:** Read in the source at 12.2.2: where a popup does not fit, `ManagedPopupPositioner` turns its anchor and gravity over and adds the same offset, with the same sign. A tooltip's `VerticalOffset` is 20 unless set, which is right for one at the pointer and pushes any other 20 pixels down: a tip above its control, or one turned up, over it.
 
 **Measured**, on a button 30 high and a tip 30 high in a window of 200:
 
@@ -81,7 +82,16 @@ Same caveat applies to `Orientation="Vertical" StackPanel` in the vertical direc
 | 20, not set | 170 to 200, at the lower edge | **160 to 190** |
 | 0 | 170 to 200 | 140 to 170 |
 
-**Fix:** Set `ToolTip.VerticalOffset="0"` with any `Placement` but `Pointer`. Any popup with an offset of its own turns the same way.
+**And by placement**, in the middle of a window and at each edge of it:
+
+| `Placement` | Covers the control with 20 | With 0 |
+|---|---|---|
+| `Top`, and its two aligned to an edge | **everywhere but at the upper edge**, which turns it down | nowhere |
+| `Bottom`, and its two | **at the lower edge** | nowhere |
+| `Left`, `Right`, and their four | nowhere | nowhere |
+| `Center`, `AnchorAndGravity` | everywhere | everywhere |
+
+**Fix:** Set `ToolTip.VerticalOffset="0"` with a `Placement` above or below. `BNXQ1023` reports one without it. Any popup with an offset of its own turns the same way.
 
 Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
 

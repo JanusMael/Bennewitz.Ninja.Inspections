@@ -232,6 +232,69 @@ public sealed class MarkupRuleFactsTests
         }, theme);
     }
 
+    /// <summary>
+    /// At which places in a window a tooltip of each placement covers its control, with the default offset and with 0: above and
+    /// below the default covers what 0 leaves clear, to a side neither covers it, and over it both do.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Top", "Center Bottom", "")]
+    [InlineData("TopEdgeAlignedLeft", "Center Bottom", "")]
+    [InlineData("TopEdgeAlignedRight", "Center Bottom", "")]
+    [InlineData("Bottom", "Bottom", "")]
+    [InlineData("BottomEdgeAlignedLeft", "Bottom", "")]
+    [InlineData("BottomEdgeAlignedRight", "Bottom", "")]
+    [InlineData("Left", "", "")]
+    [InlineData("Right", "", "")]
+    [InlineData("LeftEdgeAlignedTop", "", "")]
+    [InlineData("LeftEdgeAlignedBottom", "", "")]
+    [InlineData("RightEdgeAlignedTop", "", "")]
+    [InlineData("RightEdgeAlignedBottom", "", "")]
+    [InlineData("Center", "Top Center Bottom", "Top Center Bottom")]
+    [InlineData("AnchorAndGravity", "Top Center Bottom", "Top Center Bottom")]
+    public void A_tooltips_default_offset_covers_its_control_above_and_below(string placement, string unset, string zero)
+    {
+        Assert.Equal(unset, Covered(string.Empty));
+        Assert.Equal(zero, Covered("ToolTip.VerticalOffset=\"0\""));
+
+        string Covered(string offset)
+        {
+            List<string> covered = [];
+            foreach (string at in (string[])["Top", "Center", "Bottom"])
+            {
+                var control = Load<Border>(
+                    $"<Border {Namespaces} Width=\"40\" Height=\"30\" VerticalAlignment=\"{at}\" ToolTip.Placement=\"{placement}\" {offset}>"
+                    + "<ToolTip.Tip><Border Width=\"20\" Height=\"20\" /></ToolTip.Tip></Border>");
+                Show(control, window =>
+                {
+                    ToolTip.SetIsOpen(control, true);
+                    Dispatcher.UIThread.RunJobs();
+                    ToolTip tip = ((Control)ToolTip.GetTip(control)!).FindAncestorOfType<ToolTip>()!;
+                    if (OnScreen(tip).Intersects(OnScreen(control)))
+                    {
+                        covered.Add(at);
+                    }
+
+                    ToolTip.SetIsOpen(control, false);
+                });
+            }
+
+            return string.Join(' ', covered);
+        }
+
+        static PixelRect OnScreen(Control shown) => new(shown.PointToScreen(default), PixelSize.FromSize(shown.Bounds.Size, 1));
+    }
+
+    /// <summary>A tooltip's offset on a parent is not its child's.</summary>
+    [AvaloniaFact]
+    public void A_tooltips_offset_is_not_inherited()
+    {
+        Border child = new();
+        Border parent = new() { Child = child };
+        ToolTip.SetVerticalOffset(parent, 0);
+
+        Show(parent, _ => Assert.Equal((0, 20), (ToolTip.GetVerticalOffset(parent), ToolTip.GetVerticalOffset(child))));
+    }
+
     private static T Load<T>(string markup) => (T)AvaloniaRuntimeXamlLoader.Load(
         new RuntimeXamlLoaderDocument(markup),
         new RuntimeXamlLoaderConfiguration { LocalAssembly = typeof(MarkupRuleFactsTests).Assembly, UseCompiledBindingsByDefault = true });

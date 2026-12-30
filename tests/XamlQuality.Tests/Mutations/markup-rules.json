@@ -1,5 +1,5 @@
 {
-  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016 and BNXQ1022, and what they read through Bindings and
+  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016, BNXQ1022 and BNXQ1023, and what they read through Bindings and
   // StyleSelectors: each decision put wrong, killed by the test that holds it, and a control. Run as:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/markup-rules.json --swap src/XamlQuality/XamlQuality.csproj
   "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
@@ -269,6 +269,118 @@
       "old": "context.ParsedFiles.Where(Owner.IsAvaloniaMarkup)",
       "new": "context.ParsedFiles",
       "killer": "WpfsMarkup_IsLeftOut"
+    },
+    {
+      "name": "a tip placed below is taken for one markup does not evaluate",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "if (!above && !Below.Contains(placement))",
+      "new": "if (!above)",
+      "killer": "EachPlacementTheOffsetHarms_IsReportedForWhatItDoes"
+    },
+    {
+      "name": "a tip placed to a side is not known",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "if (answered || Others.Contains(placement))",
+      "new": "if (answered)",
+      "killer": "APlacementAnOffsetOf0WouldNotMend_IsClean"
+    },
+    {
+      "name": "an offset on the element itself is not read",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "style is null ? Written(element, Offset) is not null :",
+      "new": "style is null ? false :",
+      "killer": "APlacementGivenWithAnOffset_IsClean"
+    },
+    {
+      "name": "an offset in the same style is not read",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "offsets.Any(other => other.Style == style)",
+      "new": "offsets.Count > 99",
+      "killer": "APlacementGivenWithAnOffset_IsClean"
+    },
+    {
+      "name": "every style that gives an offset is taken to reach every control",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "style is not null ? MayShare(style, other.Style) : MayReach(other.Style, element)",
+      "new": "true",
+      "killer": "AnOffsetThatDoesNotReachTheControl_AnswersNothing"
+    },
+    {
+      "name": "a style that reaches the control by a base type is passed over",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "string[] chain = [type, .. Bases];",
+      "new": "string[] chain = [type];",
+      "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
+    },
+    {
+      "name": "a consumer's own type is read by its name alone",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "if (Owner.ClrOf(element.Name.Namespace) is not null)",
+      "new": "if (Owner.ClrOf(element.Name.Namespace) is \"none\")",
+      "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
+    },
+    {
+      "name": "another owner's placement is taken for the tooltip's",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "(attribute.Name.Namespace == XNamespace.None || IsAvalonias(attribute.Name.Namespace))",
+      "new": "attribute.Name.LocalName.Length > 0",
+      "killer": "MarkupThatPlacesNoTooltip_InspectsNothing"
+    },
+    {
+      "name": "a setter's owner written with a prefix is not read",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "&& (prefix < 0 || IsAvalonias(element.GetNamespaceOfPrefix(written[..prefix])))",
+      "new": "&& prefix < 0",
+      "killer": "EverySpellingThatPlacesATip_IsRead"
+    },
+    {
+      "name": "a neighbour's own styles are taken to reach the control",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "if (IsHeldBeside(style, element))",
+      "new": "if (style == element)",
+      "killer": "AnOffsetThatDoesNotReachTheControl_AnswersNothing"
+    },
+    {
+      "name": "what a template holds is taken to stay where it is written",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "ancestor.Name.LocalName.EndsWith(\"Template\", StringComparison.Ordinal)",
+      "new": "ancestor.Name.LocalName == \"None\"",
+      "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
+    },
+    {
+      "name": "two styles for different types are taken to share a control",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "|| first.Intersect(second, StringComparer.Ordinal).Any()",
+      "new": "|| first.Count > 0",
+      "killer": "AnOffsetThatDoesNotReachTheControl_AnswersNothing"
+    },
+    {
+      "name": "a style that picks by a base type is taken to share no control",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "|| first.Concat(second).Any(type => type.StartsWith(':'))",
+      "new": "",
+      "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
+    },
+    {
+      "name": "a theme's type is taken for the only one it is given to",
+      "class": "XamlQuality.Tests.Rules.TooltipOffsetRuleTests",
+      "file": "src/XamlQuality/Rules/TooltipOffsetRule.cs",
+      "old": "holder.Name.LocalName == \"ControlTheme\"",
+      "new": "holder.Name.LocalName == \"None\"",
+      "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
     }
   ]
 }

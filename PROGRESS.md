@@ -443,7 +443,9 @@ repository's own working documents are left out. A change that makes a rule stri
 here with its effect on a consumer, so the release that carries it can say so. `main` takes squash and
 rebase merges only, and both give a branch's commits new hashes, so a row cites its pull request.
 
-Nothing yet.
+| What | Effect on a consumer |
+|---|---|
+| **`BNXQ1023`, `TooltipOffsetRule`** (PR #239): every tooltip placed above or below its control sets its `VerticalOffset`, whose default of 20 covers the control. Built 2026-12-30 with no plan, by the developer's decision of that day. Measured headless on Avalonia 12.1.6 and 12.2.2 over all 14 placements: `Top` covers its control everywhere but at the window's upper edge, `Bottom` at its lower edge, a side placement never. It reports nothing in the family's own markup, whose one placed tip is to a side. Run over the markup of 95 public Avalonia repositories that GitHub's code search found placing a tooltip or setting its offset, 137 files read as text, it reported 30 places in 21 of them and named 19 in `Skipped`. The 14 it reported first were each read, and each places a tip above or below with no offset; it then skipped 35, most for a style a neighbour holds, which it now reads | None until a consumer constructs it. Then a placed tip with no offset is reported, and `ToolTip.VerticalOffset="0"` answers it |
 
 `2026.4.1224` carried PR #220's row, which its tag's `PROGRESS.md` holds in full: the theme audit makes a brush's alpha as Avalonia
 does and clamps no opacity, so a key whose brush writes an `Opacity` outside 0 to 1 may take another colour, and its contrast figures
@@ -622,7 +624,7 @@ documents, by the developer's decision of 2026-10-12.
 | 2026-12-30 | One of our WPF-to-Avalonia ports, through Templates | A read of one region of a file that is emptied and written again meets the end early, and looks just like a finished one | In `docs/exception-resilience.md`, measured here on .NET 10, on Windows and Linux, and it holds. **Added to its mend:** `Position < end` misses a file that is whole again a moment after the read met its end within a line, since `ReadLine` gives the half line and the reader goes on: 94 of 164,754 reads beside a live writer. A stream that ends for good left none of 201,708. No rule: which reads are of a region that may shrink is not in the code |
 | 2026-12-30 | One of our WPF-to-Avalonia ports | Two more questions that tell UTF-16 from one-byte text with a nought on both sides of each line | In the entry on UTF-16's line ends in `docs/exception-resilience.md`. The sender first reported one log of 140 wrong, which did not hold here, and corrected it to 38 with its exact rule; built from that rule it is 39 here, on lines much like the sender's, and 78 by the entry's rule alone |
 | 2026-12-30 | One of our WPF-to-Avalonia ports, through Templates | A file read in the wrong encoding is not an error, and saving it makes the damage permanent | In `docs/exception-resilience.md`, measured here on .NET 10, on Windows and Linux; Templates' table holds in every row. **Added:** UTF-16 with no mark that is all ASCII passes a strict UTF-8 read, which Templates gave by reasoning; a strict read of a file's first bytes refuses good UTF-8; and a strict `StreamReader` throws only once it has given lines. **No rule**, as Templates advised: a read or a write with no encoding named is not the fault, since naming `Encoding.UTF8` changes nothing on a read and adds a mark on a write |
-| 2026-12-30 | AppKit | Twelve findings of Avalonia, on focus, tooltips, tabs, pages, templates and Semi's text box | Eleven in `docs/avalonia-gotchas.md`, measured here headless on Avalonia 12.1.6 and 12.2.2, on Windows and Linux. **Changed:** the control handed out twice also ends the process by a stack overflow; and `BringIntoView` is queued only where the control's own layout is not valid, inside a layout pass or not. **Added:** a validation error that is an `Exception` is read out with its type's name. **The twelfth does not hold here**, on 12.1.3 either: a closed window lets go at once of what a `Border` last drew, and it is an open one that keeps it until its next frame. The sender was asked for its case. **Two a rule could read from markup**, for the developer: a `ToolTip.Placement` with no `VerticalOffset` beside it, and an input with a `HelpText` of its own |
+| 2026-12-30 | AppKit | Twelve findings of Avalonia, on focus, tooltips, tabs, pages, templates and Semi's text box | Eleven in `docs/avalonia-gotchas.md`, measured here headless on Avalonia 12.1.6 and 12.2.2, on Windows and Linux. **Changed:** the control handed out twice also ends the process by a stack overflow; and `BringIntoView` is queued only where the control's own layout is not valid, inside a layout pass or not. **Added:** a validation error that is an `Exception` is read out with its type's name. **The twelfth does not hold here**, on 12.1.3 either: a closed window lets go at once of what a `Border` last drew, and it is an open one that keeps it until its next frame. The sender was asked for its case. **One became a rule**, `BNXQ1023`, by the developer's decision of the same day, and measuring it added what each placement does; an input with a `HelpText` of its own did not, as the backlog says |
 
 ### Rule backlog
 
@@ -638,7 +640,8 @@ and the five that read compiled code or themes are `BNXQ1017` to `BNXQ1021`, all
 by the developer's decision that day. The four candidates and two changes to `BNCQ1007` the developer put here on
 2026-12-23 were written on 2026-12-24, as `BNCQ1016` to `BNCQ1019`, under *CodeQuality* below. The wheel's was written on 2026-12-26 as `BNCQ3009`, there too. Of the six
 candidates then open, four were written on 2026-12-27, by the developer's decision of that day, as `BNCQ1020`,
-`BNCQ3010`, `BNCQ3011` and `BNCQ3012`, under *CodeQuality* below. None is open now.
+`BNCQ3010`, `BNCQ3011` and `BNCQ3012`, under *CodeQuality* below. `BNXQ1023`, the tooltip placed with no offset, was written on
+2026-12-30, by the developer's decision that day. None is open now.
 
 **Dropped, by the developer's decision of 2026-12-27**, their entries in the documents kept:
 
@@ -649,7 +652,9 @@ candidates then open, four were written on 2026-12-27, by the developer's decisi
 
 **Not taken up, by the developer's decision of 2026-12-30**, which kept the two above out as well: a popup opened from inside a
 `VisualLayerManager` a view writes, which no click outside that manager closes. The mistake is rare, as the request of that day
-above counts, and the gotchas entry holds it.
+above counts, and the gotchas entry holds it. Nor, by the developer's decision the same day, an input with a help text of its
+own, which hides its validation error from a screen reader: help text on an input is usually right, and markup does not show
+whether the input can have an error.
 
 **Not a rule, kept here:** the contrast check scoring a translucent stroke over both its grounds. A `Border`'s
 stroke lies half over its own `Background` and half over what is beneath the border, as the entry on such a stroke in
