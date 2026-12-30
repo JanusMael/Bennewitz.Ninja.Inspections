@@ -91,3 +91,15 @@ BNCQ1016 | Bennewitz.Ninja.CodeQuality | Warning | A number parsed from text is 
 BNCQ1017 | Bennewitz.Ninja.CodeQuality | Warning | A stream is moved to its end after the StreamWriter over it is made
 BNCQ1018 | Bennewitz.Ninja.CodeQuality | Disabled | A nullable field filled by ??= is read again with no lock
 BNCQ1019 | Bennewitz.Ninja.CodeQuality | Warning | The function given to RetryWhen limits the retries with Take
+
+## Release 2026.4.1230
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1020 | Bennewitz.Ninja.CodeQuality | Warning | A null-conditional operator before Should() skips the assertion where the value is null
+BNCQ3009 | Bennewitz.Ninja.CodeQuality | Warning | A logically scrolled panel notes the mouse wheel on itself, so never over its scroll bars
+BNCQ3010 | Bennewitz.Ninja.CodeQuality | Warning | A window's bounds are saved as it closes, whether or not it is maximised
+BNCQ3011 | Bennewitz.Ninja.CodeQuality | Warning | A headless dispatch is given a body whose task nobody awaits
+BNCQ3012 | Bennewitz.Ninja.CodeQuality | Warning | A view loads its markup without setting the fields of its named controls
