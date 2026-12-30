@@ -516,6 +516,28 @@ A focus ring is not caught by this: Avalonia takes it off as the control loses t
 
 Measured on Avalonia 12.1.3 under Semi.Avalonia 12.1.0 and under Avalonia.Themes.Fluent 12.1.3, compiled and loaded at run time, not reproduced here.
 
+### Where a resource key is defined twice, `{StaticResource}` and `{DynamicResource}` can read different copies
+
+**Symptom:** An application writes a setting into its resources, `app.Resources["Both"] = 3`, and some of what reads `Both` follows while the rest keeps another value. A file the application merges defines `Both` too. Nothing is thrown or logged.
+
+**Cause:** Each looks from its own place. `{DynamicResource}` starts at the control it ends up on and goes up through the controls' own resources to the application, whatever file it was written in. `{StaticResource}` starts in the file it was written in, so a theme finds the copy that stands beside it first, and keeps that value for good. Read in the source at 12.2.2: a dictionary answers from its own entries first, then its theme dictionaries, then the dictionaries it merges, the last one first; and the application answers from its resources before its styles.
+
+So a merged copy does not hide what is written into the application's own resources. A copy nearer the control does.
+
+**Fix:** Define a key that is to change in one place, and read it with `{DynamicResource}`. Where a file has to carry a default for it, no theme in that file may read it with `{StaticResource}`.
+
+Measured on Avalonia 12.1.6 and 12.2.2, in a compiled application, headless, on Windows and Linux, alike. The application's own entry is 1. It merges two files, the first with a copy of 2 and the second with 4, and its styles hold a file with 6. The first and the last of those files each have a theme that reads the key either way, for a control in a view:
+
+| | At the start | After `app.Resources["Both"] = 3` | After the application's own entry is removed |
+|---|---|---|---|
+| `{DynamicResource}`, in either theme or in the view | 1 | 3 | 4, the copy merged last |
+| The same, in a view whose own resources hold 5 | 5 | 5 | 5 |
+| `{StaticResource}` in the merged file's theme | 2 | 2 | 2 |
+| `{StaticResource}` in the theme in the styles | 6 | 6 | 6 |
+| `{StaticResource}` in the view | 1 | 1, and 3 in a view made after the write | 1 |
+
+For a theme, the [theme audit](xamlquality.md#the-theme-audit) reports each key an application redefines that the theme's own reads never see.
+
 ### A dangling `StaticResource` alias compiles, and `TryGetResource` throws for its key
 
 **Symptom:** A dictionary entry `<StaticResource x:Key="ButtonSolidForeground" ResourceKey="AppAccentInkThatIsNot" />`, whose `ResourceKey` names nothing, builds with no `AVLN` error or warning. Asking the application for the entry's key, `Application.Current.TryGetResource("ButtonSolidForeground", ThemeVariant.Dark, out var value)`, throws `KeyNotFoundException: Static resource 'AppAccentInkThatIsNot' not found.` the first time: a `Try` method that throws rather than answering false.
