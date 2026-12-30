@@ -527,7 +527,7 @@ And what a click outside the manager did, on an empty part of the window or on a
 | `ContextMenu`, popups in windows of their own | closed | still open | closed |
 | `ContextMenu`, popups in the overlay layer | closed | closed | closed |
 
-⚠ **A headless test says a `ContextMenu` closes, and on the desktop it need not.** A menu also closes on any press it hears in the window it is in (`DefaultMenuInteractionHandler.RootPointerPressed`). In the overlay layer, where headless popups open unless `OverlayPopups` is false, that window is the application's; on the desktop platforms it is the menu's own. The last two rows are headless with `OverlayPopups` true and false; a real desktop window was not tried.
+⚠ **A headless test says a `ContextMenu` closes, and on the desktop it need not.** A menu also closes on any press it hears in the window it is in (`DefaultMenuInteractionHandler.RootPointerPressed`). In the overlay layer, where headless popups open unless `OverlayPopups` is false, that window is the application's. On Windows and X11 it is the menu's own, unless the application sets `OverlayPopups` in `Win32PlatformOptions` or `X11PlatformOptions`, which is off by default. The last two rows are headless with `OverlayPopups` true and false; a real desktop window was not tried.
 
 ---
 
