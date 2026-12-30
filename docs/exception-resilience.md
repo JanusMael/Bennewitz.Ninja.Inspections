@@ -26,7 +26,8 @@ on two subscribers that edit one list, a step left off a `TestScheduler`, an `[O
 `ExtractToFile`, alike but for the counts the second gives, and the one on a reader that reads past
 what a poll saw. On 2026-12-26, on the same two systems, so were those on a poll disposed in the middle of its
 body, `TakeUntil` with `Repeat`, a decoder's `Fallback`, UTF-16's line ends, a shared `FileInfo`, a memory map and a `MemoryStream`'s
-overloads, twice on each, and alike but where an entry says otherwise. Every case installs handlers that print a line when
+overloads, twice on each, and alike but where an entry says otherwise. On 2026-12-30, on the same two, so were the one on a region
+read while the file is cut short, and the two questions added to UTF-16's line ends. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -134,6 +135,7 @@ sample of each shape.
 | `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
 | Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
 | A reader that reads past the length a poll took, or a poll that remembers what it never compared | WRONG: lines that are gone stay | none |
+| A region read while the file is cut short and written again | WRONG: lines missing, or one in two halves | none |
 | A `Fallback` set on a two-byte code page's decoder | WRONG: never asked, and an LF after half a letter goes | none |
 | UTF-16 told from bytes by its line ends | WRONG for Chinese and Czech | none |
 | `OrderBy` read more than once | WRONG: sorted each time | none |
@@ -1086,6 +1088,17 @@ other place in the letter.
 ⚠ **It is still a guess.** One-byte lines with a single nought before and after each were taken for UTF-16 by both rules: `00 0A`
 between two other bytes is a line end in one reading and a nought and a line end in the other. A byte order mark, or a setting, is no guess.
 
+Two more questions make it a better guess. Of 140 such logs, seven kinds of line of 1 to 400 lines with the noughts in four places,
+the rule above takes 78 for UTF-16, and with these two 39:
+
+- **Do the same byte values fall on even and odd places alike?** Leave out 0 and the digit 0, and add up twice the smaller of each
+  value's two counts. Where that is more than 3/8 of the bytes counted, it is one byte a letter. Ask this first.
+- **Are there letters that text seldom holds**, U+2900 to 2AFF, 2C00 to 2FFF, 3400 to 4DFF or E000 to F8FF? Capitals and digits read two
+  at a time fall there: "IN" is U+494E. Ask for more than four line ends to each, in place of what is counted against them above.
+
+Neither was wrong on UTF-16 itself: the C# compiler's messages in 13 languages, in both byte orders, 1 to 400 lines at a time,
+where the share of the first was never above 0.27.
+
 ⚠ A test with English text alone passes the wrong rule.
 
 ### Following a file with `ReadLine` splits a line that is still being written
@@ -1138,6 +1151,61 @@ moment, covers a part no poll compared. Pass on what the poll found.
 ⚠ **A stress run does not prove the fix**, as the third row shows, and virtual time cannot show either mistake, since nothing is
 written between two reads there. Give the code a source whose content changes just before its n-th read, for each n. Compare
 the number of lines as well as their text.
+
+### A read of one region that meets the end of the file early looks like a finished one
+
+**Symptom:** A log viewer that reads the part before the end once, in the background, shows too few lines, and a filter misses
+matches, until the file is opened again. Nothing is thrown and nothing is logged.
+
+**Cause:** The program that writes the log empties the file and writes all of it again, so for a moment the file is shorter than the
+region. `ReadLine` gives null at the file's end just as a loop stops at the region's, and `FileStream.Seek` goes past the end
+without an error. The next poll finds the file as long as it was, or longer, so a poll that compares lengths never sends anybody
+back to that region.
+
+**Measured** on both systems, alike, on lines of 11 bytes, the region being bytes 0 to 11,000 and the file cut before the read:
+
+| The file, as the read meets its end | Lines given, of 1,000 | `stream.Position < end` |
+|---|---|---|
+| whole, or cut to 11,000 | 1,000 | no |
+| cut to 0 | 0 | yes |
+| cut to 2,750, between two lines | 250 | yes |
+| cut to 2,755, within a line | 251, the last one cut short | yes |
+| cut to 2,755, and whole again a moment later | **1,001, one line in two halves** | **no** |
+
+The last row is the reader's own doing. `ReadLine` gives the half line it has, the loop asks again, and by then there is more to
+read. Beside a writer that emptied the file and wrote it again without a pause, twice 6 seconds on each system:
+
+| The stream | Reads | Wrong, and `Position < end` | Wrong, and not |
+|---|---|---|---|
+| a `FileStream` | 164,754 | 29,674 | **94** |
+| one that ends for good | 201,708 | 24,059 | 0 |
+
+**Fix:** Two things. Give the reader a stream that ends for good, and after the read ask whether the region was reached:
+
+```csharp
+// In a Stream around the FileStream: once a read has given nothing, every later one does too.
+public override int Read(Span<byte> buffer)
+{
+    if (_ended) return 0;
+    int n = _file.Read(buffer);
+    _ended = n == 0 && buffer.Length > 0;
+    return n;
+}
+```
+
+If `file.Position < end`, the region was not whole. Keep the old answer, and read it again after a pause, until it is whole or the
+file is known to be another one. Read so, every cut above was mended once the file was back. Take the `Position` of the stream and
+not a place worked out from the lines. The reader buffers, so it can be past `end`, and that does no harm. A reader of your own that
+knows whether a line had an ending can stop at the first without one instead; `StreamReader` does not say.
+
+⚠ **It asks only whether enough bytes were there.** A file written again with other text, as long or longer, passes: 1,000 lines,
+none of them right. It goes beside what finds a replaced file, and not in its place.
+
+⚠ **Do not begin at 0 where the file is shorter than the region's start.** A region from 5,500 of a file cut to 2,750 then gave the
+file's first 250 lines, as if they were its own.
+
+To test it without timing, cut the file with `SetLength`, let the read run, write the file back, and poll. Cut it to 0, to 1 byte,
+between two lines and within one, since each takes another path.
 
 ### One bad saved item loses them all, and the next save makes it permanent
 
