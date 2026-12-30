@@ -27,7 +27,8 @@ on two subscribers that edit one list, a step left off a `TestScheduler`, an `[O
 what a poll saw. On 2026-12-26, on the same two systems, so were those on a poll disposed in the middle of its
 body, `TakeUntil` with `Repeat`, a decoder's `Fallback`, UTF-16's line ends, a shared `FileInfo`, a memory map and a `MemoryStream`'s
 overloads, twice on each, and alike but where an entry says otherwise. On 2026-12-30, on the same two, so were the one on a region
-read while the file is cut short, and the two questions added to UTF-16's line ends. Every case installs handlers that print a line when
+read while the file is cut short, the one on a file read in the wrong
+encoding, and the two questions added to UTF-16's line ends. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -133,6 +134,7 @@ sample of each shape.
 | A match timeout and `Regex.Matches` | throws outside the `try` | none |
 | A typed pattern with `IgnorePatternWhitespace`, or no timeout | WRONG, or never ends | none |
 | `Enum.TryParse` of text from a file | WRONG: a value nobody wrote | none |
+| A file read in the wrong encoding, then saved | WRONG, and the letters lost for good | none |
 | Lines read and written back; lengths taken from text; a reader begun part way; a file followed by lines | WRONG | none |
 | A reader that reads past the length a poll took, or a poll that remembers what it never compared | WRONG: lines that are gone stay | none |
 | A region read while the file is cut short and written again | WRONG: lines missing, or one in two halves | none |
@@ -1011,6 +1013,44 @@ A byte that was not valid UTF-8 came back as the three bytes of U+FFFD, from the
 
 **Fix:** Change the bytes, or the one span that changes. Where the text has to be decoded, read it whole, and write it in the
 encoding the reader found.
+
+### A file read in the wrong encoding is not an error, and saving it makes the damage permanent
+
+**Symptom:** Letters beyond ASCII show as U+FFFD, or text that looks right matches no search. Once the program has saved the file, no other
+program reads those letters either.
+
+**Cause:** .NET reads as UTF-8 where the file has no mark that says otherwise, puts U+FFFD for each byte that does not fit, and throws nothing. What
+is written back is U+FFFD, and the bytes it stood for are gone.
+
+**Measured** on both systems, alike, on `café` and an LF. Reading with no encoding given and with `Encoding.UTF8` came out the same in every row:
+
+| The file | Read | Read with `new UTF8Encoding(false, true)` | `WriteAllText(p, ReadAllText(p))` |
+|---|---|---|---|
+| UTF-8, no mark | right | right | the same bytes |
+| UTF-8 with its mark | right | right | the mark gone |
+| UTF-16 with its mark, either byte order | right | right | now UTF-8 |
+| UTF-16, no mark, either byte order | U+FFFD | throws `DecoderFallbackException` | **the é lost** |
+| Latin-1 | U+FFFD | throws `DecoderFallbackException` | **the é lost** |
+| UTF-16, no mark, and all of it ASCII, as `coffee` | **a nought beside each letter, and no U+FFFD** | **the same** | the same bytes |
+
+**Fix:** In this order:
+
+1. Trust a mark at the file's start. `ReadAllText` and a `StreamReader` do.
+2. With no mark, read as strict UTF-8, as in the third column. Text in another encoding seldom passes: of some 32,500 lines beyond ASCII, the C#
+   compiler's messages in 13 languages, each in the Windows code page of its language, 11 passed, one Polish and ten Chinese, and no language's lines did as one file.
+3. If noughts come out, or it throws, guess, by [the entry on UTF-16's line ends](#counting-line-ends-does-not-tell-utf-16-from-bytes) or by a
+   setting. Show which encoding was chosen, and let it be changed. Every reader of the file uses that one answer: two that each
+   guess can read one file differently.
+
+Write UTF-8, and say so in the call. `new UTF8Encoding(false)` writes no mark, as leaving it out does; `Encoding.UTF8` writes one. To keep a
+file's own encoding, write with the one the reader found, as
+[the entry on lines written back](#reading-a-files-lines-and-writing-them-back-changes-the-file) says.
+
+⚠ **Do not judge a file by its first bytes with `GetString`.** They may end within a letter. Of 200 lengths about 4 KB of good Chinese UTF-8,
+strict `GetString` threw on 122; a strict `Decoder` given `flush: false` took all 200.
+
+⚠ **Nor while showing it.** A strict `StreamReader` gave 4,933 of the 5,000 good lines before a bad byte, and then threw. Decide first,
+then read.
 
 ### A line's length in bytes cannot be worked out from its text
 
