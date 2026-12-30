@@ -2073,6 +2073,29 @@ Measured on Avalonia 12.1.3 and .NET 10 on Linux, not reproduced here. In the ru
 
 ## Lifetime / native interop
 
+### A `Border` still held after its window closed holds the controls that were inside it
+
+**Symptom:** A control taken out of a closed window is never collected while anything holds that window, or a `Border` that was above the control. A test that a control can be collected fails, though nothing of yours refers to it.
+
+**Cause:** Read in the source at 12.2.2: `Border` keeps its composition visual in a private field of its own, `_borderVisual`, which nothing clears. As a window closes, `Visual.DetachFromCompositor` clears the control's own reference, its drawing and its opacity mask, and leaves the visual's children. Each of those visuals refers to its control. A window's template has borders of its own, so holding the window is enough.
+
+**Measured**, with a box in a panel in a `Border` in a window, and another window left open:
+
+| Held | The box was taken out | The box |
+|---|---|---|
+| the window, or the `Border` | after the window closed | **still there** |
+| the window | just before it closed, with no frame between | **still there** |
+| the window | before it closed, and a frame drawn | collected |
+| the window | with the window left open | collected |
+| the panel, taken out of the `Border` | after the window closed | collected |
+| the window, with `_borderVisual` set to null on its borders by reflection | after it closed | collected |
+
+What the `Border` itself drew is let go as the window closes.
+
+**Fix:** Let go of a closed window and of what held your content in it. Where a window is kept, take the content out and let a frame be drawn before it closes. In a test, hold the control under test by a `WeakReference` and nothing above it.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
+
 ### `SKSvg` owns the `SKPicture` — disposing one disposes the other
 
 **Symptom:** `0xC0000005` access violation in `SkiaApi.sk_picture_get_cull_rect` on app startup (or any subsequent SKPicture access).
