@@ -63,6 +63,40 @@ Same caveat applies to `Orientation="Vertical" StackPanel` in the vertical direc
 
 **Fix:** Set `ToolTip.Tip` once, on the element whose whole area should show it, and on a child only where that child should say something else.
 
+⚠ **A tip that never opens still hides the ones above it.** The walk stops at the nearest tip that is not null. A child whose `ToolTipOpening` was cancelled showed nothing, and neither did its parent; an empty string opened, empty; a null tip let the parent's show. To show the parent's, clear the child's tip and do not cancel it.
+
+`ToolTip.ShowOnDisabled` and `ToolTip.ServiceEnabled` are inherited, so they may be set once on a page. `Placement`, the offsets and the delays are not: they are read from the control that has the tip. Both measured on Avalonia 12.1.6 and 12.2.2, headless, on Windows and Linux.
+
+### A tooltip placed below its control lies over it where the window's edge turns it up
+
+**Symptom:** With `ToolTip.Placement="Bottom"`, the tip of a control near the lower edge covers the control.
+
+**Cause:** Read in the source at 12.2.2: where a popup does not fit, `ManagedPopupPositioner` turns its anchor and gravity over and adds the same offset, with the same sign. A tooltip's `VerticalOffset` is 20 unless set, which is right for one at the pointer and pushes a turned one 20 pixels down, over its control.
+
+**Measured**, on a button 30 high and a tip 30 high in a window of 200:
+
+| `VerticalOffset` | The button | The tip |
+|---|---|---|
+| 20, not set | 0 to 30, at the top | 50 to 80 |
+| 20, not set | 170 to 200, at the lower edge | **160 to 190** |
+| 0 | 170 to 200 | 140 to 170 |
+
+**Fix:** Set `ToolTip.VerticalOffset="0"` with any `Placement` but `Pointer`. Any popup with an offset of its own turns the same way.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
+
+### A tooltip on a list covers the next row and takes the press meant for it
+
+**Symptom:** With a tip on a `ListBox`, a click on a row below the pointer's first one selects nothing.
+
+**Cause:** A tip opens at the pointer, 20 pixels below it, and stays there while the pointer moves over the same control. The next rows lie under it, and it takes the press.
+
+**Measured**, with the pointer first on row 0: the tip lay over rows 1 and 2, and a press on row 2 left row 1 selected. Placed below the list, with no offset, it covered none, and each press selected its row.
+
+**Fix:** `ToolTip.Placement="Bottom"` and `ToolTip.VerticalOffset="0"` on the list.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
+
 ### XML-comment double-dash (`--`) breaks AXAML
 
 **Symptom:** Build fails with `Avalonia error AVLN1001: An XML comment cannot contain '--'`.
@@ -310,6 +344,24 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless and Skia, and Semi.Avalonia 1
 ⚠ **A value the template writes itself is held at `Template` as well, not only one it binds.** Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, headless, not reproduced here: Semi's scroll bar template names its buttons in English, `AutomationProperties.Name="Column left"` among them. `ScrollBar /template/ RepeatButton#PART_LineUpButton` setting `AutomationProperties.Name` left Semi's name. `ScrollBar:not(.never) /template/ RepeatButton#PART_LineUpButton` and `ScrollBar /template/ RepeatButton#PART_LineUpButton:not(.never)` set the style's: a `:not()` is an activator too, wherever it stands in the selector, so it serves as one that always holds. `ScrollBar:horizontal /template/ RepeatButton#PART_LineUpButton` set the style's name on the horizontal bar and left Semi's on the vertical one. So a style that names, or otherwise sets, a theme's template parts needs an activator wherever the template sets that value, and with a plain selector it fails without a word.
 
 ⭐ **Checked by [`BNXQ1018`](../README.md#rules)**: a style with no condition, in its selector or in one it is nested in, that sets a property every template the scan holds for the control gives the part itself. Measured here for the rule on 12.1.3, headless: the template's value stood whether it was a `TemplateBinding`, a literal, a `StaticResource`, a `DynamicResource`, a `Binding` or an attached property, and whether the style stood in the application's styles or nested in the control's own `ControlTheme`, `^ /template/ …`; a class, a pseudo-class, a `:not()` or a `ContainerQuery` around the style made the style's win. Where the template is not in the scanned markup, as a framework theme's is not, the style is named in `Skipped`.
+
+### A binding in a style counts as having a value before it has one, so what lies beneath does not show
+
+**Symptom:** A control falls back to a property's default, and not to what its theme or a lower style gives, for as long as a style's binding waits for its value.
+
+**Cause:** Read in the source at 12.2.2: for a binding in a style, `HasValue()` is true from the start (`UntypedBindingExpressionBase`), so it takes the property, with the default for want of a value. A binding set on the control itself does not.
+
+**Measured**, with a `MaxWidth` of 50 in a lower style, or in a control theme, alike:
+
+| The binding, which has no value yet | `MaxWidth` before its value |
+|---|---|
+| in a style, on a null `DataContext` or an observable that has given nothing | **infinity, the default** |
+| in a style, with `FallbackValue=7` | 7 |
+| set on the control itself | 50 |
+
+**Fix:** Give a style's binding a `FallbackValue`, the value that should show until then. A package cannot offer a fallback at a low priority under a host's style whose value comes late.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
 
 ### A control's `Styles` apply to the control itself, as well as to its descendants
 
@@ -851,6 +903,24 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless and Skia, and Semi.Avalonia 1
 
 Reference: `PropertyEditorWrapper.axaml` — the `model` picker template sits immediately above the generic enum template for exactly this reason.
 
+### A data template that hands out one control twice can freeze the application, or end it
+
+**Symptom:** "The control … already has a visual parent". The application handles the exception, and then stops answering. Or it is gone, with "Stack overflow" and no exception at all.
+
+**Cause:** Read in the source at 12.2.2: `ContentPresenter` makes itself the child's inheritance parent before it adds the child, which is what throws. After the throw the child still inherits from the second presenter. Where that presenter lies inside the child, the child inherits from itself.
+
+**Measured**, with a template that returns the same `ContentControl` each time:
+
+| The second presenter | What came |
+|---|---|
+| beside the first | the exception; the control then inherits from the second, whose child it is not |
+| inside the control, with an inherited value set on the way, `FontSize` on its owner | the exception; then reading an inherited value that nobody set **never returned** |
+| inside the control, with none | **the process ended by a stack overflow**, which nothing can catch |
+
+**Fix:** Build a new control each time a template is asked. Where one instance must be shown, set it as the `Content` of one presenter, and take it out there before it goes elsewhere. To see a cycle, follow `((IStyleHost)control).StylingParent` with a limit.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
+
 ### Opening an `AutoCompleteBox` filters by its current text, so after a selection it lists one item
 
 **Symptom:** After the user picks an item, opening the drop-down again, from a chevron or in code, lists only that item, or only the items whose text matches it.
@@ -904,6 +974,30 @@ Avalonia takes a generated container's automation name from the bound **item**. 
 **Fix:** Keep per-tab state out of the view, or keep it per data context and save and restore it when the data context changes; the entry on `OnDataContextBeginUpdate` under *Bindings / view-model* says where the data context being left can be read. An attached property that hands a control to something must release `args.OldValue` before handing it to `args.NewValue`, or every earlier tab's handler stays on the control.
 
 Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, not reproduced here, red in a headless fixture before the fix and green after it: with two files open the window held one instance of the log view, its `DataContext` moving between the two files' view models.
+
+### A tab shown again joins no logical tree and inherits nothing anew, so only its visual parent tells
+
+**Symptom:** Code that starts work in `AttachedToLogicalTree`, or when an inherited property changes, runs once for a tab's content, and never again as the tab is left and shown.
+
+**Cause:** A tab's content stays the logical child of its `TabItem` while another tab is shown. It leaves and joins the visual tree alone.
+
+**Measured**, with a control in each of two tabs. As the control was first shown: a logical and a visual join. As its tab was left and shown again: `DetachedFromVisualTree` and `AttachedToVisualTree`, with `VisualParent` going to null and back, and nothing else.
+
+The same holds, more so, of a container written as an item itself, a `ListBoxItem` in `Items`, in a virtualizing panel. Scrolled away, it stays in the panel with `IsVisible` false; back, it is made visible. `ContainerPrepared` came once and `ContainerClearing` never, where a row made for an item had both each time.
+
+**Fix:** Use the visual tree's events, and for a container that is its own item, `IsVisible`.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike. That `MultiPage` and `NavigationPage` do as a `TabControl` does was reported with it, measured on 12.1.3, and not reproduced here.
+
+### `ItemsControl.ItemsControlFromItemContainer` finds no list for a `CarouselPage`'s pages
+
+**Symptom:** It gives null for a page that is plainly shown by an items control.
+
+**Cause:** Read in the source at 12.2.2: it walks logical parents. A page's logical parent is the `CarouselPage`, and the list, `PART_Carousel`, is in that page's template.
+
+**Fix:** Ask the panel: the page's `GetVisualParent()` is a `VirtualizingCarouselPanel`, whose `TemplatedParent` is the list. The list's own `IndexFromContainer` knows the page. For a `ListBoxItem` the method works.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike.
 
 ### A `TreeViewItem` generated from `ItemsSource` has NO automation name — not from the template, not from `ToString()`
 
@@ -1019,6 +1113,20 @@ Measured on Avalonia 12.1.6 and 12.2.2, in a window on Windows read through UI A
 
 ---
 
+### `AutomationProperties.HelpText` hides a validation error from a screen reader
+
+**Symptom:** An input shows its error on the screen, and a screen reader never says it.
+
+**Cause:** Read in the source at 12.2.2: `ControlAutomationPeer.GetHelpTextCore` gives the first of these that is not blank: the help text, the validation errors, a tooltip that is a string, the placeholder.
+
+**Measured**, by the peer's `GetHelpText()` on a `TextBox` with a tooltip and a placeholder: with a help text, "help", error or not. With none, the error; with neither, the tooltip.
+
+⚠ An error that is an `Exception` is read by its `ToString()`: "System.Exception: too long". One that is a string is read as it is.
+
+**Fix:** Give the help text only while `DataValidationErrors.HasErrors` is false.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike. A screen reader itself was not tried.
+
 ### Taking an `AutomationId` away changes nothing where the control has a `Name`
 
 **Symptom:** A test finds a control by its automation id. To see the test fail, the `AutomationId` is taken out of the markup, and the test still passes.
@@ -1095,7 +1203,7 @@ The `/template/` combinator is not optional — a selector without it does not r
 
 | Control | Parts with no name, tooltip or id |
 |---|---|
-| `TextBox` | `PART_ClearButton`, a `Button`, and `PART_RevealButton`, a `ToggleButton`, both hidden by default |
+| `TextBox` | `PART_ClearButton`, a `Button`, and `PART_RevealButton`, a `ToggleButton`, or from 12.1.0.2 a `ToggleSwitch`, both hidden by default |
 | `NumericUpDown` | `PART_TextBox`, and its `ButtonSpinner`'s `PART_IncreaseButton` and `PART_DecreaseButton` |
 | `AutoCompleteBox` | `PART_TextBox` |
 | `ComboBox` | `ClearButton` and `PART_EditableTextBox`, hidden while it is not editable |
@@ -1106,6 +1214,8 @@ A `ScrollBar`'s four `RepeatButton`s and its `Thumb` are the exception: the temp
 **Fix:** Name a part from the theme, with a style that reaches into the template, as the `NumericUpDown` entry above does for its inner `TextBox` and its spin buttons, scoped to the control whose template owns the part. Where the template sets the value itself, as the scroll bar's does its names, the style needs an activator, by the `TemplateBinding` entry under *Styling / theming*. A walker that treats these parts as findings needs either the names or a list of the parts it leaves to the theme.
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, headless, `new SemiTheme()` on the application, not reproduced here. The theme's markup is not in a consumer's scanned markup, so no rule in this repository can see these parts.
+
+⚠ **A selector by the exact type loses `PART_RevealButton` from Semi 12.1.0.2**, silently. Measured there and on 12.2.0: `ToggleButton#PART_RevealButton` picks nothing, since a type selector asks for the style key itself, and `:is(ToggleButton)#PART_RevealButton` picks it in every version. On 12.1.0 both do.
 
 ### Before 12.1.3, a list's selection reaches a Windows UIA client EMPTY — and no headless test can show it
 
@@ -1336,6 +1446,25 @@ Measured here on Avalonia 12.2.2 and .NET 10, headless on Windows under the Flue
 
 Measured on Avalonia 12.1.3, headless, not reproduced here, across a whole application's test suite with the wheel taken out of offsets as the entry above takes it: with the panel ignoring the offset write made while its data context is being updated, 29 writes moved something, 28 of them a test setting the `ScrollViewer`'s `Offset` and one an automation peer's scroll percent; without that guard, 31. Touch still arrives as offsets, and no case covered it.
 
+### From 12.2, `BringIntoView` on a control whose layout is not valid is heard later, and not inside the call
+
+**Symptom:** A handler of `RequestBringIntoView` that knows its own requests by a flag set around the call takes them for somebody else's after the upgrade.
+
+**Cause:** Read in the source at 12.2.2: with the control's measure and arrange valid, the event is raised at once. Otherwise the request is queued, and raised once a layout pass has made them valid. Before, it was raised at once either way.
+
+**Measured**, by whether the handler ran inside the call:
+
+| Asked | 12.1.6 | 12.2.2 |
+|---|---|---|
+| with a valid layout | inside | inside |
+| after `InvalidateArrange()` on the control, outside any layout pass | inside | **after** |
+| in a panel's `ArrangeOverride`, before it arranges the control | inside | **after** |
+| in a panel's `ArrangeOverride`, once it has arranged the control | inside | inside |
+
+**Fix:** Know a request by its `TargetObject` and `TargetRect`, not by when it comes.
+
+Measured headless with Skia, on Windows and Linux, alike. The change was first reported of 12.2.1.
+
 ### In the tunnel phase, one element's handlers run last added first
 
 **Symptom:** Two tunnelling handlers on one element: the one added second hears a key first, and when it marks the key handled the first never hears it. In a log view, PageUp and PageDown reached only the newest handler, while Home, End and the arrows, which it left unhandled, reached all of them.
@@ -1543,6 +1672,50 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced 
 **Fix:** Expect the block and each inline control to take a Tab of their own. Where an inline control should not, take it out of the tab order on the control itself, with `IsTabStop="False"`; that was not measured.
 
 Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, under Semi.Avalonia 12.1.0 and with no theme, not reproduced here.
+
+### A control inline in a text loses the focus, and a press under way, each time the text is arranged
+
+**Symptom:** A link or a button set among a `TextBlock`'s inlines loses the keyboard focus as the window is resized or the text's words change, and a click that such a change falls into does nothing.
+
+**Cause:** Read in the source at 12.2.2: `TextBlock.ArrangeOverride` clears the text's visual children and adds each inline control again, at every arrange. A control taken out of the tree gives up the focus and the pointer.
+
+**Fix:** Where the focus must stay, use a text of your own that gives it back, and keep the scroller out of it:
+
+```csharp
+public sealed class KeepingText : TextBlock
+{
+    private bool _giving;
+
+    // What is above hears each GotFocus, and a ScrollViewer there scrolls the control into view.
+    public KeepingText() => AddHandler(GotFocusEvent, (_, e) => e.Handled |= _giving);
+
+    protected override Type StyleKeyOverride => typeof(TextBlock);
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var had = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        if (had is not null && !this.IsVisualAncestorOf(had)) had = null;
+        Size size = base.ArrangeOverride(finalSize);
+        _giving = true;
+        had?.Focus();
+        _giving = false;
+        return size;
+    }
+}
+```
+
+It gives the focus back with no method, so pass the one it came by if a ring drawn for the keyboard must stay. It does not save the press: for that, act on the press and not on the click.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike, in a `TextBlock` and a `SelectableTextBlock`:
+
+| What happened | The focus | Clicks from a press across it | Where the page was scrolled to 400 |
+|---|---|---|---|
+| nothing | stays | 1 | 400 |
+| the window resized, the words changed, or `InvalidateArrange()` | **lost** | **0** | 400 |
+| the same, in a text that gives it back | stays | **0** | **0** |
+| the same, with `GotFocus` handled as above | stays | **0** | 400 |
+
+The elements above heard `GettingFocus` and `GotFocus` each time and never `LostFocus`, which only the control itself heard.
 
 ### An inline control whose press reaches its `SelectableTextBlock` can be selected as the U+FFFC that holds its place
 
