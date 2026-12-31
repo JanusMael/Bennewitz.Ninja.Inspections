@@ -811,7 +811,7 @@ if (o is not Marker { }) { }         // clean: the type
 if (o is not Checks.Marker) { }      // clean: the constant, by its class
 ```
 
-Measured on .NET 10: [the entry in `docs/exception-resilience.md`](exception-resilience.md#names-and-patterns) has each
+Measured on .NET 10: [the entry in `docs/exception-resilience.md`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#names-and-patterns) has each
 pattern beside each kind of member. A property of the type's name is not reported, because the compiler refuses it, with
 CS0150.
 
