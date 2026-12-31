@@ -53,5 +53,11 @@
     "XamlQuality.ThemeRuntime.Tests": {
       "ImplicitUsings": "It compiles the runtime theme check's source files as an adopting project that turns implicit usings off would, so a file that leans on one fails here rather than in that project (plans/00003)."
     }
+  },
+  "instructions": {
+    ".": {
+      "kb": 163,
+      "reason": "The root AGENTS.md holds the contracts of four families, XamlQuality's invariants most of it. Its size when the check came, 2026-12-31; rules rather than lessons, so plans/00017 in Bennewitz.Ninja.Templates keeps them here and holds the file where it is."
+    }
   }
 }
