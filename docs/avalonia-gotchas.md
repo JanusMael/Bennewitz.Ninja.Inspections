@@ -1856,11 +1856,11 @@ By the source, and not measured: a handler that puts the column back runs until 
 
 **Fix:** Add an element generator that builds one element over the collapsed lines, as folding does, then `Redraw()`. Keep the `CollapsedLineSection` and not line numbers, since the section follows its lines through an edit. By the source, deleting its first or last line shrinks it, and it ends when every line of it is gone.
 
-### Ten of `TextEditor`'s scroll methods do nothing, and `ScrollTo` never scrolls right
+### Up to AvaloniaEdit 12.0.0, ten of `TextEditor`'s scroll methods do nothing, and `ScrollTo` never scrolls right
 
 **Symptom:** `editor.ScrollToVerticalOffset(y)` returns, and the text has not moved. `ScrollTo(line, column)` finds the line, and a column far along it stays out of view.
 
-**Cause:** The bodies of `ScrollToVerticalOffset`, `ScrollToHorizontalOffset`, `LineUp`, `LineDown`, `LineLeft`, `LineRight`, `PageUp`, `PageDown`, `PageLeft` and `PageRight` are commented out at 12.0.0. `ScrollTo` works out where the column is, and then sets the horizontal offset to 0 or leaves it.
+**Cause:** The bodies of `ScrollToVerticalOffset`, `ScrollToHorizontalOffset`, `LineUp`, `LineDown`, `LineLeft`, `LineRight`, `PageUp`, `PageDown`, `PageLeft` and `PageRight` are commented out in every release to 12.0.0, the newest on 2026-12-30. AvaloniaEdit's `master` has them written since 2026-10-25 ([#594](https://github.com/AvaloniaUI/AvaloniaEdit/pull/594)). `ScrollTo`, there as well, works out where the column is, and then sets the horizontal offset to 0 or leaves it.
 
 **Measured**, from an offset of (200, 200) in a view that could scroll both ways:
 
@@ -1875,7 +1875,7 @@ By the source, and not measured: a handler that puts the column back runs until 
 
 `ScrollToHome` and `ScrollToEnd` work.
 
-**Fix:** Set the text view's `IScrollable.Offset`, or move the caret and bring it into view.
+**Fix:** Set the text view's `IScrollable.Offset`, or move the caret and bring it into view. Two editors kept in step by `ScrollToVerticalOffset` are the usual case.
 
 ### After a theme switch at run time, an `AvaloniaEdit` editor shown again throws "already has a visual parent"
 

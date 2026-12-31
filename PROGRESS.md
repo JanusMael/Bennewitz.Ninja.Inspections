@@ -643,11 +643,13 @@ by the developer's decision that day. The four candidates and two changes to `BN
 2026-12-23 were written on 2026-12-24, as `BNCQ1016` to `BNCQ1019`, under *CodeQuality* below. The wheel's was written on 2026-12-26 as `BNCQ3009`, there too. Of the six
 candidates then open, four were written on 2026-12-27, by the developer's decision of that day, as `BNCQ1020`,
 `BNCQ3010`, `BNCQ3011` and `BNCQ3012`, under *CodeQuality* below. `BNXQ1023`, the tooltip placed with no offset, was written on
-2026-12-30, by the developer's decision that day. Three are open since, from the sixteen lessons of 2026-12-30, each read from source by a CodeQuality rule, and none counted in public code yet:
+2026-12-30, by the developer's decision that day. Three are open since, from the sixteen lessons of 2026-12-30, each read from source by a CodeQuality rule:
 
-- **A pattern that names a constant where a type has the same name**, `o is not Marker` beside `const string Marker`: it compares with the constant, and nothing says so.
-- **A call to one of the ten scroll methods of AvaloniaEdit's `TextEditor` whose bodies are commented out.** It holds for 12.0.0, and stops being true the day they are written.
-- **`IsReadOnly`'s default overridden for a subclass of `TextEditor`**, which reads as read-only and takes typing.
+- **A pattern that names a constant where a type has the same name**, `o is not Marker` beside `const string Marker`: it compares with the constant, and nothing says so. Not counted: a text search cannot see it.
+- **A call to one of the ten scroll methods of AvaloniaEdit's `TextEditor` whose bodies are commented out.** Counted 2026-12-30 over the 168 public C# files that use AvaloniaEdit and that
+  GitHub's code search found naming one of them: 84 calls in 54 repositories, by the receiver's name and type as text, four of them read. None in the family.
+  AvaloniaEdit's `master` has the methods written since 2026-10-25, in no release yet, so the rule would hold up to 12.0.0 alone.
+- **`IsReadOnly`'s default overridden for a subclass of `TextEditor`**, which reads as read-only and takes typing. None found in public code by the same search.
 
 **Dropped, by the developer's decision of 2026-12-27**, their entries in the documents kept:
 
