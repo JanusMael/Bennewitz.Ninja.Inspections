@@ -84,6 +84,27 @@ Two guides live here alongside XamlQuality, each the only copy of itself:
 - [docs/ai-drivable-ui.md](docs/ai-drivable-ui.md): how to build a desktop UI that an agent can
   drive and verify through its automation tree.
 
+<!-- lessons-chart -->
+
+```mermaid
+flowchart LR
+  l1["Drivable-UI guide<br/>9 sections"] --> l1a["List its sections<br/>180 tokens"] --> l1c["Read one section<br/>+1.4k"]
+  l2["Avalonia gotchas<br/>191 lessons"] --> l2a["List its lessons<br/>8.1k tokens"] --> l2c["Read one lesson<br/>+540"]
+  l3["Exception resilience<br/>72 lessons"] --> l3a["List its lessons<br/>2.3k tokens"] --> l3c["Read one lesson<br/>+340"]
+  classDef low fill:#d8f0dc,stroke:#2f7d43,color:#000000
+  classDef mid fill:#fdf0c4,stroke:#a77b00,color:#000000
+  classDef high fill:#f9d5d0,stroke:#b03a2e,color:#000000
+  classDef name fill:#ffffff,stroke:#555555,color:#000000
+  class l1,l2,l3 name
+  class l1a,l2c,l3c low
+  class l1c,l3a mid
+  class l2a high
+```
+
+Tokens each step adds to the context, a lesson's being the median one. Green is under 1,000, yellow under 5,000, red more.
+
+<!-- /lessons-chart -->
+
 The guide is also a Claude Code plugin:
 
 ```bash

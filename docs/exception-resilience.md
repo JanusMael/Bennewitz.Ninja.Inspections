@@ -1,5 +1,7 @@
 # Exception resilience in .NET applications
 
+<!-- lessons-list name="Exception resilience" entries="^### " -->
+
 Where **one** exception, from ordinary input — a file that went away, a setting edited by hand, text typed
 or pasted — silently kills a long-lived feature, vanishes with nothing logged, or ends the process. Each
 entry gives the symptom, the cause, what was measured, and the fix.

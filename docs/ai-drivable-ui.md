@@ -1,5 +1,7 @@
 # Making a desktop UI that an agent can drive and verify
 
+<!-- lessons-list name="Drivable-UI guide" entries="^## " -->
+
 **For an AI agent starting UI work in a desktop application.** This is the method that let agents
 build, drive and verify a WPF-to-Avalonia port: 289 headless fixtures and 29 runtime harnesses
 that drive the real application **with no synthetic input**, run beside a person working at the
