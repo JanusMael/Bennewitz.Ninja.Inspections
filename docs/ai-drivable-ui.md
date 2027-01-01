@@ -76,7 +76,7 @@ an application that chooses the Wayland backend, with `UseWayland()` or `UseWayl
 is not on the bus at all, so a harness runs it on X11
 ([gotchas](avalonia-gotchas/driving-on-linux.md#on-the-wayland-backend-an-application-is-not-on-the-at-spi-bus)). The
 bridge departs from UI Automation where a harness written for Windows first is least likely to
-look, and the [gotchas](avalonia-gotchas.md#linux-platform-integration) list each departure
+look, and the [gotchas](avalonia-gotchas/driving-on-linux.md) list each departure
 measured: a node that keeps the children it was first asked for, the scroll bars missing from a
 list that had rows when it was first asked, `SelectChild` adding to a multiple selection,
 `GetActions` naming actions by their localised names, and a frame that is always `active`.
