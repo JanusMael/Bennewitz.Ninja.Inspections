@@ -74,14 +74,29 @@ control: an async headless dispatch nobody awaits, planted in `tests/XamlQuality
 with `BNCQ3011`. No family's package changes.
 
 **[Plan 00020](plans/00020-gotchas-divided.md), the Avalonia gotchas divided into a table and 31 files, was approved on
-2027-01-01** and merged alone as PR #247. It is step 4 of Templates' `plans/00017`. Lessons go on landing in
-`docs/avalonia-gotchas.md` until the division merges.
+2027-01-01** and merged alone as PR #247. It is step 4 of Templates' `plans/00017`. A lesson goes into a file of
+`docs/avalonia-gotchas/` now, never onto the page.
 
 | Step | State |
 |---|---|
 | 2, getting ready | **Done 2027-01-01.** The 18 dead links to `../README.md#rules` lead to `docs/xamlquality.md` again; the gotchas, the resilience list and the guide declare themselves to the `lessons` skill, whose `check` finds the three and nothing wrong; and the root `README.md` shows its chart. One entry no longer sends its reader to a `TRIMMING.md` this repository never had |
-| 3, the lookup test | Next: five fresh agents on a trial division that is never merged. It waits for the skill's session to say that its fix for a comment never closed is installed, as no `split` runs before that |
-| 4 and 5, the division | Once the lookup test passes. Its pull request merges by rebase, never by squash |
+| 3, the lookup test | **Passed 2027-01-01, on its third round.** Each round had five new questions, whose answers were written down first, and five fresh agents. Every one of the fifteen reached the right entry. What they read was the trouble: 12.9 to 27.5 KB in round 1, one of five within the 16 KB bar; 8.9 to 10.8 KB and one 30.7 in round 2; 9.4 to 15.6 KB in round 3, all within it. After round 2, which by the plan leaves the document whole and the choice to the maintainer, they chose to fix the rows and test again |
+| 4, the division | **Done 2027-01-01**, 198 entries in 31 files, seven of them from PR #249. The move is one commit, which the skill's `check --since` and a second script prove lost nothing. `GotchasTableTests` holds the table, the ten kept addresses and every link in CI; ten faults, planted one at a time in a clone, each failed it |
+| 5, lessons meanwhile | The session that lands them was asked to hold them from the cut to the merge |
+
+**Where the division departs from the plan**, each for what the lookup test showed:
+
+- **The page is 7.4 KB, not 10.2.** Its opening is shorter, it tells its reader to read first the one entry that fits
+  best, and the ten kept addresses stand in the table's rows. The skill does not move an address there when its entry
+  moves to another file; `GotchasTableTests` fails until somebody does.
+- **Five entries went to another file than the plan's.** The `SplitView` pane that slides open and a window with no theme
+  are in `headless-windows.md`, a height of `Auto` in `build-and-startup.md`, a selector with a comma in
+  `selectors-and-classes.md`, and the lost wheel notch in `input-routing.md`. Round 2's reader of 30.7 KB looked for the
+  first of them in four other files.
+- **Ten rows say more than the plan's**, where a file held something its row did not lead to, such as a window's capture
+  that comes out black.
+- **Round 3 ran as five separate processes.** By then an agent started from the session was given the maintainer's
+  question and answer about the 16 KB, which a reader under test must not know.
 
 **Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
 `release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
