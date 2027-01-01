@@ -103,3 +103,12 @@ BNCQ3009 | Bennewitz.Ninja.CodeQuality | Warning | A logically scrolled panel no
 BNCQ3010 | Bennewitz.Ninja.CodeQuality | Warning | A window's bounds are saved as it closes, whether or not it is maximised
 BNCQ3011 | Bennewitz.Ninja.CodeQuality | Warning | A headless dispatch is given a body whose task nobody awaits
 BNCQ3012 | Bennewitz.Ninja.CodeQuality | Warning | A view loads its markup without setting the fields of its named controls
+
+## Release 2027.1.101
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+BNCQ1021 | Bennewitz.Ninja.CodeQuality | Warning | A pattern names a constant where a type has the same name
+BNCQ3013 | Bennewitz.Ninja.CodeQuality | Disabled | A headless test application leaves the tooltip service on

@@ -95,3 +95,5 @@ Measured on Avalonia 12.1.6 and 12.2.2 under Fluent, Simple and Semi, headless w
 | 600 ms, with a `MouseMove` before each press | it arrives: the press stops the timer that the move started, and the repaint starts no other | it arrives |
 
 ⚠ The last row does not save a test whose pointer rests somewhere before it presses.
+
+⭐ **Checked by [`BNCQ3013`](../codequality.md#bncq3013)**, off by default: a headless application in a project that never names the service.

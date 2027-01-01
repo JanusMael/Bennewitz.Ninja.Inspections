@@ -58,6 +58,7 @@ where warnings are errors.
 | [`BNCQ3010`](#bncq3010) | on | A window's bounds are saved as it closes, whether or not it is maximised |
 | [`BNCQ3011`](#bncq3011) | on | A headless dispatch is given a body whose task nobody awaits |
 | [`BNCQ3012`](#bncq3012) | on | A view loads its markup without setting the fields of its named controls |
+| [`BNCQ3013`](#bncq3013) | off | A headless test application leaves the tooltip service on |
 <!-- END GENERATED RULES -->
 
 The table is rendered from the analyzers' own descriptors, and a test fails if it drifts.
@@ -1311,6 +1312,48 @@ A field used from another type, and a generated `InitializeComponent` called fro
 compilation that cannot name `Avalonia.Markup.Xaml.AvaloniaXamlLoader`. What was measured is in
 [the entry on `AvaloniaXamlLoader.Load`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/build-and-startup.md#a-constructor-that-calls-avaloniaxamlloaderloadthis-leaves-every-xname-field-null)
 of `docs/avalonia-gotchas/build-and-startup.md`.
+
+### BNCQ3013
+
+**A headless test application leaves the tooltip service on.** No counterpart. **Off by default.**
+
+A control repainted under the pointer arms its tooltip, so a click in a test arms the tip of what it clicked. 400 ms later,
+by the real clock and not the test's, the next job the dispatcher runs opens it over what is below the pointer, and the next
+press there finds the tip and not the control. The test passes on a fast machine and fails on a slow one.
+
+Measured headless on Avalonia 12.1.6 and 12.2.2 under Fluent, Simple and Semi: with 600 ms between a click on a control that
+has a tip and one on a button 30 pixels below it, the second click was lost, and with the service off it arrived. Turn it off
+in the test application. The property is inherited, so one setter reaches every control, and a tip that a test opens in code
+still opens:
+
+```csharp
+public override void Initialize()
+{
+    Styles.Add(new FluentTheme());
+    Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(ToolTip.ServiceEnabledProperty, false) } });
+}
+
+public static AppBuilder BuildAvaloniaApp() =>
+    AppBuilder.Configure<TestApp>().UseHeadless(new AvaloniaHeadlessPlatformOptions());   // BNCQ3013 without the second line above
+```
+
+It is off because only a test that presses the mouse where a tip may open is harmed, and the application seldom shows
+whether one does. Of 104 headless applications in 275 public repositories, counted by text, 72 are in a project that
+presses the mouse, and 62 of those never name the service. Turn it on for the test projects that press it:
+
+```ini
+# .globalconfig, or a file named in GlobalAnalyzerConfigFiles
+is_global = true
+dotnet_diagnostic.BNCQ3013.severity = warning
+```
+
+The rule reports each call to `UseHeadless` in a project that nowhere names `ToolTip.ServiceEnabledProperty` or
+`ToolTip.SetServiceEnabled`, nor `ToolTip.ServiceEnabled` in the markup the build hands to analyzers, which Avalonia's build
+does. What the service is set to is not read, so a project that turns it on by name is silent. One turned off in another
+project, such as a shared test library, is not seen: suppress the rule there, with the reason. Inert in a compilation that cannot name
+`Avalonia.Headless.AvaloniaHeadlessPlatformExtensions`. What was measured is in
+[the entry on a tooltip in a headless test](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-input.md#in-a-headless-test-a-tooltip-opens-on-the-real-clock-and-takes-the-next-click)
+of `docs/avalonia-gotchas/headless-input.md`.
 
 ## Licence
 

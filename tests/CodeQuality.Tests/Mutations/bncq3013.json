@@ -1,0 +1,105 @@
+{
+  // BNCQ3013's own set: the gate shut and open, whose UseHeadless and whose service are read, each way the service is
+  // named, in code and in markup, the mend the message gives, and a control. Turning the rule on by default is left to
+  // release tracking, which fails that build.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq3013.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/HeadlessTooltipTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate never opens",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "return headless is null ||",
+      "new": "return headless is null || headless.Name.Length > 0 ||",
+      "killer": "An_application_that_never_names_the_service_fires_at_each_UseHeadless"
+    },
+    {
+      "name": "the gate opens without Avalonia.Headless",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "GetTypeByMetadataName(\"Avalonia.Headless.AvaloniaHeadlessPlatformExtensions\");",
+      "new": "GetTypeByMetadataName(\"Avalonia.Headless.AvaloniaHeadlessPlatformExtensions\") ?? compilation.GetSpecialType(SpecialType.System_Object);",
+      "killer": "Without_Avalonia_Headless_the_rule_registers_nothing"
+    },
+    {
+      "name": "any method called UseHeadless is Avalonia's",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "&& SymbolEqualityComparer.Default.Equals(member.ContainingType, scope.Headless)",
+      "new": "",
+      "killer": "Another_types_members_of_the_same_names_are_not_read"
+    },
+    {
+      "name": "any member of the service's name is the tooltip's",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": " && SymbolEqualityComparer.Default.Equals(member.ContainingType, scope.Tooltip))",
+      "new": ")",
+      "killer": "Another_types_members_of_the_same_names_are_not_read"
+    },
+    {
+      "name": "a call that only reads the service names it",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "\"ServiceEnabledProperty\" or \"SetServiceEnabled\"",
+      "new": "\"ServiceEnabledProperty\" or \"SetServiceEnabled\" or \"GetServiceEnabled\"",
+      "killer": "An_application_that_never_names_the_service_fires_at_each_UseHeadless"
+    },
+    {
+      "name": "the property's field does not name the service",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "\"ServiceEnabledProperty\" or \"SetServiceEnabled\"",
+      "new": "\"SetServiceEnabled\"",
+      "killer": "An_application_that_names_the_service_is_silent"
+    },
+    {
+      "name": "the setter handed on as a delegate is not read",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "}, OperationKind.Invocation, OperationKind.MethodReference, OperationKind.FieldReference);",
+      "new": "}, OperationKind.Invocation, OperationKind.FieldReference);",
+      "killer": "An_application_that_names_the_service_is_silent"
+    },
+    {
+      "name": "markup is not read",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "files.Any(file =>",
+      "new": "files.Take(0).Any(file =>",
+      "killer": "Markup_that_names_the_service_is_read"
+    },
+    {
+      "name": "any file is read as markup",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "ResourceStringAnalyzer.IsMarkup(file.Path)",
+      "new": "file.Path.Length > 0",
+      "killer": "Markup_that_names_the_service_is_read"
+    },
+    {
+      "name": "any markup answers it",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "Contains(\"ToolTip.ServiceEnabled\")",
+      "new": "Contains(\"ToolTip\")",
+      "killer": "Markup_that_does_not_name_the_service_answers_nothing"
+    },
+    {
+      "name": "the finding names no mend",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": ", with a style for Window that sets ToolTip.ServiceEnabledProperty to false.\"",
+      "new": ".\"",
+      "killer": "It_is_off_until_it_is_asked_for"
+    },
+    {
+      "name": "whatever Avalonia.Headless declares builds an application",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "member.Name == \"UseHeadless\"\n                     && SymbolEqualityComparer.Default.Equals(member.ContainingType, scope.Headless)",
+      "new": "SymbolEqualityComparer.Default.Equals(member.ContainingNamespace, scope.Headless.ContainingNamespace)",
+      "killer": "A_project_that_calls_no_UseHeadless_is_silent"
+    },
+    {
+      "name": "the control: a comment changes nothing",
+      "file": "src/CodeQuality/Rules/HeadlessTooltipAnalyzer.cs",
+      "old": "        var applications = new ConcurrentBag<Location>();",
+      "new": "        // The control.\n        var applications = new ConcurrentBag<Location>();",
+      "expect": "green",
+      "because": "a comment changes no behaviour, so every test passes as it does on the clean tree"
+    }
+  ]
+}
