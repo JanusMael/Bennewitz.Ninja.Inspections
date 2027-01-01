@@ -31,7 +31,8 @@ body, `TakeUntil` with `Repeat`, a decoder's `Fallback`, UTF-16's line ends, a s
 overloads, twice on each, and alike but where an entry says otherwise. On 2026-12-30, on the same two, so were the one on a region
 read while the file is cut short, the one on a file read in the wrong
 encoding, the two questions added to UTF-16's line ends, the one on an async method that finishes before its call returns, and the one
-on a member with a type's name, which was built with SDK 11.0.101 on Windows and 10.0.401 on Linux. Every case installs handlers that print a line when
+on a member with a type's name, which was built with SDK 11.0.101 on Windows and 10.0.401 on Linux. On 2027-01-01, on the same two, so were the forms of
+pattern added to that entry, and the one on a late subscriber to `Replay(1)`. Every case installs handlers that print a line when
 `AppDomain.UnhandledException` or `TaskScheduler.UnobservedTaskException` fires, and a case that expects
 the second forces a garbage collection first. So:
 
@@ -470,6 +471,24 @@ that stores, and 1, 2 and 3 where it subscribed after.
 
 **Fix:** Carry the value in the signal. Where that cannot be, subscribe the one that stores first, and say in a comment that the
 order matters.
+
+### A late subscriber to `Replay(1)` hears the last value, not the last change, so one that waits for a change can wait for good
+
+**Symptom:** A busy indicator stays on for as long as its view model lives, now and then. Nothing throws and nothing is logged.
+
+**Cause:** Several parts subscribe to one `Replay(1).RefCount()`, one after another. The first connects the source, and if one between them is slow, the source has gone from true to false before the last subscribes. `Replay(1)` gives that one the false alone. Whatever looks for a change then waits for a true that has been and gone.
+
+**Measured:** A source that says true, and false 20 ms later from another thread; a second subscriber that takes longer than that; and a third that waits for true and then false. Twice each:
+
+| The source is shared by | The third part heard | Busy at the end |
+|---|---|---|
+| `Replay(1).RefCount()` | false | **true** |
+| `Publish().RefCount()` | nothing | **true** |
+| `Publish()`, with one `Connect()` after the last subscription | true, false | false |
+
+Each of these, subscribed after the change, never reported it: `SkipWhile`, `Buffer(2, 1)`, `Zip` with `Skip(1)`, `Scan` over the value before, and `DistinctUntilChanged().Skip(1)`.
+
+**Fix:** Share it by `Publish()`, and call `Connect()` once, after the last subscription, its disposable first in the `CompositeDisposable`. Every part then hears every value. To test it, send the second value from a thread that the slow part starts and waits for.
 
 ### Two subscribers that each edit one list show the state in between
 
@@ -1328,20 +1347,28 @@ with `XmlConvert.IsXmlSurrogatePair`.
 
 ### A member with a type's name takes the type's place in some patterns, and a `const` does it in silence
 
-**Symptom:** `o is not Marker` fails to compile with CS0150, "A constant value is expected", which names neither the member nor the type. Or it
-compiles, and is true of a `Marker`.
+**Symptom:** `o is not Marker` fails to compile with CS0150, "A constant value is expected", which names neither the member nor the type, or, in a
+static member, with CS0120, "An object reference is required for the non-static field, method, or property". Or it compiles, and is true of a `Marker`.
 
 **Cause:** In a pattern where a constant may stand, a bare name is looked up as a value before it is taken as a type. A property or constant of the
-class around it that has the type's name is found first, whatever its own type is.
+class around it that has the type's name is found first, whatever its own type is. So the member takes the type's place wherever a pattern is that
+name alone, but for a plain `is Marker`.
 
 **Measured**, in a class with a member named `Marker`, over an object of the type `Marker`:
 
 | Pattern | The member is a property | The member is a `const string` | No such member |
 |---|---|---|---|
-| `o is Marker`, `o is Marker m`, `o is Marker { }` | compiles | true | true |
+| `o is Marker`, `o is Marker m`, `o is Marker { }`, `o is Marker { V: true }` | compiles | true | true |
+| the switch arm `Marker m => …`, and `case Marker m:` | compiles | taken | taken |
+| `o is global::N.Marker` | compiles | true | true |
 | `o is not Marker` | CS0150 | **true** | false |
+| `o is (Marker)` | CS0150 | **false** | true |
 | `o is Marker or Other` | CS0150 | **false** | true |
+| `o is Marker and not null` | CS0150 | **false** | true |
+| `o is Marker and Base`, a base class | CS0150 | CS8121 | true |
 | the switch arm `Marker => …`, and `case Marker:` | CS0150 | **not taken** | taken |
+
+An instance property gives CS0120 in place of CS0150 where the pattern stands in a static member.
 
 With a constant the pattern compares with its value. No analyzer of the SDK's says so, with `AnalysisMode=All`.
 

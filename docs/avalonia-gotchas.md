@@ -297,6 +297,42 @@ Measured on Avalonia 12.1.3, headless with Skia drawing, on Linux in JetBrains M
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1.0.1, headless on Linux with Skia, not reproduced here: a plain `Border` with `BorderThickness="0,1,0,0"` and `BackgroundSizing` unset, its `BorderBrush` `#DD000000`, its `Background` a yellow row's fill, over a window ground of `#17151C`. The stroke drew `#121102`: the ink over the fill at an alpha of `0x80`, over the ground.
 
+### A gradient's `Transform` turns about the filled shape's corner, not about 0,0, unless `TransformOrigin` says so
+
+**Symptom:** A gradient copied from an SVG, with its points in pixels and its `gradientTransform` as the brush's `Transform`, is drawn in the wrong place or as one flat colour. Nothing is logged.
+
+**Cause:** Read in the source at 12.2.2: points in pixels are used as they are, in the geometry's own coordinates, but a relative `TransformOrigin` is worked out from the bounds of the shape being filled. Left out, it is relative, `0%,0%`: the shape's top left corner. An SVG's transform turns about 0,0.
+
+**Fix:** Write `TransformOrigin="0,0"`, which markup reads as pixels. In code, `new RelativePoint(0, 0, RelativeUnit.Absolute)`, and not `RelativePoint.TopLeft`, which is relative.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike: a black to white gradient from 0 to 200, halved by its transform, in a shape from 50 to 150. At 75 it should be at three quarters, 191 of 255:
+
+| `TransformOrigin` | Drawn at 75 |
+|---|---|
+| left out, in markup, on a `LinearGradientBrush` or as `RelativePoint.TopLeft` | **129** |
+| `0,0` in markup, or absolute in code | 193 |
+
+⚠ One point in the middle of a soft gradient may not tell right from wrong. Compare a second one near its edge.
+
+### A clip pushed in `Render` smooths its edges, and `ClipToBounds` cuts at whole pixels
+
+**Symptom:** A control that draws inside `using (context.PushClip(new Rect(Bounds.Size)))` matches another control pixel for pixel in a window's corner, and has other edges in a flyout or a drawer, where the layout put it at a fraction of a pixel.
+
+**Cause:** Read in the source at 12.2.2: a rectangle pushed in `Render` is kept as a rounded one, which Skia clips with antialiasing. `ClipToBounds` clips a plain rectangle, without it.
+
+**Fix:** Let the control clip by `ClipToBounds`, as `ClipToBoundsProperty.OverrideDefaultValue<T>(true)` in its static constructor, and push a clip only for a region that is not its bounds.
+
+**Any clip changes a curve inside it too.** Where an icon's curve has control points outside the clip, its edge differs by a few pixels from the same icon drawn with none, as against one in a `Viewbox`, which clips. Why Skia does that was not read.
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike, at scales of 1 and 1.5 and sizes of 12 to 24:
+
+| Compared | At a whole pixel | At 0.25 or 0.5 of one |
+|---|---|---|
+| A pushed clip with `ClipToBounds` | the same | a shape that reaches its box differs along its edges, by 24 to 95 of 255 |
+| A pushed clip with none, a thermometer icon | 1 to 4 pixels differ, by up to 32, at 14, 18, 20, 22 and 24 and a scale of 1; none at 12 and 16 | |
+
+⚠ A test that compares pictures needs a case at a fraction of a pixel, or it cannot see the first.
+
 ---
 
 ## Styling / theming
@@ -751,6 +787,24 @@ Measured once on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1 and .NET 10, headle
 | A templated `FlyoutPresenter`'s `Background` | `#FF43444A` |
 | `SemiTheme` (`app.Styles[0]`) asked directly | no variant: `White`; `Dark`: `#FF43444A` |
 
+### A `{StaticResource}` of a key only the `Light` and `Dark` dictionaries hold sets nothing on a control, and throws in a setter or a binding
+
+**Symptom:** A flat palette is moved under `ThemeDictionaries`, and the build is clean. A control with `Background="{StaticResource Card}"` loses its background, with nothing thrown or logged. Elsewhere the view throws `KeyNotFoundException: Static resource 'Card' not found.` as it is made.
+
+**Cause:** Read in the source at 12.2.2: the extension looks the key up in the variant of the theme dictionary it is written in, and outside one with no variant, which finds neither `Light`'s nor `Dark`'s, as the entry above says. On a control it then tries again once the control is in the tree, with `FindResource(key)`, no variant again, and sets the "unset" that gives.
+
+**Fix:** Read a key that varies by theme with `{DynamicResource}`.
+
+Measured on Avalonia 12.1.6 and 12.2.2, compiled, headless, on Windows and Linux, alike, with the application in `Light` and in `Dark`:
+
+| Where `{StaticResource}` stands | What happens |
+|---|---|
+| On a control in a view | nothing is set, and **nothing is said** |
+| In a setter, of a style or a control theme | `KeyNotFoundException` |
+| In a binding's `TargetNullValue` | `KeyNotFoundException` |
+| On an element of a control template | `InvalidCastException: Specified cast is not valid.` |
+| `{DynamicResource}`, in a setter | the variant's brush |
+
 ---
 
 ### A brush a converter looked up does not follow the theme
@@ -884,6 +938,28 @@ Read in Avalonia 12.1.3's Fluent theme, not reproduced here; a headless test on 
 **Fix:** Compare the `FamilyName` of the face it gives with the name that was asked. Equality alone is too strict, since some installed families answer with a longer name.
 
 Measured on Avalonia 12.2.2 with Skia and .NET 10, headless on Windows: a name no font has gave true and `Segoe UI`, the default. 35 of the 198 installed families answered with another name, as `Bernard MT` did with `Bernard MT Condensed`. On 12.1.6 on Linux the made-up name gave `DejaVu Sans`, not reproduced here.
+
+### A window's `FontFamily` does not reach its flyouts, context menus and tooltips
+
+**Symptom:** A window sets `FontFamily`, and whatever opens over it is drawn in the theme's font. Nothing says so.
+
+**Cause:** A popup's own root is given a font by its control theme: `PopupRoot` and `OverlayPopupHost` each set `FontFamily` to a resource of the theme, as `Window` does. Read in the themes' markup at 12.2.2, and Semi's at 12.2.0. What they hold inherits that, and not the window's. A `ComboBox`'s drop-down takes the window's all the same.
+
+**Fix:** Set the theme's own key in the application's resources, and not the window's property: `ContentControlThemeFontFamily` under Fluent and Simple, `DefaultFontFamily` under Semi.
+
+```xml
+<FontFamily x:Key="ContentControlThemeFontFamily">avares://App/Assets/Fonts#Inter</FontFamily>
+```
+
+Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike but for the fonts, with popups in the window's overlay and, under Fluent and Semi, in a root of their own. The face was read from the glyphs:
+
+| Under | Flyout, context menu, tooltip | Drop-down | In a `ThemeVariantScope` |
+|---|---|---|---|
+| Fluent, Simple | the theme's font | the window's | the window's |
+| Semi | the theme's font | the window's | the theme's font |
+| any of them, with its key redefined | the window's | the window's | the window's |
+
+⚠ **A test reads the face, not the property,** which still names a font that was not found: `TextLayout.TextLines`, each line's `ShapedTextRun`s, and `GlyphRun.GlyphTypeface.FamilyName`.
 
 ### Redefining Semi's palette keys does not recolour Semi's controls; redefining their component tokens does
 
@@ -1505,6 +1581,16 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Linux with Skia, not reprod
 
 **Fix:** Read `Handled` in a tunnelling `KeyDown` handler on the window, added with `handledEventsToo: true`, so that it is first on the key's route: it is true exactly when a binding ran a command.
 
+### `KeyEventArgs` does not say that a held key repeats
+
+**Symptom:** Something meant to happen once for each press happens again and again while the key is held.
+
+**Cause:** A held key raises `KeyDown` each time it repeats, with no `KeyUp` between, and the event has nothing that tells a repeat from a press. Nor does the `PlatformKeyInfo` that 12.2 adds: on Windows it gives the scan code, the virtual key and the modifiers, and leaves out the flag Windows sends with a repeat.
+
+**Fix:** Keep the keys that are down yourself: a `KeyDown` of one already there is a repeat, and `KeyUp` takes it out. Empty the set when the keyboard focus is lost, since the `KeyUp` then goes elsewhere.
+
+Measured on Avalonia 12.2.2 on Windows, with a key's own messages sent to a window: three `KeyDown`s, alike in every property, then one `KeyUp`. On X11 a held `PageDown` did the same on 12.1.6, not reproduced here; read in the source at 12.2.2, Avalonia asks X11 for a repeat with no release between.
+
 ### `AvaloniaProperty` metadata reads its BASE default until the type's static constructor has run
 
 **Symptom:** A reflection sweep reports `Focusable` defaults to `false` for every control — `Button`, `TextBox`, `ComboBox`, `MenuItem`, all of them — which would mean nothing in Avalonia is focusable.
@@ -1677,11 +1763,13 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, under Semi.Aval
 
 ### A control inline in a text loses the focus, and a press under way, each time the text is arranged
 
-**Symptom:** A link or a button set among a `TextBlock`'s inlines loses the keyboard focus as the window is resized or the text's words change, and a click that such a change falls into does nothing.
+**Symptom:** A link or a button set among a `TextBlock`'s inlines loses the keyboard focus as the window is resized or the text's words change, and a click that such a change falls into does nothing. Where the text is a `ScrollViewer`'s own content, a button half in view loses its first click, and one below the view loses the focus it is given.
 
-**Cause:** Read in the source at 12.2.2: `TextBlock.ArrangeOverride` clears the text's visual children and adds each inline control again, at every arrange. A control taken out of the tree gives up the focus and the pointer.
+**Cause:** Read in the source at 12.2.2: `TextBlock.ArrangeOverride` clears the text's visual children and adds each inline control again, at every arrange. A control taken out of the tree gives up the focus and the pointer. A scroll arranges the `ScrollViewer`'s content, and a press or the focus scrolls a button into view.
 
-**Fix:** Where the focus must stay, use a text of your own that gives it back, and keep the scroller out of it:
+**Fix for a scroll:** Put the text in a panel, `Content = new Panel { Children = { text } }`. The scroll then arranges the panel and not the text, and both the click and the focus stay. A resize still arranges the text.
+
+**Fix for the rest:** Where the focus must stay, use a text of your own that gives it back, and keep the scroller out of it:
 
 ```csharp
 public sealed class KeepingText : TextBlock
@@ -1695,12 +1783,19 @@ public sealed class KeepingText : TextBlock
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var had = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        var focus = TopLevel.GetTopLevel(this)?.FocusManager;
+        var had = focus?.GetFocusedElement() as Control;
         if (had is not null && !this.IsVisualAncestorOf(had)) had = null;
         Size size = base.ArrangeOverride(finalSize);
-        _giving = true;
-        had?.Focus();
-        _giving = false;
+
+        // A LostFocus handler may have given the focus to another control: leave it there.
+        if (had is not null && focus?.GetFocusedElement() is null)
+        {
+            _giving = true;
+            had.Focus();
+            _giving = false;
+        }
+
         return size;
     }
 }
@@ -1718,6 +1813,18 @@ Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux
 | the same, with `GotFocus` handled as above | stays | **0** | 400 |
 
 The elements above heard `GettingFocus` and `GotFocus` each time and never `LostFocus`, which only the control itself heard.
+
+⚠ **Two things make the text arrange itself over and over,** with Avalonia's warning of a layout cycle. No way round the first was found:
+
+| The text | Times it is arranged for one resize |
+|---|---|
+| A text that gives the focus back | 2 |
+| The same, under a style for it at `:focus-within` that sets `Foreground` or `Padding` | **20** |
+| The same, under a style for the button at its own `:focus` that sets `MinWidth` | 2 |
+| A plain `TextBlock`, nothing focused, with a button whose own words wrap, where the resize changes the button's size | **11** |
+| The same, with the button's `Width` set | 2 |
+
+The scroll, the handler and these counts were measured on Avalonia 12.1.6 and 12.2.2, headless without Skia, under Fluent, on Windows and Linux, alike.
 
 ### An inline control whose press reaches its `SelectableTextBlock` can be selected as the U+FFFC that holds its place
 
@@ -2640,6 +2747,26 @@ The warning, that the variable does not stop it, and that passing `SESSION_MANAG
 
 **Fix:** Settle an outer size once the frame is known: when `FrameSize` is null at `Opened`, wait for `TopLevel.FrameSizeProperty` to change; Avalonia raises `Resized` then too, by the source. Measured: the change came 123 to 134 ms after `Opened`.
 
+### A window that opens maximised is one frame too large when it is un-maximised, and grows at each session
+
+**Symptom:** An application saves its window's outer size, restores it, and takes the frame off in `Opened`. Closed maximised, opened again and un-maximised, the window is larger than it was by its title bar and borders. It is saved so, and grows each time.
+
+**Cause:** `Width` and `Height` are the client's, and no frame is known before the window is shown. In `Opened` a maximised window has no normal size to correct, and code that gives up there never corrects it. Un-maximised, it takes the uncorrected size as its client's.
+
+**Fix:** Keep the size that was asked for, and correct it once `WindowState` is `Normal` **and** `ClientSize` is that size. Drop the pending correction when anything else sizes the window.
+
+⚠ **Neither the state nor the frame alone is enough.** Un-maximising reports the state first, then `FrameSize`, then `ClientSize`. Between the last two, the one less the other is nonsense: -607 × -214 on Windows.
+
+Measured with 820 × 560 asked for:
+
+| | In `Opened` | Un-maximised, outer | The order |
+|---|---|---|---|
+| Windows, 12.2.2, 3 of 3 | `Maximized` | 833 × 595.5 | state, position, `FrameSize`, `ClientSize` |
+| X11 under GNOME Shell 50.1, 12.1.6 and 12.2.2, 3 of 3 each | `Normal`, with no frame yet | 820 × 599 | state, `FrameSize`, `ClientSize` |
+| X11 under openbox, 12.1.6, not reproduced here | | 822 × 585 | state, `FrameSize`, `ClientSize`, position |
+
+The fix was measured under openbox alone, 5 of 5, not reproduced here. There a maximised window's frame was not the normal one, 0 × 19 against 2 × 25, so a frame read while the window is maximised does not serve either; on Windows and GNOME the two were the same.
+
 ---
 
 ## .NET 10 / build
@@ -2749,7 +2876,7 @@ Measured on Avalonia 12.1.3 with Avalonia.Headless 12.1.3 and Semi.Avalonia 12.1
 
 **Symptom:** In a headless test, whatever is built on a `DispatcherTimer` never happens: a highlight does not clear, a debounce never fires. In the application it works.
 
-**Cause:** By what was measured, `Dispatcher.UIThread.RunJobs()` with nothing queued leaves the timers that have come due alone, and with a job queued it sees to them as well. The source was not read.
+**Cause:** `Dispatcher.UIThread.RunJobs()` looks for timers that have come due only after a job it has run, so with nothing queued it leaves them alone. Read in the source at 12.2.2, `Dispatcher.ExecuteJob`.
 
 **Fix:** Run the dispatcher rather than its queue: `Dispatcher.UIThread.MainLoop` with a token that ends it, or `PushFrame` with a frame that something ends. A test that passes only because its loop happens to post a job proves nothing about the timer.
 
@@ -2998,6 +3125,30 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced 
 **Fix:** Load a theme in a test that opens a popup, or turn `OverlayPopups` off. Either way, a tooltip and a flyout take the application's theme variant and follow each change of it while open, and one opened from inside a `ThemeVariantScope` that requests `Dark` stays dark through the application's changes, in the overlay and in a top level alike.
 
 Measured on Avalonia 12.1.3 with Semi.Avalonia 12.1.0, headless, not reproduced here.
+
+### In a headless test a tooltip opens on the real clock, and takes the next click
+
+**Symptom:** A test clicks one control and then another beside it, and on a slow machine the second click does nothing. On a fast one it passes.
+
+**Cause:** Read in the source at 12.2.2. A control repainted under the pointer arms its tooltip, so a click arms the tip of what it clicked. 400 ms later by the real clock, `ToolTip.ShowDelay`, the next job the dispatcher runs opens it, whether or not the test ever yielded. It opens in the window's overlay, 20 pixels below the pointer, and a press there finds the tip and not the control under it.
+
+**Fix:** Turn the service off in the test application's `Initialize`. It is inherited, so one setter reaches every control:
+
+```csharp
+Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(ToolTip.ServiceEnabledProperty, false) } });
+```
+
+`ToolTip.GetTip` and a tip opened in code still work. To guard it without a wait, move the pointer onto a button with a tip and a `ShowDelay` of 0, and assert that `IsPointerOver` is true and `ToolTip.GetIsOpen` false.
+
+Measured on Avalonia 12.1.6 and 12.2.2 under Fluent, Simple and Semi, headless with Skia, on Windows and Linux, alike, with a click on a toggle that has a tip and one on a button 30 pixels below:
+
+| Between the two clicks | The service on | The service off |
+|---|---|---|
+| nothing | the second click arrives | it arrives |
+| 600 ms, with no `MouseMove` before the first press | **the tip is open, and the click is lost** | it arrives |
+| 600 ms, with a `MouseMove` before each press | it arrives: the press stops the timer that the move started, and the repaint starts no other | it arrives |
+
+⚠ The last row does not save a test whose pointer rests somewhere before it presses.
 
 ### Headless without Skia, every character is one width, so text wraps where the application's does not
 
