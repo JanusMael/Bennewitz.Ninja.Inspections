@@ -303,9 +303,10 @@ MAUI's out.
 **`BNXQ1024` to `BNXQ1026` each report markup that builds and is then drawn wrong.** They read markup alone, leave WPF's and
 MAUI's out, and rest on measurements on 12.1.6 and 12.2.2, headless.
 
-- **`BNXQ1024`, a `{StaticResource}` of a key only theme variants define.** A static reference asks for no variant, so it never
+- **`BNXQ1024`, a `{StaticResource}` of a key only theme variants define.** In a view a static reference asks for no variant, so it never
   finds what only the `Light` and `Dark` theme dictionaries hold. A control is then given nothing, and nothing says so; in a
-  setter, a template or a binding the view throws. Take the key with a `{DynamicResource}`, which finds the variant's. A
+  setter, a template or a binding the view throws. On a control in a window's own markup it finds the value of the variant the window
+  has as it is made, and keeps it when the theme changes, so the key is named in `Skipped`. Take the key with a `{DynamicResource}`, which finds the variant's. A
   reference written in a variant's own dictionary searches that variant, and `Default`, so an alias belongs there, beside
   the key it names. It is the markup half of `BNXQ1021`, which reads the lookups in code.
 - **`BNXQ1025`, a window's `FontFamily` with the theme's font key left alone.** A flyout, a context menu and a tooltip are each
@@ -318,7 +319,7 @@ MAUI's out, and rest on measurements on 12.1.6 and 12.2.2, headless.
   turns about the top left corner of the shape it fills, unless `TransformOrigin="0,0"` says otherwise, so one copied from an SVG
   is drawn in the wrong place, or as one flat colour. It is reported whatever the shape, since markup seldom shows which
   shapes a brush fills: in one whose corner is at 0,0 the two are alike. A transform that only moves the gradient is left
-  out, and so are points in percent.
+  out, and so are points in percent. A point at `0,0` is in pixels as any other is.
 
 **`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
 than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles, and all five read
@@ -444,8 +445,8 @@ steps or more. For `BNXQ1021` it is a key defined both in a variant's theme dict
 the lookup finds only the second, and a type whose code could not be read. For `BNXQ1023` it is a placement markup does
 not evaluate, and one whose offset another style may give, which one for another type, or in a neighbour's own `Styles`, may
 not. For `BNXQ1024` it is a key defined outside the variants or for `Default` as well, which the reference finds whatever variant the
-application is in, named once, and one taken in the dictionary of a variant of your own. For `BNXQ1025` it is a window in a scan that
-holds no `Application`, and one beside a style that gives some popups a font. For `BNXQ1026` it is a transform or a point markup does
+application is in, named once, one taken on a control in a window's own markup, and one taken in the dictionary of a variant of your own. For `BNXQ1025` it is a window in a scan that
+holds no file whose root is `Application`, and one beside a style that gives some popups, or every text, a font. For `BNXQ1026` it is a transform or a point markup does
 not evaluate.
 None is a violation, and some are correct; all are places where a clean result is not what it seems.
 

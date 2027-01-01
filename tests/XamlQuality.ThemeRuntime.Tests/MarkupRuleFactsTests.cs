@@ -336,6 +336,71 @@ public sealed class MarkupRuleFactsTests
         }
     }
 
+    /// <summary>
+    /// In a window's own markup a control has the window's variant as it is made, so a static reference that is a property's whole
+    /// value finds that variant's, and keeps it. One in a setter, a binding, a brush, a template or a flyout has no variant.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("<StackPanel><Border Background=\"{StaticResource Key}\" /></StackPanel>", "Blue, then Blue")]
+    [InlineData("<UserControl><Border><Border.Background><StaticResource ResourceKey=\"Key\" /></Border.Background></Border></UserControl>", "Blue, then Blue")]
+    [InlineData("<Border Background=\"{DynamicResource Key}\" />", "Blue, then Red")]
+    [InlineData("<Border><Border.Styles><Style Selector=\"Border\"><Setter Property=\"Background\" Value=\"{StaticResource Key}\" /></Style></Border.Styles></Border>", "KeyNotFoundException")]
+    [InlineData("<Border DataContext=\"{x:Null}\" Background=\"{ReflectionBinding Tag, RelativeSource={RelativeSource Self}, TargetNullValue={StaticResource Key}}\" />", "KeyNotFoundException")]
+    [InlineData("<Border><Border.Background><SolidColorBrush Color=\"{StaticResource Key}\" /></Border.Background></Border>", "KeyNotFoundException")]
+    [InlineData("<ContentControl Content=\"it\"><ContentControl.ContentTemplate><DataTemplate><Border Background=\"{StaticResource Key}\" /></DataTemplate></ContentControl.ContentTemplate></ContentControl>", "nothing, then nothing")]
+    [InlineData("<Button><Button.Flyout><Flyout><Border Background=\"{StaticResource Key}\" /></Flyout></Button.Flyout></Button>", "nothing, then nothing")]
+    public void In_a_windows_own_markup_a_static_reference_finds_the_variant_once(string content, string expected)
+    {
+        string taken = string.Empty;
+        Exception? thrown = Record.Exception(() =>
+        {
+            Application.Current!.Styles.Add(new SimpleTheme());
+            var window = Load<Window>(
+                $"<Window {Namespaces} RequestedThemeVariant=\"Dark\"><Window.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>"
+                + "<ResourceDictionary x:Key=\"Light\"><SolidColorBrush x:Key=\"Key\" Color=\"Red\" /></ResourceDictionary>"
+                + "<ResourceDictionary x:Key=\"Dark\"><SolidColorBrush x:Key=\"Key\" Color=\"Blue\" /></ResourceDictionary>"
+                + $"</ResourceDictionary.ThemeDictionaries></ResourceDictionary></Window.Resources>{content}</Window>");
+            window.Show();
+            try
+            {
+                FlyoutBase? flyout = (window.Content as Button)?.Flyout;
+                flyout?.ShowAt((Button)window.Content!);
+                Dispatcher.UIThread.RunJobs();
+                Border border = (flyout as Flyout)?.Content as Border ?? ((Visual)window.Content!).GetSelfAndVisualDescendants().OfType<Border>().First();
+                taken = Of(border);
+                window.RequestedThemeVariant = ThemeVariant.Light;
+                Dispatcher.UIThread.RunJobs();
+                taken += ", then " + Of(border);
+                flyout?.Hide();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        Assert.Equal(expected, thrown is null ? taken : thrown.GetBaseException().GetType().Name);
+
+        static string Of(Border border) => border.Background is ISolidColorBrush brush ? brush.Color == Colors.Red ? "Red" : "Blue" : "nothing";
+    }
+
+    /// <summary>Below a scope that asks for a variant a control has that one, in a view as well; below one that asks for none it has none.</summary>
+    [AvaloniaTheory]
+    [InlineData("RequestedThemeVariant=\"Dark\"", true)]
+    [InlineData("", false)]
+    public void Below_a_scope_a_static_reference_finds_the_variant_the_scope_asks_for(string asked, bool found)
+    {
+        var view = Load<UserControl>(
+            $"<UserControl {Namespaces}><UserControl.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key=\"Dark\">"
+            + "<SolidColorBrush x:Key=\"Key\" Color=\"Blue\" /></ResourceDictionary></ResourceDictionary.ThemeDictionaries></ResourceDictionary></UserControl.Resources>"
+            + $"<ThemeVariantScope {asked}><Border Background=\"{{StaticResource Key}}\" /></ThemeVariantScope></UserControl>");
+
+        bool taken = false;
+        Show(view, _ => taken = view.GetVisualDescendants().OfType<Border>().First().Background is not null);
+
+        Assert.Equal(found, taken);
+    }
+
     /// <summary>A static reference in a variant's own dictionary finds that variant's, and what is defined for <c>Default</c>.</summary>
     [AvaloniaTheory]
     [InlineData("Dark", true)]
@@ -401,23 +466,48 @@ public sealed class MarkupRuleFactsTests
             theme);
     }
 
+    /// <summary>A style for every text, in the application's styles, reaches the text of a flyout and of a tooltip.</summary>
+    [AvaloniaFact]
+    public void A_style_for_every_text_reaches_what_popups_hold()
+    {
+        FontFamily font = new("Consolas");
+        Application.Current!.Styles.Add(new Style(x => x.OfType<TextBlock>()) { Setters = { new Setter(TextBlock.FontFamilyProperty, font) } });
+        TextBlock flown = new();
+        TextBlock tipped = new();
+        Button opener = new() { Flyout = new Flyout { Content = flown }, [ToolTip.TipProperty] = tipped };
+
+        Show(opener, _ =>
+        {
+            opener.Flyout!.ShowAt(opener);
+            ToolTip.SetIsOpen(opener, true);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal([font, font], (FontFamily[])[flown.FontFamily, tipped.FontFamily]);
+            ToolTip.SetIsOpen(opener, false);
+            opener.Flyout.Hide();
+        });
+    }
+
     /// <summary>
     /// A gradient from 0 to 200, halved about 0,0, drawn at 75 in a shape from 50 to 150, where it is three quarters white:
     /// left out, its origin is the shape's corner. A transform that only moves a gradient draws it alike either way.
     /// </summary>
     [AvaloniaTheory]
     [InlineData("StartPoint=\"0,0\" EndPoint=\"200,0\" Transform=\"scale(0.5)\"", 129, 193)]
+    [InlineData("StartPoint=\"0,0\" Transform=\"scale(0.5)\"", 178, 255)]
+    [InlineData("Center=\"0,0\" GradientOrigin=\"0,0\" RadiusX=\"1\" RadiusY=\"1\" Transform=\"matrix(50,0,0,50,100,20)\"", 255, 125)]
     [InlineData("StartPoint=\"0,0\" EndPoint=\"100,0\" Transform=\"translate(25px,0px)\"", 129, 129)]
     [InlineData("StartPoint=\"0%,0%\" EndPoint=\"100%,0%\" Transform=\"translate(-25px,0px)\"", 129, 129)]
     public void A_gradients_transform_is_made_about_the_shapes_corner(string gradient, int unset, int zero)
     {
+        string brush = gradient.StartsWith("Center", StringComparison.Ordinal) ? "RadialGradientBrush" : "LinearGradientBrush";
         Assert.Equal((unset, zero), (Drawn(string.Empty), Drawn("TransformOrigin=\"0,0\"")));
 
         int Drawn(string origin)
         {
             var canvas = Load<Canvas>(
-                $"<Canvas {Namespaces}><Path Data=\"M50,0 H150 V40 H50 Z\"><Path.Fill><LinearGradientBrush {gradient} {origin}>"
-                + "<GradientStop Color=\"Black\" Offset=\"0\" /><GradientStop Color=\"White\" Offset=\"1\" /></LinearGradientBrush></Path.Fill></Path></Canvas>");
+                $"<Canvas {Namespaces}><Path Data=\"M50,0 H150 V40 H50 Z\"><Path.Fill><{brush} {gradient} {origin}>"
+                + $"<GradientStop Color=\"Black\" Offset=\"0\" /><GradientStop Color=\"White\" Offset=\"1\" /></{brush}></Path.Fill></Path></Canvas>");
             int drawn = -1;
             Show(canvas, window =>
             {

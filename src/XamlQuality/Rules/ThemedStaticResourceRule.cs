@@ -7,11 +7,17 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⭐ <b>A static reference asks for one variant, the one it is written in, and mostly that is none.</b> Inside a theme
-/// dictionary it searches that variant; anywhere else it finds what is defined outside the variants, or for <c>Default</c>.
+/// ⭐ <b>A static reference asks for one variant, once, and in a view that is none.</b> Inside a theme dictionary it
+/// searches that variant; elsewhere in a view it finds what is defined outside the variants, or for <c>Default</c>.
 /// Measured on Avalonia 12.1.6 and 12.2.2, compiled, for a key only <c>Light</c> and <c>Dark</c> define: on a control nothing
 /// was set, and nothing thrown or logged; in a setter, and in a binding's arguments, the view threw
 /// <c>KeyNotFoundException</c>, and in a control template <c>InvalidCastException</c>.
+/// </para>
+/// <para>
+/// ⚠ <b>On a control in a window's own markup it finds the variant's, and keeps it.</b> Read in the source at 12.2.2, the
+/// extension asks for the variant of the control it is set on, and one in a window already has the window's. Measured there:
+/// the brush is found, and does not change with the theme. That is wrong only where the theme can change, which markup does
+/// not show, so the key is named in <c>Skipped</c>. So is one below a <c>ThemeVariantScope</c> that asks for a variant.
 /// </para>
 /// <para>
 /// ⚠ <b>A key that is defined outside the variants as well</b>, or for <c>Default</c>, is found, whatever variant the
@@ -47,7 +53,7 @@ public sealed class ThemedStaticResourceRule : IXamlRule
 
         foreach (XamlFile file in context.ParsedFiles.Where(Owner.IsAvaloniaMarkup))
         {
-            foreach ((XElement element, string key) in file.Document!.Descendants().SelectMany(element => KeysTakenBy(element).Select(key => (element, key))))
+            foreach ((XElement element, string key, bool isWhole) in file.Document!.Descendants().SelectMany(element => KeysTakenBy(element).Select(taken => (element, taken.Key, taken.IsWhole))))
             {
                 if (variants.Of(key) is not { Count: > 0 } definitions)
                 {
@@ -65,6 +71,20 @@ public sealed class ThemedStaticResourceRule : IXamlRule
 
                 string shown = own.Length < 3 ? string.Join(" and ", own) : $"{string.Join(", ", own[..^1])} and {own[^1]}";
                 int? line = ThemeReader.LineOf(element);
+                if (isWhole && missed.Contains(null) && HasAVariant(element))
+                {
+                    if (named.Add((key, "a window's")))
+                    {
+                        skipped.Add(new XamlSkip(
+                            key,
+                            $"A StaticResource takes it on a control in a window's own markup, here first, which finds the value of the variant the window has as it is made, "
+                            + $"and keeps it when the theme changes. Markup defines it for {shown}: where the theme can change, take it with a DynamicResource.",
+                            file.RelativePath, line));
+                    }
+
+                    continue;
+                }
+
                 if (flat)
                 {
                     // One in a theme dictionary, Default's own included, takes what is defined for every variant, which is what Default is for.
@@ -110,20 +130,53 @@ public sealed class ThemedStaticResourceRule : IXamlRule
         return new XamlRuleResult(findings, inspected) { Skipped = skipped };
     }
 
-    /// <summary>Every key an element takes with a static reference: in an attribute, in another extension's arguments there, or as the element itself.</summary>
-    private static IEnumerable<string> KeysTakenBy(XElement element)
+    /// <summary>What an element's name ends in where it is no control, or what it holds has no place in the window's tree as the markup loads.</summary>
+    private static readonly string[] OutsideTheTree =
+    [
+        "Template", "Style", "Styles", "ControlTheme", "ResourceDictionary", "Setter", "Brush", "GradientStop", "Drawing", "Transform", "Effect", "Binding", "Flyout",
+        ".Resources", ".DataTemplates",
+    ];
+
+    /// <summary>
+    /// Whether a reference that is a property's whole value is set on a control that has a theme variant as the markup loads: one in
+    /// a file whose root is a window, by its type's name, or below a <c>ThemeVariantScope</c> that asks for one.
+    /// </summary>
+    private static bool HasAVariant(XElement element)
+    {
+        foreach (XElement holder in element.AncestorsAndSelf())
+        {
+            string name = holder.Name.LocalName;
+            if (OutsideTheTree.Any(end => name.EndsWith(end, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            if (name == "ThemeVariantScope" && holder.Attribute("RequestedThemeVariant") is not null)
+            {
+                return true;
+            }
+        }
+
+        return element.Document!.Root!.Name.LocalName.EndsWith("Window", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every key an element takes with a static reference: in an attribute, in another extension's arguments there, or as the
+    /// element itself, and whether the reference is the whole of a property's value.
+    /// </summary>
+    private static IEnumerable<(string Key, bool IsWhole)> KeysTakenBy(XElement element)
     {
         foreach (XAttribute attribute in element.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration))
         {
             foreach (string key in KeysIn(attribute.Value))
             {
-                yield return key;
+                yield return (key, MarkupExtension.Parse(attribute.Value) is { } whole && IsStatic(Unprefixed(whole.Name)));
             }
         }
 
         if (IsStatic(element.Name.LocalName) && element.Attribute("ResourceKey")?.Value.Trim() is { Length: > 0 } written)
         {
-            yield return written;
+            yield return (written, true);
         }
     }
 
@@ -134,12 +187,14 @@ public sealed class ThemedStaticResourceRule : IXamlRule
             return [];
         }
 
-        return IsStatic(extension.Name[(extension.Name.LastIndexOf(':') + 1)..])
+        return IsStatic(Unprefixed(extension.Name))
             ? (extension.Positional(0) ?? extension.Argument("ResourceKey")) is { Length: > 0 } key ? [key] : []
             : Enumerable.Range(0, extension.Arguments.Count).Select(extension.Positional).OfType<string>()
                 .Concat(extension.Named().Select(argument => argument.Value))
                 .SelectMany(KeysIn);
     }
+
+    private static string Unprefixed(string name) => name[(name.LastIndexOf(':') + 1)..];
 
     private static bool IsStatic(string name) => name is "StaticResource" or "StaticResourceExtension";
 }

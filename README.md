@@ -127,7 +127,7 @@ Tokens each step adds to the context, a lesson's being the median one. Green is 
 | [menus-dialogs-drops.md](docs/avalonia-gotchas/menus-dialogs-drops.md) | 8 | 320 | 560 | 4.2k |
 | [properties.md](docs/avalonia-gotchas/properties.md) | 3 | 120 | 800 | 2.2k |
 | [resource-dictionaries.md](docs/avalonia-gotchas/resource-dictionaries.md) | 3 | 130 | 500 | 1.5k |
-| [resource-lookup.md](docs/avalonia-gotchas/resource-lookup.md) | 9 | 360 | 660 | 7.6k |
+| [resource-lookup.md](docs/avalonia-gotchas/resource-lookup.md) | 9 | 360 | 660 | 7.8k |
 | [selectors-and-classes.md](docs/avalonia-gotchas/selectors-and-classes.md) | 5 | 200 | 650 | 3.5k |
 | [semi-and-fluent.md](docs/avalonia-gotchas/semi-and-fluent.md) | 8 | 350 | 440 | 4.7k |
 | [style-precedence.md](docs/avalonia-gotchas/style-precedence.md) | 5 | 230 | 800 | 4.8k |

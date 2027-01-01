@@ -18,7 +18,8 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// ⚠ <b>Reported whatever the shape,</b> by the developer's decision of 2027-01-01. In a shape whose corner is at 0,0 the two
 /// are alike, and markup seldom shows which shapes a brush fills. A transform that only moves the gradient does the same
 /// about any origin, so it is not inspected, and neither are points in percent, which are measured from the shape as the
-/// origin is.
+/// origin is. A point at <c>0,0</c> is in pixels as any other is: a radial gradient about it with <c>matrix(50,0,0,50,100,20)</c>,
+/// which is how a drawing program writes one, was measured as one flat colour at 12.2.2 with no origin.
 /// </para>
 /// <para>
 /// ⛔ <b>Only Avalonia's markup.</b> Points or a transform that markup does not evaluate, as a binding, are named in
@@ -92,12 +93,12 @@ public sealed class GradientOriginRule : IXamlRule
     private static XElement? Slot(XElement element, string property) =>
         element.Elements().FirstOrDefault(child => child.Name.LocalName.EndsWith("." + property, StringComparison.Ordinal));
 
-    /// <summary>Whether a point is in pixels and not at 0,0; <c>null</c> where it is no literal.</summary>
+    /// <summary>Whether a point is in pixels; <c>null</c> where it is no literal.</summary>
     private static bool? InPixels(string point)
     {
         string[] parts = point.Split((char[])[',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         return parts.Length == 2 && parts.All(part => Number(part.TrimEnd('%')) is not null)
-            ? !parts[0].EndsWith('%') && parts.Any(part => Number(part) != 0)
+            ? !parts[0].EndsWith('%')
             : null;
     }
 

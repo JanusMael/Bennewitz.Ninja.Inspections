@@ -487,8 +487,8 @@ rebase merges only, and both give a branch's commits new hashes, so a row cites 
 | What | Effect on a consumer |
 |---|---|
 | **`BNXQ1024`, `ThemedStaticResourceRule`** (PR #251): no `StaticResource` takes a key defined only for theme variants it does not search. Built 2027-01-01 with no plan, by the developer's decision of that day, as the two below were. It shares `BNXQ1021`'s reading of which variant a definition is in, now `ResourceVariants`. Nothing in the family's own markup, 2,523 references. Over the 275 public repositories of the week's search: 38,911 references, 4 reported in 2, one of them the page the search had found, 44 keys named in `Skipped` in 9 | None until a consumer constructs it |
-| **`BNXQ1025`, `WindowFontRule`** (PR #251): an application whose windows set a `FontFamily` redefines the theme's font key as well. The family's markup sets none. In public: 108 places in 48 repositories, 2 named in `Skipped` for a style that gives popups a font | None until a consumer constructs it. Then a font on a window is reported until the theme's key is defined as that font |
-| **`BNXQ1026`, `GradientOriginRule`** (PR #251): every gradient with points in pixels and a `Transform` sets its `TransformOrigin`. The family's markup has none. In public: the 6 in 4 repositories the search by text had found, 3 of them measured drawn wrong and 3 alike either way | None until a consumer constructs it |
+| **`BNXQ1025`, `WindowFontRule`** (PR #251): an application whose windows set a `FontFamily` redefines the theme's font key as well. The family's markup sets none. In public: 87 places in 37 repositories, and 23 in 13 named in `Skipped`, for a style that gives popups or every text a font | None until a consumer constructs it. Then a font on a window is reported until the theme's key is defined as that font |
+| **`BNXQ1026`, `GradientOriginRule`** (PR #251): every gradient with points in pixels and a `Transform` sets its `TransformOrigin`. The family's markup has none. In public: 7 in 4 repositories, 6 of them found by text before the rule was written, 3 of those measured drawn wrong and 3 alike either way | None until a consumer constructs it |
 | `BNXQ1021` takes a theme dictionary's own key, such as `Dark`, for no resource (PR #251) | A lookup of a resource called `Dark` or `Light` is read by its own definitions alone |
 
 `2026.4.1230` carried PR #239's row, which its tag's `PROGRESS.md` holds in full: `BNXQ1023`, a tooltip placed above or below its
@@ -884,6 +884,9 @@ None open.
   that one is reported where the scan's own definitions are all in a variant. The same review named it. `BNXQ1024` cannot
   either, and may have met it: 3 of its 4 public reports are of keys one application defines for `Dark` alone that, by their names,
   its theme defines too, which was not read. Its message allows for that, and such a reference misses the application's own all the same.
+- **`ResourceScope` takes only a file whose root is called `Application` for the application**, so one rooted in a subclass, as
+  Prism's `PrismApplication` is, is not one: `BNXQ1025` names each of its windows in `Skipped`, and `BNXQ1005`, `BNXQ1009` and
+  `BNXQ1010` do not reach its resources and styles. The review of PR #251 named it. A change of its own, since it moves four rules.
 - **`BNXQ1009` checks Avalonia's rows only.** WPF's `ListBoxItem` is named through a different peer,
   whose fallback was not measured. Measuring it is what would let the rule check WPF markup.
 - **`BNXQ1010` reads `:disabled` as a state rows may start in wherever markup in the scan disables

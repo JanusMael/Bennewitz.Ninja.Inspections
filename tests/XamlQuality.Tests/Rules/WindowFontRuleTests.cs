@@ -110,12 +110,25 @@ public sealed class WindowFontRuleTests
     {
         AssertClean(Run(Window($"FontFamily=\"{{DynamicResource {key}}}\""), App("<FluentTheme />")), inspected: 0);
         AssertClean(Run(App("<FluentTheme />", styles: Style("Window", $"{{StaticResource {key}}}"))), inspected: 0);
+        AssertClean(Run(Window("", $"<Window.FontFamily><DynamicResource ResourceKey=\"{key}\" /></Window.FontFamily>"), App("<FluentTheme />")), inspected: 0);
+        AssertClean(
+            Run(App("<FluentTheme />", styles: $"<Style Selector=\"Window\"><Setter Property=\"FontFamily\"><DynamicResource ResourceKey=\"{key}\" /></Setter></Style>")),
+            inspected: 0);
     }
 
     [Theory]
     [InlineData("PopupRoot")]
     [InlineData("ToolTip")]
     [InlineData(":is(TopLevel)")]
+    [InlineData(":is(WindowBase)")]
+    [InlineData(":is(InputElement)")]
+    [InlineData("MenuItem")]
+    [InlineData("TextBlock")]
+    [InlineData("Button, TextBlock")]
+    [InlineData(":is(TextBlock)")]
+    [InlineData("ToolTip TextBlock")]
+    [InlineData("FlyoutPresenter TextBlock")]
+    [InlineData("PopupRoot /template/ ContentPresenter")]
     public void AStyleThatGivesPopupsAFont_LeavesItUndecided(string selector)
     {
         XamlRuleResult result = Run(FontWindow, App("<FluentTheme />", styles: Style(selector)));
@@ -125,13 +138,23 @@ public sealed class WindowFontRuleTests
         Assert.Equal(0, result.Inspected);
     }
 
+    [Theory]
+    [InlineData("TextBlock.title")]
+    [InlineData("Button TextBlock")]
+    public void AStyleForSomeText_LeavesItReported(string selector) =>
+        Assert.Single(Run(FontWindow, App("<FluentTheme />", styles: Style(selector))).Findings);
+
+    [Fact]
+    public void AStyleForEveryTextOfOneView_LeavesItReported() =>
+        Assert.Single(Run(FontWindow, App("<FluentTheme />"), $"<UserControl {MarkupFolder.Avalonia}><UserControl.Styles>{Style("TextBlock")}</UserControl.Styles></UserControl>").Findings);
+
     [Fact]
     public void AScanWithNoApplication_LeavesItUndecided()
     {
         XamlRuleResult result = Run(FontWindow);
 
         Assert.Empty(result.Findings);
-        Assert.Contains("the scan holds no Application", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
+        Assert.Contains("the scan holds no file whose root is Application", Assert.Single(result.Skipped).Reason, StringComparison.Ordinal);
         Assert.Equal(0, result.Inspected);
     }
 

@@ -88,6 +88,50 @@ public sealed class ThemedStaticResourceRuleTests
         Assert.Equal(2, result.Inspected);
     }
 
+    private static XamlRuleResult InAWindow(string content, string root = "Window", string palette = "Light Dark") => MarkupFolder.Analyze(
+        new ThemedStaticResourceRule(), "<Border />",
+        $"<{root} {MarkupFolder.Avalonia}>\n{content}\n</{root}>", Themed(palette.Split(' ')));
+
+    [Theory]
+    [InlineData("<StackPanel><Border Background=\"{StaticResource Card}\" /></StackPanel>")]
+    [InlineData("<Border><Border.Background><StaticResource ResourceKey=\"Card\" /></Border.Background></Border>")]
+    [InlineData("<UserControl><Border Background=\"{StaticResource Card}\" /></UserControl>")]
+    public void OnAControlInAWindow_TheKeyIsNamedOnce(string content)
+    {
+        foreach (string root in (string[])["Window", "local:MainWindow"])
+        {
+            XamlRuleResult result = InAWindow(content + content, root);
+
+            Assert.Empty(result.Findings);
+            XamlSkip skip = Assert.Single(result.Skipped);
+            Assert.Equal(("Card", "Other0.axaml", (int?)2), (skip.Subject, skip.RelativePath, skip.Line));
+            Assert.Contains("finds the value of the variant the window has as it is made, and keeps it when the theme changes", skip.Reason, StringComparison.Ordinal);
+            Assert.Equal(2, result.Inspected);
+        }
+    }
+
+    [Fact]
+    public void OnAControlInAWindow_AKeyDefinedBothWays_IsNotSaidToMissTheVariants() =>
+        Assert.Contains("keeps it when the theme changes", Assert.Single(InAWindow("<Border Background=\"{StaticResource Card}\" />", palette: "Default Dark").Skipped).Reason, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("<Window.Styles><Style Selector=\"Border\"><Setter Property=\"Background\" Value=\"{StaticResource Card}\" /></Style></Window.Styles>")]
+    [InlineData("<Window.Resources><StaticResource x:Key=\"Panel\" ResourceKey=\"Card\" /></Window.Resources>")]
+    [InlineData("<Border Background=\"{Binding Fill, TargetNullValue={StaticResource Card}}\" />")]
+    [InlineData("<Border><Border.Background><SolidColorBrush Color=\"{StaticResource Card}\" /></Border.Background></Border>")]
+    [InlineData("<ListBox><ListBox.ItemTemplate><DataTemplate><Border Background=\"{StaticResource Card}\" /></DataTemplate></ListBox.ItemTemplate></ListBox>")]
+    [InlineData("<Button><Button.Flyout><Flyout><Border Background=\"{StaticResource Card}\" /></Flyout></Button.Flyout></Button>")]
+    public void InAWindow_WhatHasNoVariantOfItsOwn_IsReported(string content) => Assert.Single(InAWindow(content).Findings);
+
+    [Fact]
+    public void BelowAScopeThatAsksForAVariant_TheKeyIsNamed()
+    {
+        const string scope = "<ThemeVariantScope{0}><Border Background=\"{StaticResource Card}\" /></ThemeVariantScope>";
+
+        Assert.Single(Run(scope.Replace("{0}", " RequestedThemeVariant=\"Dark\"", StringComparison.Ordinal), Themed("Dark")).Skipped);
+        Assert.Single(Run(scope.Replace("{0}", "", StringComparison.Ordinal), Themed("Dark")).Findings);
+    }
+
     [Fact]
     public void OneInTheDictionaryOfAVariantThatDefinesTheKey_IsClean() =>
         AssertClean(Run("<Border />", Palette("", ("Light", Brush), ("Dark", Brush + "<GeometryDrawing x:Key=\"D\" Brush=\"{StaticResource Card}\" />"))));

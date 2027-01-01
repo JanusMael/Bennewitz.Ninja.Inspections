@@ -538,8 +538,8 @@
       "name": "a style that gives popups a font is passed over",
       "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
       "file": "src/XamlQuality/Rules/WindowFontRule.cs",
-      "old": ".Any(Popups.Contains))",
-      "new": ".Any(type => type == \"none\"))",
+      "old": ".Any(Popups.Contains)",
+      "new": ".Any(type => type == \"none\")",
       "killer": "AStyleThatGivesPopupsAFont_LeavesItUndecided"
     },
     {
@@ -562,17 +562,17 @@
       "name": "a point at 0,0 is taken for one in pixels",
       "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
       "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
-      "old": "&& parts.Any(part => Number(part) != 0)",
-      "new": "",
-      "killer": "PointsMeasuredFromTheShape_OrAtItsCorner_AreNotInspected"
+      "old": "? !parts[0].EndsWith('%')",
+      "new": "? !parts[0].EndsWith('%') && parts.Any(part => Number(part) != 0)",
+      "killer": "EachGradientAndEachPoint_IsRead"
     },
     {
       "name": "a point in percent is taken for one in pixels",
       "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
       "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
-      "old": "!parts[0].EndsWith('%') && ",
-      "new": "",
-      "killer": "PointsMeasuredFromTheShape_OrAtItsCorner_AreNotInspected"
+      "old": "? !parts[0].EndsWith('%')",
+      "new": "? parts.Length == 2",
+      "killer": "PointsMeasuredFromTheShape_AreNotInspected"
     },
     {
       "name": "a radial gradient's own origin is not read",
@@ -645,6 +645,86 @@
       "old": ".Where(Owner.IsAvaloniaMarkup)",
       "new": "",
       "killer": "OtherFrameworksMarkup_IsNotInspected"
+    },
+    {
+      "name": "BNXQ1024: a control in a window has no variant",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "EndsWith(\"Window\", StringComparison.Ordinal);",
+      "new": "EndsWith(\"Pane\", StringComparison.Ordinal);",
+      "killer": "OnAControlInAWindow_TheKeyIsNamedOnce"
+    },
+    {
+      "name": "BNXQ1024: whatever a window holds has its variant",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (OutsideTheTree.Any(end => name.EndsWith(end, StringComparison.Ordinal)))",
+      "new": "if (OutsideTheTree.Any(end => name == \"none\" + end))",
+      "killer": "InAWindow_WhatHasNoVariantOfItsOwn_IsReported"
+    },
+    {
+      "name": "BNXQ1024: a reference in another extension asks for the control's variant",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (isWhole && missed",
+      "new": "if (missed",
+      "killer": "InAWindow_WhatHasNoVariantOfItsOwn_IsReported"
+    },
+    {
+      "name": "BNXQ1024: a window's controls are named each time",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (named.Add((key, \"a window's\")))",
+      "new": "if (named.Add((key, \"a window's\")) || true)",
+      "killer": "OnAControlInAWindow_TheKeyIsNamedOnce"
+    },
+    {
+      "name": "BNXQ1024: a scope gives what it holds no variant",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (name == \"ThemeVariantScope\" && holder.Attribute(\"RequestedThemeVariant\") is not null)",
+      "new": "if (name == \"none\")",
+      "killer": "BelowAScopeThatAsksForAVariant_TheKeyIsNamed"
+    },
+    {
+      "name": "BNXQ1024: a scope that asks for no variant gives one",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": " && holder.Attribute(\"RequestedThemeVariant\") is not null)",
+      "new": ")",
+      "killer": "BelowAScopeThatAsksForAVariant_TheKeyIsNamed"
+    },
+    {
+      "name": "BNXQ1025: a style for every text gives popups nothing",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "(everywhere && Texts.Contains(alternative.Trim()))",
+      "new": "(everywhere && alternative.Length == 0)",
+      "killer": "AStyleThatGivesPopupsAFont_LeavesItUndecided"
+    },
+    {
+      "name": "BNXQ1025: one view's style for its text gives every popup a font",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "(everywhere && Texts",
+      "new": "(Texts",
+      "killer": "AStyleForEveryTextOfOneView_LeavesItReported"
+    },
+    {
+      "name": "BNXQ1025: a style for what a popup holds gives it nothing",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "popup[0] != ':' && alternative.Contains(popup, StringComparison.Ordinal)",
+      "new": "popup.Length == 0",
+      "killer": "AStyleThatGivesPopupsAFont_LeavesItUndecided"
+    },
+    {
+      "name": "BNXQ1025: a key taken as an element is another font",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "element.Name.LocalName is \"DynamicResource\" or \"StaticResource\" &&",
+      "new": "element.Name.LocalName is \"none\" &&",
+      "killer": "AWindowThatTakesTheThemesOwnKey_IsNotInspected"
     }
   ]
 }

@@ -39,6 +39,8 @@ public sealed class GradientOriginRuleTests
     [InlineData("<RadialGradientBrush Center=\"10,20\" Transform=\"rotate(45)\" />")]
     [InlineData("<RadialGradientBrush GradientOrigin=\"10,20\" Transform=\"rotate(45)\" />")]
     [InlineData("<ConicGradientBrush Center=\"10,20\" Transform=\"rotate(45)\" />")]
+    [InlineData("<RadialGradientBrush Center=\"0,0\" GradientOrigin=\"0,0\" RadiusX=\"1\" RadiusY=\"1\" Transform=\"matrix(50,0,0,50,100,20)\" />")]
+    [InlineData("<LinearGradientBrush StartPoint=\"0,0\" Transform=\"scale(0.5)\" />")]
     [InlineData("<LinearGradientBrush Transform=\"rotate(45)\"><LinearGradientBrush.EndPoint>10,20</LinearGradientBrush.EndPoint></LinearGradientBrush>")]
     public void EachGradientAndEachPoint_IsRead(string brush) => Assert.Single(Run(brush).Findings);
 
@@ -53,9 +55,9 @@ public sealed class GradientOriginRuleTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("StartPoint=\"0,0\"")]
+    [InlineData("StartPoint=\"0%,0%\"")]
     [InlineData("StartPoint=\"0%,0%\" EndPoint=\"100%,0%\"")]
-    public void PointsMeasuredFromTheShape_OrAtItsCorner_AreNotInspected(string points) => AssertClean(Linear($"{points} Transform=\"scale(0.5)\""), inspected: 0);
+    public void PointsMeasuredFromTheShape_AreNotInspected(string points) => AssertClean(Linear($"{points} Transform=\"scale(0.5)\""), inspected: 0);
 
     [Theory]
     [InlineData("scale(2)")]

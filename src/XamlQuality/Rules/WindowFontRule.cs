@@ -19,8 +19,10 @@ namespace Bennewitz.Ninja.XamlQuality.Rules;
 /// the scan answers it. A window that takes its font from one of those keys is left out.
 /// </para>
 /// <para>
-/// ⚠ <b>What may give popups the font another way is named in <c>Skipped</c></b>: a style that sets a popup's own, and a scan
-/// with no <c>Application</c>, whose resources are elsewhere. A key redefined in code is not seen.
+/// ⚠ <b>What may give popups the font another way is named in <c>Skipped</c></b>: a style that sets a popup's own or a menu
+/// item's, one for every text, in the application's styles or a window's, or for a popup's, and a scan with no file whose root is
+/// <c>Application</c>, whose resources are elsewhere. Measured at 12.2.2: a style for <c>TextBlock</c> reached the text of a
+/// flyout and a tooltip. A key redefined in code is not seen.
 /// </para>
 /// <para>
 /// ⛔ <b>Only a window's.</b> A font set on a view inside one does not reach its popups either, and is often meant for that
@@ -38,9 +40,13 @@ public sealed class WindowFontRule : IXamlRule
     /// <summary>What a style names to give a popup a font of its own.</summary>
     private static readonly HashSet<string> Popups = new(StringComparer.Ordinal)
     {
-        "PopupRoot", "OverlayPopupHost", "FlyoutPresenter", "MenuFlyoutPresenter", "ContextMenu", "ToolTip",
-        ":is(PopupRoot)", ":is(OverlayPopupHost)", ":is(TopLevel)", ":is(ContentControl)", ":is(TemplatedControl)", ":is(Control)",
+        "PopupRoot", "OverlayPopupHost", "FlyoutPresenter", "MenuFlyoutPresenter", "ContextMenu", "MenuItem", "ToolTip",
+        ":is(PopupRoot)", ":is(OverlayPopupHost)", ":is(WindowBase)", ":is(TopLevel)", ":is(ContentControl)", ":is(TemplatedControl)", ":is(Control)",
+        ":is(InputElement)", ":is(Interactive)", ":is(Layoutable)", ":is(Visual)", ":is(StyledElement)",
     };
+
+    /// <summary>What a style names to give text a font wherever it is, a popup included.</summary>
+    private static readonly HashSet<string> Texts = new(StringComparer.Ordinal) { "TextBlock", ":is(TextBlock)" };
 
     /// <inheritdoc />
     public string Id => "BNXQ1025";
@@ -57,7 +63,7 @@ public sealed class WindowFontRule : IXamlRule
         List<XamlFile> files = [.. context.ParsedFiles.Where(Owner.IsAvaloniaMarkup)];
         (XamlFile File, XElement Setter)? popups = files
             .SelectMany(file => file.Document!.Descendants().Where(IsFontSetter).Select(setter => (file, setter)))
-            .Where(entry => StyleSelectors.SubjectsOf(StyleOf(entry.setter)!).Any(Popups.Contains))
+            .Where(entry => MayReachPopups(StyleOf(entry.setter)!))
             .Select(entry => ((XamlFile, XElement)?)entry)
             .FirstOrDefault();
         List<XamlFinding> findings = [];
@@ -82,7 +88,7 @@ public sealed class WindowFontRule : IXamlRule
                 bool answered = keys.Any(key => scope.DefinitionsOf(key).Count > 0);
                 string? undecided = answered ? null
                     : popups is var (home, setter) ? $"and the style at {home.RelativePath}:{ThemeReader.LineOf(setter)} gives some popups one of their own"
-                    : scope.Applications.Count == 0 ? "and the scan holds no Application, whose resources may redefine the theme's font key"
+                    : scope.Applications.Count == 0 ? "and the scan holds no file whose root is Application, whose resources may redefine the theme's font key"
                     : null;
                 if (undecided is not null)
                 {
@@ -116,7 +122,8 @@ public sealed class WindowFontRule : IXamlRule
             XElement style = StyleOf(element)!;
             if (style.Name.LocalName == "Style" && StyleSelectors.SubjectsOf(style).Any(type => IsWindow(type.StartsWith(":is(", StringComparison.Ordinal) ? type[4..^1] : type)))
             {
-                yield return (element, $"The style for {style.Attribute("Selector")?.Value.Trim()}", ThemeReader.ValueOf(element, file).Text);
+                Setting value = ThemeReader.ValueOf(element, file);
+                yield return (element, $"The style for {style.Attribute("Selector")?.Value.Trim()}", value.Element is { } held ? ReferenceOf(held) : value.Text);
             }
 
             yield break;
@@ -134,8 +141,25 @@ public sealed class WindowFontRule : IXamlRule
         }
         else if (element.Elements().FirstOrDefault(child => child.Name.LocalName.EndsWith("." + Property, StringComparison.Ordinal)) is { } given)
         {
-            yield return (given, $"This {element.Name.LocalName}", given.HasElements ? null : given.Value);
+            yield return (given, $"This {element.Name.LocalName}", given.Elements().FirstOrDefault() is { } held ? ReferenceOf(held) : given.Value);
         }
+    }
+
+    /// <summary>A resource reference written as an element, as the extension it is; <c>null</c> for any other element.</summary>
+    private static string? ReferenceOf(XElement element) =>
+        element.Name.LocalName is "DynamicResource" or "StaticResource" && element.Attribute("ResourceKey")?.Value is { } key ? $"{{{element.Name.LocalName} {key}}}" : null;
+
+    /// <summary>
+    /// Whether a style gives popups a font, or may: it picks a popup or a menu's item, something in one, or every text, from the
+    /// application's styles or a window's. One for text with a class, or in some other control, gives it to that text alone.
+    /// </summary>
+    private static bool MayReachPopups(XElement style)
+    {
+        string home = style.Document!.Root!.Name.LocalName;
+        bool everywhere = IsWindow(home) || home.EndsWith("Application", StringComparison.Ordinal) || home.EndsWith("Styles", StringComparison.Ordinal);
+        return StyleSelectors.SubjectsOf(style).Any(Popups.Contains)
+            || (style.Attribute("Selector")?.Value.Split(',') ?? []).Any(alternative =>
+                (everywhere && Texts.Contains(alternative.Trim())) || Popups.Any(popup => popup[0] != ':' && alternative.Contains(popup, StringComparison.Ordinal)));
     }
 
     private static bool IsWindow(string type) => type.EndsWith("Window", StringComparison.Ordinal);
