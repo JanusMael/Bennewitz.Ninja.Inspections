@@ -107,16 +107,16 @@ Tokens each step adds to the context, a lesson's being the median one. Green is 
 | File | Lessons | To list them | To read one | Whole |
 |---|---:|---:|---:|---:|
 | [automation-names.md](docs/avalonia-gotchas/automation-names.md) | 9 | 370 | 940 | 11k |
-| [automation-patterns.md](docs/avalonia-gotchas/automation-patterns.md) | 4 | 170 | 1.0k | 4.7k |
+| [automation-patterns.md](docs/avalonia-gotchas/automation-patterns.md) | 4 | 170 | 1.0k | 4.8k |
 | [avaloniaedit.md](docs/avalonia-gotchas/avaloniaedit.md) | 12 | 570 | 420 | 6.0k |
-| [bindings.md](docs/avalonia-gotchas/bindings.md) | 10 | 450 | 530 | 7.8k |
+| [bindings.md](docs/avalonia-gotchas/bindings.md) | 10 | 450 | 530 | 7.9k |
 | [build-and-startup.md](docs/avalonia-gotchas/build-and-startup.md) | 7 | 230 | 290 | 2.2k |
-| [dispatcher.md](docs/avalonia-gotchas/dispatcher.md) | 5 | 270 | 650 | 3.7k |
-| [driving-on-linux.md](docs/avalonia-gotchas/driving-on-linux.md) | 11 | 380 | 650 | 7.5k |
+| [dispatcher.md](docs/avalonia-gotchas/dispatcher.md) | 5 | 270 | 650 | 3.8k |
+| [driving-on-linux.md](docs/avalonia-gotchas/driving-on-linux.md) | 11 | 380 | 650 | 7.6k |
 | [focus-and-adorners.md](docs/avalonia-gotchas/focus-and-adorners.md) | 4 | 190 | 1.7k | 6.4k |
 | [headless-input.md](docs/avalonia-gotchas/headless-input.md) | 6 | 190 | 510 | 3.3k |
-| [headless-threads.md](docs/avalonia-gotchas/headless-threads.md) | 5 | 220 | 1.3k | 8.9k |
-| [headless-windows.md](docs/avalonia-gotchas/headless-windows.md) | 10 | 480 | 410 | 4.1k |
+| [headless-threads.md](docs/avalonia-gotchas/headless-threads.md) | 5 | 220 | 1.3k | 9.0k |
+| [headless-windows.md](docs/avalonia-gotchas/headless-windows.md) | 10 | 480 | 410 | 4.2k |
 | [input-routing.md](docs/avalonia-gotchas/input-routing.md) | 9 | 350 | 470 | 5.5k |
 | [layout.md](docs/avalonia-gotchas/layout.md) | 6 | 260 | 530 | 5.5k |
 | [lifetime.md](docs/avalonia-gotchas/lifetime.md) | 3 | 100 | 500 | 1.7k |
@@ -134,7 +134,7 @@ Tokens each step adds to the context, a lesson's being the median one. Green is 
 | [templates-and-tabs.md](docs/avalonia-gotchas/templates-and-tabs.md) | 6 | 240 | 550 | 3.2k |
 | [text-and-borders.md](docs/avalonia-gotchas/text-and-borders.md) | 7 | 270 | 570 | 3.6k |
 | [text-controls.md](docs/avalonia-gotchas/text-controls.md) | 3 | 130 | 420 | 2.3k |
-| [trimming.md](docs/avalonia-gotchas/trimming.md) | 8 | 280 | 340 | 3.9k |
+| [trimming.md](docs/avalonia-gotchas/trimming.md) | 8 | 280 | 340 | 4.0k |
 | [virtualization.md](docs/avalonia-gotchas/virtualization.md) | 4 | 150 | 1.0k | 4.2k |
 | [window-state.md](docs/avalonia-gotchas/window-state.md) | 8 | 330 | 500 | 5.1k |
 

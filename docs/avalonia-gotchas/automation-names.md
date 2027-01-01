@@ -226,7 +226,7 @@ The `/template/` combinator is not optional — a selector without it does not r
 
 A `ScrollBar`'s four `RepeatButton`s and its `Thumb` are the exception: the template names them, in English, as "Line up", "Column left", "Position" and the rest.
 
-**Fix:** Name a part from the theme, with a style that reaches into the template, as the `NumericUpDown` entry above does for its inner `TextBox` and its spin buttons, scoped to the control whose template owns the part. Where the template sets the value itself, as the scroll bar's does its names, the style needs an activator, by the `TemplateBinding` entry under *Styling / theming*. A walker that treats these parts as findings needs either the names or a list of the parts it leaves to the theme.
+**Fix:** Name a part from the theme, with a style that reaches into the template, as the `NumericUpDown` entry above does for its inner `TextBox` and its spin buttons, scoped to the control whose template owns the part. Where the template sets the value itself, as the scroll bar's does its names, the style needs an activator, by [the `TemplateBinding` entry](style-precedence.md#a-templatebinding-is-held-at-template-priority-a-conditional-style-aimed-at-the-part-beats-it-an-unconditional-one-does-not). A walker that treats these parts as findings needs either the names or a list of the parts it leaves to the theme.
 
 Measured on Avalonia 12.1.3 with Avalonia.Headless and Semi.Avalonia 12.1.0, headless, `new SemiTheme()` on the application, not reproduced here. The theme's markup is not in a consumer's scanned markup, so no rule in this repository can see these parts.
 

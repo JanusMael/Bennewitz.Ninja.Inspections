@@ -4,6 +4,10 @@ Adding a lesson? Start at the root, [Avalonia gotchas](../avalonia-gotchas.md).
 
 The first two entries and the last come from an application's trimmed Release publish. The rest are from the other side. A LIBRARY has no publish of its own, so its trim hazards surface in a consumer's build unless it goes looking for them itself. The `trim` job in [`Bennewitz.Ninja.AppKit`](https://github.com/JanusMael/Bennewitz.Ninja.AppKit/tree/main/trimcheck) is the worked example.
 
+A green build and test run never start the trimmed program. Publish it and start it once before calling a change done:
+a native crash at start-up, such as the one in [the entry on `SKSvg`](lifetime.md#sksvg-owns-the-skpicture--disposing-one-disposes-the-other), shows only once the program
+runs.
+
 ### `JsonArray.Add<T>(T)` is `RequiresUnreferencedCode` — cast to `JsonNode?`
 
 **Symptom:** `IL2026` error in trimmed Release publish: `Using member 'JsonArray.Add<T>(T)' which has 'RequiresUnreferencedCodeAttribute'`.
