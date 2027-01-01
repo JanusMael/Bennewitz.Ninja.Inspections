@@ -339,7 +339,7 @@ records which types are public and which stay internal.
 
 | File | What it is |
 |---|---|
-| `docs/avalonia-gotchas.md` | Measured Avalonia foot-guns, each with symptom, cause and fix. Moved here from ClaudeForge |
+| `docs/avalonia-gotchas.md`, `docs/avalonia-gotchas/` | Measured Avalonia foot-guns, each with symptom, cause and fix. The page is a table that says when to open each file, and holds no entry |
 | `docs/ai-drivable-ui.md` | The method for a desktop UI an agent can drive and verify, begun in a WPF-to-Avalonia port. This is its one living copy; the port points here instead of keeping its own |
 | `docs/ai-drivable-ui/` | The tools and journals the guide links to, moved from that port |
 | `docs/ai-drivable-ui/plugin/` | The guide condensed into the `drivable-ui` skill, served as a Claude Code plugin through `.claude-plugin/marketplace.json` at the root |
@@ -350,8 +350,8 @@ The gotchas document lives beside the rules on purpose. An entry that can be che
 promoted to a rule, and the entry keeps a line pointing at the rule's id, as `BNXQ1004`'s and
 `BNXQ1005`'s do.
 `BNXQ1001` and `BNXQ1002` began as guards hand-rolled in application test suites, not as entries.
-Other repositories contribute to both documents by message to the session working here, or by an
-issue when none is running, and cite them by path. Each document's header says so.
+Other repositories contribute to both documents by message to Templates' session, or by an issue
+there, and cite them by path. Each document's header says so.
 
 ### The verification tooling
 
@@ -570,7 +570,7 @@ dotnet run --file reference/fetch-reference.cs -- --status
    not the codebase. Where it claims what the framework does, measure the claim headless under
    Fluent, Simple and Semi, as the cases in `tools/probe/Probe` measure the claims of `BNXQ1005`,
    `BNXQ1009` and `BNXQ1010`.
-8. If the rule began as an entry in `docs/avalonia-gotchas.md`, leave a line in that entry naming the
+8. If the rule began as an entry in `docs/avalonia-gotchas/`, leave a line in that entry naming the
    id.
 9. Add it to `PROGRESS.md`'s unreleased list, with its effect on a consumer.
 
@@ -588,9 +588,9 @@ dotnet run --file reference/fetch-reference.cs -- --status
   and points here, so it is changed here and nowhere else; retitling or renumbering a section someone
   cites means telling them.
 - `docs/avalonia-gotchas.md` is cited by path from other repositories, listed in `PROGRESS.md`.
-  Moving it, or retitling an entry they cite, means updating them.
-- An entry that becomes mechanically checkable is promoted to a rule, as that document's header
-  requires.
+  Moving it, or retitling an entry they cite, means updating them. `GotchasTableTests` holds the
+  table, the addresses it keeps for them, and every link.
+- An entry that becomes mechanically checkable is promoted to a rule, as `docs/AGENTS.md` requires.
 
 ##### Releasing
 

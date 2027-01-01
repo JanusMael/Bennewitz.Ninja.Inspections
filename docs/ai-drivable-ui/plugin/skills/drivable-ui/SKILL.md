@@ -16,8 +16,10 @@ honestly, the fix goes in the application — a peer, an id, an honest name — 
 the test script; a workaround helps one harness, a peer helps every later harness. And no check is
 believed until it has been seen to fail: the tests that cost the most were
 the ones that passed for the wrong reason. The full method, with the evidence and the traps, is
-XamlQuality's `docs/ai-drivable-ui.md`, the one living copy; read it before building the first
-harness in a project, from a local clone of `JanusMael/Bennewitz.Ninja.Inspections` when there is
+XamlQuality's `docs/ai-drivable-ui.md`, the one living copy. Don't read it whole: list its sections by
+searching it for `^## `, then read, by their line numbers, sections 5 to 7 before building the first
+harness in a project, 8 when a result makes no sense, and 2 to 4 where this skill's own are not
+enough. Take it from a local clone of `JanusMael/Bennewitz.Ninja.Inspections` when there is
 one and otherwise from
 `https://raw.githubusercontent.com/JanusMael/Bennewitz.Ninja.Inspections/main/docs/ai-drivable-ui.md`.
 

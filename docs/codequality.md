@@ -833,8 +833,8 @@ One throw from a `Tick` handler stops the timer for good. `IsEnabled` still read
 task's, at some later garbage collection. The rule reports a handler given by `Tick +=` or to the
 constructor that takes one, judged as [`BNCQ1009`](#bncq1009) judges a body. `DispatcherTimer.Run`
 and `RunOnce` were not measured, and are not read. What was measured is in
-[the `DispatcherTimer` entry](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#one-throw-from-a-dispatchertimers-tick-stops-the-timer-for-good-while-isenabled-reads-true-and-dispatcherunhandledexception-never-hears-of-it)
-of `docs/avalonia-gotchas.md`.
+[the `DispatcherTimer` entry](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/dispatcher.md#one-throw-from-a-dispatchertimers-tick-stops-the-timer-for-good-while-isenabled-reads-true-and-dispatcherunhandledexception-never-hears-of-it)
+of `docs/avalonia-gotchas/dispatcher.md`.
 
 The fix is one try/catch that logs, around the whole body, its catch-all unfiltered or letting only a
 fatal exception through, as [`BNCQ1009`](#bncq1009) says. On the family's repositories and a real
@@ -852,8 +852,8 @@ there for another dispatch waits on the only thread that could run it, and the t
 Microsoft.Testing.Platform's `--timeout` does not end it either. Whether it happens depends on the order the
 tests run in, so a suite can pass locally and hang in CI. Measured on Avalonia 12.1.3, where every wait the
 rule reads hung after an awaited dispatch; the source is unchanged at 12.1.6. What was measured is in
-[the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
-of `docs/avalonia-gotchas.md`.
+[the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-threads.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
+of `docs/avalonia-gotchas/headless-threads.md`.
 
 The rule reports the task's `Wait`, in any overload, its `Result`, `GetAwaiter().GetResult()`, through
 `ConfigureAwait` too, and `Task.WaitAll` or `Task.WaitAny` given the task, where the task is a call to any
@@ -914,8 +914,8 @@ starts and ends, so a thread an earlier test left running can take it, and a dis
 the assembly one application, which breaks ordinary tests beside the headless ones, and it needs one dispatch
 before any test, or a thread that reads `Dispatcher.UIThread` first owns it for good. Neither level is right
 everywhere, so the rule asks that the choice be written. What was measured is in
-[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
-of `docs/avalonia-gotchas.md`.
+[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-threads.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
+of `docs/avalonia-gotchas/headless-threads.md`.
 
 A headless test assembly is one that declares `[assembly: AvaloniaTestApplication]`, has an `[AvaloniaFact]` or
 `[AvaloniaTheory]` test, or calls `HeadlessUnitTestSession.Dispatch`, as plain `[Fact]`s that run headless do.
@@ -955,8 +955,8 @@ takes an application for a running message loop. Under headless `PerAssembly` is
 assembly sees the session's application, whose dispatcher runs only inside a dispatch, and after an
 application's main loop has ended nobody pumps it either, so the posted work never runs. Such a branch broke
 ordinary tests the moment their assembly moved to `PerAssembly`, which
-[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
-of `docs/avalonia-gotchas.md` records.
+[the entry on `PerTest` isolation](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-threads.md#under-headless-pertest-isolation-a-thread-that-reads-dispatcheruithread-as-a-dispatch-starts-takes-the-ui-thread-and-the-dispatch-fails-in-verifyaccess)
+of `docs/avalonia-gotchas/headless-threads.md` records.
 
 The rule reads a condition, in an `if` with an `else` or a conditional expression, that tests
 `Application.Current` against null, by `is null`, `is not null`, `== null`, `!= null`, or `is { }` and
@@ -1068,7 +1068,7 @@ _backdrop.MoveTo(Position, ClientSize);
 Inert in a test project, one that references xUnit, NUnit or MSTest, and where the compilation cannot name
 `Avalonia.Controls.Window` and `Avalonia.Platform.Screen`. The order of the events, and how the bounds go wrong under
 openbox on X11, are in
-[the entry on `WindowState`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#windowstate-changes-after-a-windows-bounds-on-win32-and-can-change-before-them-on-x11-so-the-last-bounds-seen-while-normal-saves-the-maximised-ones)
+[the entry on `WindowState`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/window-state.md#windowstate-changes-after-a-windows-bounds-on-win32-and-can-change-before-them-on-x11-so-the-last-bounds-seen-while-normal-saves-the-maximised-ones)
 
 ### BNCQ3008
 
@@ -1115,8 +1115,8 @@ a helper that is virtual, a local function or in another project. Inert in a com
 `[AvaloniaTheory]`: where every test awaits its dispatches, nothing blocks.
 
 What was measured is in
-[the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
-of `docs/avalonia-gotchas.md`.
+[the entry on blocking on `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-threads.md#a-headless-test-that-blocks-on-headlessunittestsessiondispatch-can-hang-the-run-depending-on-test-order)
+of `docs/avalonia-gotchas/headless-threads.md`.
 
 ### BNCQ3009
 
@@ -1167,8 +1167,8 @@ the rule reports one, which moves its own position and leaves the turn to the `S
 Inert in a compilation that cannot name `Avalonia.Controls.Primitives.ILogicalScrollable`.
 
 What was measured is in
-[the entry on a wheel turn](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-wheel-turn-bubbles-through-an-ilogicalscrollable-panel-only-over-its-own-content-and-never-over-the-scroll-bars)
-of `docs/avalonia-gotchas.md`.
+[the entry on a wheel turn](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/input-routing.md#a-wheel-turn-bubbles-through-an-ilogicalscrollable-panel-only-over-its-own-content-and-never-over-the-scroll-bars)
+of `docs/avalonia-gotchas/input-routing.md`.
 
 ### BNCQ3010
 
@@ -1226,8 +1226,8 @@ analyzer does not see. Of the 40 windows it reports in 279 projects of public ap
 
 Inert where [`BNCQ3007`](#bncq3007) is: in a test project, and where the compilation cannot name
 `Avalonia.Controls.Window` and `Avalonia.Platform.Screen`. What was measured is in
-[the entry on a window's bounds as it closes](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-windows-bounds-read-as-it-closes-are-the-maximised-ones-and-in-closed-its-position-is-gone)
-of `docs/avalonia-gotchas.md`.
+[the entry on a window's bounds as it closes](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/window-state.md#a-windows-bounds-read-as-it-closes-are-the-maximised-ones-and-in-closed-its-position-is-gone)
+of `docs/avalonia-gotchas/window-state.md`.
 
 ### BNCQ3011
 
@@ -1273,8 +1273,8 @@ helpers that hand a `Func<Task>` on.
 Avalonia's own method alone is read. A project's wrapper of the same name may await its body, and what matters is the
 call to Avalonia inside it. Inert in a compilation that cannot name `Avalonia.Headless.HeadlessUnitTestSession`. What was
 measured is in
-[the entry on an async `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#headlessunittestsessiondispatchasync----passes-whatever-its-body-does)
-of `docs/avalonia-gotchas.md`.
+[the entry on an async `Dispatch`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/headless-threads.md#headlessunittestsessiondispatchasync----passes-whatever-its-body-does)
+of `docs/avalonia-gotchas/headless-threads.md`.
 
 ### BNCQ3012
 
@@ -1309,8 +1309,8 @@ reports two views, and both use a null field in their constructor.
 
 A field used from another type, and a generated `InitializeComponent` called from one, are not seen. Inert in a
 compilation that cannot name `Avalonia.Markup.Xaml.AvaloniaXamlLoader`. What was measured is in
-[the entry on `AvaloniaXamlLoader.Load`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas.md#a-constructor-that-calls-avaloniaxamlloaderloadthis-leaves-every-xname-field-null)
-of `docs/avalonia-gotchas.md`.
+[the entry on `AvaloniaXamlLoader.Load`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/avalonia-gotchas/build-and-startup.md#a-constructor-that-calls-avaloniaxamlloaderloadthis-leaves-every-xname-field-null)
+of `docs/avalonia-gotchas/build-and-startup.md`.
 
 ## Licence
 
