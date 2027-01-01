@@ -73,6 +73,16 @@ nothing here: the solution and the probe build with warnings as errors, 0 warnin
 control: an async headless dispatch nobody awaits, planted in `tests/XamlQuality.ThemeRuntime.Tests`, failed the build
 with `BNCQ3011`. No family's package changes.
 
+**[Plan 00020](plans/00020-gotchas-divided.md), the Avalonia gotchas divided into a table and 31 files, was approved on
+2027-01-01** and merged alone as PR #247. It is step 4 of Templates' `plans/00017`. Lessons go on landing in
+`docs/avalonia-gotchas.md` until the division merges.
+
+| Step | State |
+|---|---|
+| 2, getting ready | **Done 2027-01-01.** The 18 dead links to `../README.md#rules` lead to `docs/xamlquality.md` again; the gotchas, the resilience list and the guide declare themselves to the `lessons` skill, whose `check` finds the three and nothing wrong; and the root `README.md` shows its chart. One entry no longer sends its reader to a `TRIMMING.md` this repository never had |
+| 3, the lookup test | Next: five fresh agents on a trial division that is never merged. It waits for the skill's session to say that its fix for a comment never closed is installed, as no `split` runs before that |
+| 4 and 5, the division | Once the lookup test passes. Its pull request merges by rebase, never by squash |
+
 **Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
 `release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
 what they read from git and gh, which .NET 11's SDK no longer gives them, and `check` fails a project on two
