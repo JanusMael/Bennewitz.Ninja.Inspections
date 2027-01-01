@@ -11,8 +11,8 @@ timer that never fires, a pushed value that waits for a slow subscriber, a file 
 
 Scope is plain .NET, System.Reactive and DynamicData. The Avalonia shapes — the dispatcher's global
 handler, `DispatcherTimer`, `Dispatcher.InvokeAsync`, a throw from layout, converters and setters under a
-binding — are in [avalonia-gotchas.md](avalonia-gotchas.md), under *Dispatcher / exceptions*,
-*Bindings / view-model* and *XAML / layout*.
+binding — are among the [Avalonia gotchas](avalonia-gotchas.md), in [dispatcher.md](avalonia-gotchas/dispatcher.md),
+[bindings.md](avalonia-gotchas/bindings.md) and [measure-and-arrange.md](avalonia-gotchas/measure-and-arrange.md).
 
 **Measured on** Windows 11 (10.0.26300), .NET 10.0.14 (SDK 10.0.403), System.Reactive 6.1.0 and
 DynamicData 9.4.33, 2026-10-31 and 2026-11-01. The entries on retries, on a shared `Nullable<T>`, on
@@ -306,7 +306,7 @@ binding's write is lost.
 **Measured:** Three subscribers, the middle one throwing on 1: `Value = 1` threw to whoever set it, the
 property already held 1, and the subscriber after the throwing one missed it. On the initial value the
 throw went to the caller of `Subscribe`. When the setter is a two-way binding's, the binding swallows the
-exception (see the binding entry in [avalonia-gotchas.md](avalonia-gotchas.md)).
+exception (see [the entry on an exception inside a binding](avalonia-gotchas/bindings.md#an-exception-inside-a-binding-never-reaches-the-application-a-converters-is-a-warning-a-setters-a-validation-error-or-nothing)).
 
 **Fix:** Guard the handlers. A view model's property must never be a channel for its subscribers'
 failures.
@@ -639,7 +639,7 @@ composite's members so the ones that must not be missed come first.
 ### async void ends the process, and the caller's try/catch never sees it
 
 **Symptom:** With no synchronisation context, the process ends. On a UI thread, the exception goes to the
-dispatcher's global handler (see [avalonia-gotchas.md](avalonia-gotchas.md)), and the click did nothing.
+dispatcher's global handler (see [the entry on that handler](avalonia-gotchas/dispatcher.md#with-no-dispatcherunhandledexception-handler-the-first-throw-from-a-posted-action-ends-the-application-and-with-one-that-marks-it-handled-every-ui-thread-failure-is-a-log-line)), and the click did nothing.
 
 **Cause:** An async void method has no task to carry its exception, so it is rethrown on the context it
 started on, or on the thread pool when there is none.

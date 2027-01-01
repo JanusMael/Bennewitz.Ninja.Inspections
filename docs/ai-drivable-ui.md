@@ -14,10 +14,11 @@ instrument that can actually see it, and no check is believed until it has been 
 
 ⭐ **This is the one living copy, and what other repositories learn comes back here.** It belongs to
 [Bennewitz.Ninja.Inspections](https://github.com/JanusMael/Bennewitz.Ninja.Inspections). Send a new
-lesson, or a correction, to the session working in that repository by message (it answers as
-`XamlQuality`), with the measurement or source that shows it. When no such session is running, open
-an issue there instead. A claim is checked before it lands, and the sender hears the outcome. Keep no
-copy elsewhere; cite this file by path or URL.
+lesson, or a correction, to the session of
+[Bennewitz.Ninja.Templates](https://github.com/JanusMael/Bennewitz.Ninja.Templates) by message, with the
+measurement or source that shows it, or open an issue there. In this repository the `lessons` skill files
+it. A claim is checked before it lands, and the sender hears the outcome. Keep no copy elsewhere; cite
+this file by path or URL.
 
 ⭐ **An agent can load this method as a skill.** This repository serves it as a Claude Code plugin,
 `drivable-ui`, which condenses this guide and sends its reader here. Add the repository as a
@@ -427,7 +428,7 @@ The copy here differs from the one that was run only in a comment and two messag
   other's applications, because the whole test was "a harness started it". A name or a path does not tell them apart
   either: the person's own copy may be the same file.
 - **It is a second window manager as well as a second display.** The first maximise there found a defect no run on the
-  desktop had shown, the one the [gotchas](avalonia-gotchas.md) list under `WindowState`.
+  desktop had shown, the one the [gotchas](avalonia-gotchas/window-state.md#windowstate-changes-after-a-windows-bounds-on-win32-and-can-change-before-them-on-x11-so-the-last-bounds-seen-while-normal-saves-the-maximised-ones) list under `WindowState`.
 - **Move the pointer into a corner before the program starts**, `xdotool mousemove 0 <height - 1>`. On a new `Xvnc`
   display it stands in the middle of the screen, at 960,600 of 1920 × 1200, so a window that opened there had one row
   drawn in its pointer-over style. No harness failed for it: a picture compared with the desktop's showed it, and with

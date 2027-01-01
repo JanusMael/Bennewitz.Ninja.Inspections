@@ -80,7 +80,7 @@ stopped matching returns no findings and reads exactly like a clean codebase. As
 Two guides live here alongside XamlQuality, each the only copy of itself:
 
 - [docs/avalonia-gotchas.md](docs/avalonia-gotchas.md): measured Avalonia foot-guns, each a
-  symptom, a cause and a fix.
+  symptom, a cause and a fix, in files by symptom. The page is the table that says which to open.
 - [docs/ai-drivable-ui.md](docs/ai-drivable-ui.md): how to build a desktop UI that an agent can
   drive and verify through its automation tree.
 
