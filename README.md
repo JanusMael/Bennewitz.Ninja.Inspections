@@ -89,8 +89,8 @@ Two guides live here alongside XamlQuality, each the only copy of itself:
 ```mermaid
 flowchart LR
   l1["Drivable-UI guide<br/>9 sections"] --> l1a["List its sections<br/>180 tokens"] --> l1c["Read one section<br/>+1.4k"]
-  l2["Avalonia gotchas<br/>191 lessons"] --> l2a["List its lessons<br/>8.1k tokens"] --> l2c["Read one lesson<br/>+540"]
-  l3["Exception resilience<br/>72 lessons"] --> l3a["List its lessons<br/>2.3k tokens"] --> l3c["Read one lesson<br/>+340"]
+  l2["Avalonia gotchas<br/>198 lessons"] --> l2a["List its lessons<br/>8.3k tokens"] --> l2c["Read one lesson<br/>+550"]
+  l3["Exception resilience<br/>73 lessons"] --> l3a["List its lessons<br/>2.4k tokens"] --> l3c["Read one lesson<br/>+340"]
   classDef low fill:#d8f0dc,stroke:#2f7d43,color:#000000
   classDef mid fill:#fdf0c4,stroke:#a77b00,color:#000000
   classDef high fill:#f9d5d0,stroke:#b03a2e,color:#000000
