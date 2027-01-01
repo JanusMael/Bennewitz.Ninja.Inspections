@@ -484,7 +484,12 @@ repository's own working documents are left out. A change that makes a rule stri
 here with its effect on a consumer, so the release that carries it can say so. `main` takes squash and
 rebase merges only, and both give a branch's commits new hashes, so a row cites its pull request.
 
-Nothing yet.
+| What | Effect on a consumer |
+|---|---|
+| **`BNXQ1024`, `ThemedStaticResourceRule`** (PR #251): no `StaticResource` takes a key defined only for theme variants it does not search. Built 2027-01-01 with no plan, by the developer's decision of that day, as the two below were. It shares `BNXQ1021`'s reading of which variant a definition is in, now `ResourceVariants`. Nothing in the family's own markup, 2,523 references. Over the 275 public repositories of the week's search: 38,911 references, 4 reported in 2, one of them the page the search had found, 44 keys named in `Skipped` in 9 | None until a consumer constructs it |
+| **`BNXQ1025`, `WindowFontRule`** (PR #251): an application whose windows set a `FontFamily` redefines the theme's font key as well. The family's markup sets none. In public: 87 places in 37 repositories, and 23 in 13 named in `Skipped`, for a style that gives popups or every text a font | None until a consumer constructs it. Then a font on a window is reported until the theme's key is defined as that font |
+| **`BNXQ1026`, `GradientOriginRule`** (PR #251): every gradient with points in pixels and a `Transform` sets its `TransformOrigin`. The family's markup has none. In public: 7 in 4 repositories, 6 of them found by text before the rule was written, 3 of those measured drawn wrong and 3 alike either way | None until a consumer constructs it |
+| `BNXQ1021` takes a theme dictionary's own key, such as `Dark`, for no resource (PR #251) | A lookup of a resource called `Dark` or `Light` is read by its own definitions alone |
 
 `2026.4.1230` carried PR #239's row, which its tag's `PROGRESS.md` holds in full: `BNXQ1023`, a tooltip placed above or below its
 control with no `VerticalOffset`, is new, and changes nothing until a consumer constructs it.
@@ -692,17 +697,14 @@ candidates then open, four were written on 2026-12-27, by the developer's decisi
 `BNCQ3010`, `BNCQ3011` and `BNCQ3012`, under *CodeQuality* below. `BNXQ1023`, the tooltip placed with no offset, was written on
 2026-12-30, by the developer's decision that day. Of the three
 the sixteen lessons of 2026-12-30 brought, one was written on 2026-12-31, by the developer's decision that day, as `BNCQ1021`, under
-*CodeQuality* below.
+*CodeQuality* below. Three from the lessons of 2027-01-01's week were written that day, by the developer's decision, as `BNXQ1024`,
+`BNXQ1025` and `BNXQ1026`.
 
-**Open, by the developer's decisions of 2027-01-01**, four to write from the lessons of that week. Each family is released once its
-own are merged, and the developer has given the go-ahead for both releases. The counts are by text, over 275 public repositories, 194 of
-them with Avalonia markup:
+**Open, by the developer's decisions of 2027-01-01**, one to write from the same lessons. Each family is released once its own are
+merged, and the developer has given the go-ahead for both releases. The count is by text, over 275 public repositories:
 
 | Candidate | Family | Counted |
 |---|---|---|
-| A `{StaticResource}` of a key that only a variant's theme dictionary defines, the markup half of `BNXQ1021` | XamlQuality | 1 |
-| A window, or a style for one, that sets `FontFamily` where nothing redefines the theme's key, so its popups keep the theme's font | XamlQuality | 43 repositories of the 47 that set one |
-| A gradient with points in pixels, a transform that does something and no `TransformOrigin`, on any element | XamlQuality | 6 in 4 repositories, 3 of them measured drawn wrong |
 | A headless test application that leaves the tooltip service on, **off by default** | CodeQuality | 62 of the 72 such applications that press the mouse |
 
 Entries alone, by those counts: an edge detector subscribed late to a `Replay(1).RefCount()`, found nowhere, and a pushed clip of the
@@ -879,8 +881,12 @@ None open.
 - **`BNXQ1015` is silent for a `FocusAdorner` set inside a `ContainerQuery`**, whose answer can change while
   the control has focus as a state can. The review of PR #205 named it; not measured.
 - **`BNXQ1021` cannot see a key that a theme outside the scan defines in `Default`**, so a lookup that finds
-  that one is reported where the scan's own definitions are all in a variant. The same review named it; not
-  met on real code.
+  that one is reported where the scan's own definitions are all in a variant. The same review named it. `BNXQ1024` cannot
+  either, and may have met it: 3 of its 4 public reports are of keys one application defines for `Dark` alone that, by their names,
+  its theme defines too, which was not read. Its message allows for that, and such a reference misses the application's own all the same.
+- **`ResourceScope` takes only a file whose root is called `Application` for the application**, so one rooted in a subclass, as
+  Prism's `PrismApplication` is, is not one: `BNXQ1025` names each of its windows in `Skipped`, and `BNXQ1005`, `BNXQ1009` and
+  `BNXQ1010` do not reach its resources and styles. The review of PR #251 named it. A change of its own, since it moves four rules.
 - **`BNXQ1009` checks Avalonia's rows only.** WPF's `ListBoxItem` is named through a different peer,
   whose fallback was not measured. Measuring it is what would let the rule check WPF markup.
 - **`BNXQ1010` reads `:disabled` as a state rows may start in wherever markup in the scan disables

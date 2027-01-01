@@ -128,13 +128,19 @@ Measured once on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1 and .NET 10, headle
 
 **Cause:** Read in the source at 12.2.2: the extension looks the key up in the variant of the theme dictionary it is written in, and outside one with no variant, which finds neither `Light`'s nor `Dark`'s, as the entry above says. On a control it then tries again once the control is in the tree, with `FindResource(key)`, no variant again, and sets the "unset" that gives.
 
+⚠ **In a window's own markup the same line finds the brush, and keeps it.** On a control the extension asks for that control's variant, and one in a window has the window's as the markup loads, as one below a `ThemeVariantScope` with a `RequestedThemeVariant` has the scope's. A `UserControl` is made before it is in any window, so what works in a window fails once it is moved to a view.
+
 **Fix:** Read a key that varies by theme with `{DynamicResource}`.
+
+⭐ **Checked by [`BNXQ1024`](../xamlquality.md#rules)**: every static reference in the markup to a key it defines only for variants the reference does not search. A key only a theme outside the scan defines it cannot see.
 
 Measured on Avalonia 12.1.6 and 12.2.2, compiled, headless, on Windows and Linux, alike, with the application in `Light` and in `Dark`:
 
 | Where `{StaticResource}` stands | What happens |
 |---|---|
 | On a control in a view | nothing is set, and **nothing is said** |
+| On a control in a window's own markup, as an attribute or a property element, 12.2.2 alone | the variant's brush, which **does not change with the theme** |
+| In a window's own markup, in a flyout or a data template, 12.2.2 alone | nothing is set |
 | In a setter, of a style or a control theme | `KeyNotFoundException` |
 | In a binding's `TargetNullValue` | `KeyNotFoundException` |
 | On an element of a control template | `InvalidCastException: Specified cast is not valid.` |

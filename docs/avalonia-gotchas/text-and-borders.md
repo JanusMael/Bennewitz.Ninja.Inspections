@@ -52,6 +52,8 @@ Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux
 | left out, in markup, on a `LinearGradientBrush` or as `RelativePoint.TopLeft` | **129** |
 | `0,0` in markup, or absolute in code | 193 |
 
+⭐ **Checked by [`BNXQ1026`](../xamlquality.md#rules)**: every gradient in markup with its points in pixels, a transform that does more than move it and no `TransformOrigin`, whatever it fills.
+
 ⚠ One point in the middle of a soft gradient may not tell right from wrong. Compare a second one near its edge.
 
 ### Text whose `Foreground` is null is not drawn: null does not mean "inherit"
@@ -91,6 +93,8 @@ Measured on Avalonia 12.2.2 with Skia and .NET 10, headless on Windows: a name n
 ```xml
 <FontFamily x:Key="ContentControlThemeFontFamily">avares://App/Assets/Fonts#Inter</FontFamily>
 ```
+
+⭐ **Checked by [`BNXQ1025`](../xamlquality.md#rules)**: a font on a window, or in a style for one, where no markup in the scan defines the theme's key.
 
 Measured on Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike but for the fonts, with popups in the window's overlay and, under Fluent and Semi, in a root of their own. The face was read from the glyphs:
 

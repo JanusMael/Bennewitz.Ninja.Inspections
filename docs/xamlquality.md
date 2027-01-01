@@ -66,6 +66,9 @@ Avalonia either.
 | `BNXQ1021` | Every lookup by name of a resource that varies by theme passes the theme variant. |
 | `BNXQ1022` | No dictionary's entry is a DynamicResource, which a DynamicResource cannot take. |
 | `BNXQ1023` | Every tooltip placed above or below its control sets its VerticalOffset, whose default covers the control. |
+| `BNXQ1024` | No StaticResource takes a key defined only for theme variants it does not search. |
+| `BNXQ1025` | An application whose windows set a FontFamily redefines the theme's font key, which its flyouts, menus and tooltips take. |
+| `BNXQ1026` | Every gradient with points in pixels and a Transform sets its TransformOrigin, which is otherwise the filled shape's corner. |
 <!-- END GENERATED RULES -->
 
 The table above is rendered from the rule types — `Id` and `Summary` on each `IXamlRule` — and a
@@ -297,6 +300,27 @@ Set `ToolTip.VerticalOffset="0"`, on the control or in the style that places the
 side is clear either way, and is not reported. Measured on 12.1.6 and 12.2.2. It reads markup alone, and leaves WPF's and
 MAUI's out.
 
+**`BNXQ1024` to `BNXQ1026` each report markup that builds and is then drawn wrong.** They read markup alone, leave WPF's and
+MAUI's out, and rest on measurements on 12.1.6 and 12.2.2, headless.
+
+- **`BNXQ1024`, a `{StaticResource}` of a key only theme variants define.** In a view a static reference asks for no variant, so it never
+  finds what only the `Light` and `Dark` theme dictionaries hold. A control is then given nothing, and nothing says so; in a
+  setter, a template or a binding the view throws. On a control in a window's own markup it finds the value of the variant the window
+  has as it is made, and keeps it when the theme changes, so the key is named in `Skipped`. Take the key with a `{DynamicResource}`, which finds the variant's. A
+  reference written in a variant's own dictionary searches that variant, and `Default`, so an alias belongs there, beside
+  the key it names. It is the markup half of `BNXQ1021`, which reads the lookups in code.
+- **`BNXQ1025`, a window's `FontFamily` with the theme's font key left alone.** A flyout, a context menu and a tooltip are each
+  in a root of their own, which takes the theme's font and not the window's. Define the theme's key as that font in the
+  application's resources, and the window takes it too: `ContentControlThemeFontFamily` under Fluent and Simple,
+  `DefaultFontFamily` under Semi. It reads a `Window`'s own font and a style's for one, and asks for the key of the theme the scan
+  shows, or for either where it shows none. A key redefined in code it cannot see: construct it only where the
+  application's resources are in markup.
+- **`BNXQ1026`, a gradient in pixels with a `Transform` and no `TransformOrigin`.** An SVG's gradient turns about 0,0. Avalonia's
+  turns about the top left corner of the shape it fills, unless `TransformOrigin="0,0"` says otherwise, so one copied from an SVG
+  is drawn in the wrong place, or as one flat colour. It is reported whatever the shape, since markup seldom shows which
+  shapes a brush fills: in one whose corner is at 0,0 the two are alike. A transform that only moves the gradient is left
+  out, and so are points in percent. A point at `0,0` is in pixels as any other is.
+
 **`BNXQ1017` to `BNXQ1021` each report something else that builds and then fails in silence, and need more
 than one file of markup to see it.** `BNXQ1018` reads a control's themes beside its styles, and all five read
 compiled types, so pass the application's assembly to `WithAssemblies`. Each claim about Avalonia was
@@ -420,7 +444,10 @@ rule cannot type, a step compiled without nullable annotations, and, with no ass
 steps or more. For `BNXQ1021` it is a key defined both in a variant's theme dictionary and outside one, where
 the lookup finds only the second, and a type whose code could not be read. For `BNXQ1023` it is a placement markup does
 not evaluate, and one whose offset another style may give, which one for another type, or in a neighbour's own `Styles`, may
-not.
+not. For `BNXQ1024` it is a key defined outside the variants or for `Default` as well, which the reference finds whatever variant the
+application is in, named once, one taken on a control in a window's own markup, and one taken in the dictionary of a variant of your own. For `BNXQ1025` it is a window in a scan that
+holds no file whose root is `Application`, and one beside a style that gives some popups, or every text, a font. For `BNXQ1026` it is a transform or a point markup does
+not evaluate.
 None is a violation, and some are correct; all are places where a clean result is not what it seems.
 
 ## The theme audit

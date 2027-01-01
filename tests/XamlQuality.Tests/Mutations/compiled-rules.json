@@ -289,7 +289,7 @@
     {
       "name": "a dictionary held by its class is not placed",
       "class": "XamlQuality.Tests.Rules.VariantlessLookupRuleTests",
-      "file": "src/XamlQuality/Rules/VariantlessLookupRule.cs",
+      "file": "src/XamlQuality/ResourceVariants.cs",
       "old": "classes.GetValueOrDefault(clr + \".\" + element.Name.LocalName)",
       "new": "classes.GetValueOrDefault(clr + \"/\" + element.Name.LocalName)",
       "killer": "AFileAThemeDictionaryHolds_IsThatVariants"
