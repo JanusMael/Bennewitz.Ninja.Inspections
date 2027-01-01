@@ -67,6 +67,12 @@ it moves as much out of the root `AGENTS.md`, to a folder's, names each rule it 
 is. The check does not read `docs/avalonia-gotchas.md`, which no session loads as instructions; dividing that is the
 same plan's step 4. No family's package changes.
 
+**`Bennewitz.Ninja.CodeQuality` moves from `2026.4.1126` to `2026.4.1230`** on 2027-01-01, by the maintainer's choice
+that day, the version Templates' `2026.4.1230` pins. Its five new rules, `BNCQ1020` and `BNCQ3009` to `BNCQ3012`, report
+nothing here: the solution and the probe build with warnings as errors, 0 warnings. That they run was shown by a
+control: an async headless dispatch nobody awaits, planted in `tests/XamlQuality.ThemeRuntime.Tests`, failed the build
+with `BNCQ3011`. No family's package changes.
+
 **Synced to Bennewitz.Ninja.Templates `2026.4.1217`** on 2026-12-23, its scripts alone. `repo-conventions.cs` and
 `release-target.cs` are that release's, byte for byte, and `assert-packages.cs` already was: they name UTF-8 for
 what they read from git and gh, which .NET 11's SDK no longer gives them, and `check` fails a project on two
