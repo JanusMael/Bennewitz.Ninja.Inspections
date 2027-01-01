@@ -74,7 +74,7 @@ and a combo's items with their `select` action, and opens a combo with its `expa
 action. `UsePlatformDetect()` chooses the X11 backend on Linux, under a Wayland session too, and
 an application that chooses the Wayland backend, with `UseWayland()` or `UseWaylandWithFallback()`,
 is not on the bus at all, so a harness runs it on X11
-([gotchas](avalonia-gotchas.md#on-the-wayland-backend-an-application-is-not-on-the-at-spi-bus)). The
+([gotchas](avalonia-gotchas/driving-on-linux.md#on-the-wayland-backend-an-application-is-not-on-the-at-spi-bus)). The
 bridge departs from UI Automation where a harness written for Windows first is least likely to
 look, and the [gotchas](avalonia-gotchas.md#linux-platform-integration) list each departure
 measured: a node that keeps the children it was first asked for, the scroll bars missing from a
@@ -182,7 +182,7 @@ was wrong for weeks when it was taken by grepping for a tool's name.
 **Drive through patterns, not input**: `InvokePattern` (buttons), `TogglePattern`,
 `SelectionItemPattern.Select()`, `ValuePattern`, `ExpandCollapsePattern`, `WindowPattern`
 (minimise, restore, close), `RangeValuePattern.SetValue` on a scrollbar, which before Avalonia 12.1.5 moves the
-view and then [never follows it again](avalonia-gotchas.md#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good):
+view and then [never follows it again](avalonia-gotchas/automation-patterns.md#setting-a-scrollbar-through-automation-leaves-it-behind-its-scrollviewer-for-good):
 read the rows after it. None needs the foreground, none touches the user's keyboard or mouse.
 **Check what a pattern actually returns before building on it** — see rule 4.
 
@@ -190,11 +190,11 @@ read the rows after it. None needs the foreground, none touches the user's keybo
 every element, not only on those a filter picked. Measured in Windows Sandbox at Avalonia 12.1.3 with
 the Fluent theme: a `ListBox` advertises `Scroll` and answers nothing, while two parts of its template
 answer for it, as the
-[gotchas](avalonia-gotchas.md#a-listbox-advertises-scrollpattern-but-its-scroll-provider-never-resolves--unfixed-as-of-1213)
+[gotchas](avalonia-gotchas/automation-patterns.md#a-listbox-advertises-scrollpattern-but-its-scroll-provider-never-resolves--unfixed-as-of-1213)
 say: its `ScrollViewer`'s `Scroll`, in the raw view only, and its `PART_VerticalScrollBar`'s
 `RangeValue`, in the control view, which read 0 of 0 to 7860 at the top of a 200-row list. A
 `MenuItem` offers no `Invoke`, no `ExpandCollapse` and, when checkable, no `Toggle`
-([gotchas](avalonia-gotchas.md#a-menuitem-offers-ui-automation-no-way-to-open-or-run-it-and-on-windows-a-checkable-one-no-toggle-either)).
+([gotchas](avalonia-gotchas/automation-patterns.md#a-menuitem-offers-ui-automation-no-way-to-open-or-run-it-and-on-windows-a-checkable-one-no-toggle-either)).
 Every element Avalonia publishes advertises `ScrollItem`, though the title bar's, which are Windows'
 own, do not, so a pattern's presence alone says nothing. A template part's name belongs to the
 framework and can change with it: name each part a harness relies on in one place, so that an upgrade
@@ -607,8 +607,8 @@ can be collected first).
 | A launcher exited right after starting the application on a desktop of its own, and the application died with no log | Hold the desktop until the application's first log line (section 5) |
 | A program started on a display of its own opened on the person's desktop, `WAYLAND_DISPLAY` having been left out of its environment | Set `WAYLAND_DISPLAY` empty (section 5) |
 | Two sweeps at once ended each other's applications | End only what carries the run's own id (section 5) |
-| Under Xwayland, a window that a Wayland window covered took up to 5.2 s to draw what had changed, against 0.57 s uncovered | Poll with a deadline well past that, or have the application draw itself ([gotchas](avalonia-gotchas.md#under-x11-a-grab-cannot-say-whether-an-action-took)) |
-| `_NET_CLIENT_LIST_STACKING` showed nothing over a window that a Wayland window covered, and `_NET_WORKAREA` is one rectangle over every monitor | Use a display of its own; read a monitor's work area from `_GTK_WORKAREAS_D0` ([gotchas](avalonia-gotchas.md#the-x11-window-lists-leave-out-wayland-windows-and-_net_workarea-is-one-rectangle-over-every-monitor)) |
+| Under Xwayland, a window that a Wayland window covered took up to 5.2 s to draw what had changed, against 0.57 s uncovered | Poll with a deadline well past that, or have the application draw itself ([gotchas](avalonia-gotchas/driving-on-linux.md#under-x11-a-grab-cannot-say-whether-an-action-took)) |
+| `_NET_CLIENT_LIST_STACKING` showed nothing over a window that a Wayland window covered, and `_NET_WORKAREA` is one rectangle over every monitor | Use a display of its own; read a monitor's work area from `_GTK_WORKAREAS_D0` ([gotchas](avalonia-gotchas/driving-on-linux.md#the-x11-window-lists-leave-out-wayland-windows-and-_net_workarea-is-one-rectangle-over-every-monitor)) |
 
 ---
 

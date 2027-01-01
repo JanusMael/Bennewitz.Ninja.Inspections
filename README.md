@@ -89,19 +89,54 @@ Two guides live here alongside XamlQuality, each the only copy of itself:
 ```mermaid
 flowchart LR
   l1["Drivable-UI guide<br/>9 sections"] --> l1a["List its sections<br/>180 tokens"] --> l1c["Read one section<br/>+1.4k"]
-  l2["Avalonia gotchas<br/>198 lessons"] --> l2a["List its lessons<br/>8.3k tokens"] --> l2c["Read one lesson<br/>+550"]
+  l2["Avalonia gotchas<br/>31 files, 198 lessons"] --> l2a["Open its table<br/>4.9k tokens"] --> l2b["List one file<br/>+240"] --> l2c["Read one lesson<br/>+550"]
   l3["Exception resilience<br/>73 lessons"] --> l3a["List its lessons<br/>2.4k tokens"] --> l3c["Read one lesson<br/>+340"]
   classDef low fill:#d8f0dc,stroke:#2f7d43,color:#000000
   classDef mid fill:#fdf0c4,stroke:#a77b00,color:#000000
   classDef high fill:#f9d5d0,stroke:#b03a2e,color:#000000
   classDef name fill:#ffffff,stroke:#555555,color:#000000
   class l1,l2,l3 name
-  class l1a,l2c,l3c low
-  class l1c,l3a mid
-  class l2a high
+  class l1a,l2b,l2c,l3c low
+  class l1c,l2a,l3a mid
 ```
 
 Tokens each step adds to the context, a lesson's being the median one. Green is under 1,000, yellow under 5,000, red more.
+
+**Avalonia gotchas,** by file:
+
+| File | Lessons | To list them | To read one | Whole |
+|---|---:|---:|---:|---:|
+| [automation-names.md](docs/avalonia-gotchas/automation-names.md) | 9 | 370 | 940 | 11k |
+| [automation-patterns.md](docs/avalonia-gotchas/automation-patterns.md) | 4 | 170 | 1.0k | 4.7k |
+| [avaloniaedit.md](docs/avalonia-gotchas/avaloniaedit.md) | 12 | 570 | 420 | 6.0k |
+| [bindings.md](docs/avalonia-gotchas/bindings.md) | 10 | 450 | 530 | 7.8k |
+| [build-and-startup.md](docs/avalonia-gotchas/build-and-startup.md) | 7 | 230 | 290 | 2.2k |
+| [dispatcher.md](docs/avalonia-gotchas/dispatcher.md) | 5 | 270 | 650 | 3.7k |
+| [driving-on-linux.md](docs/avalonia-gotchas/driving-on-linux.md) | 11 | 380 | 650 | 7.5k |
+| [focus-and-adorners.md](docs/avalonia-gotchas/focus-and-adorners.md) | 4 | 190 | 1.7k | 6.4k |
+| [headless-input.md](docs/avalonia-gotchas/headless-input.md) | 6 | 190 | 510 | 3.3k |
+| [headless-threads.md](docs/avalonia-gotchas/headless-threads.md) | 5 | 220 | 1.3k | 8.9k |
+| [headless-windows.md](docs/avalonia-gotchas/headless-windows.md) | 10 | 480 | 410 | 4.1k |
+| [input-routing.md](docs/avalonia-gotchas/input-routing.md) | 9 | 350 | 470 | 5.5k |
+| [layout.md](docs/avalonia-gotchas/layout.md) | 6 | 260 | 530 | 5.5k |
+| [lifetime.md](docs/avalonia-gotchas/lifetime.md) | 3 | 100 | 500 | 1.7k |
+| [linux-desktop.md](docs/avalonia-gotchas/linux-desktop.md) | 4 | 150 | 420 | 1.6k |
+| [lists-and-selection.md](docs/avalonia-gotchas/lists-and-selection.md) | 6 | 210 | 540 | 4.6k |
+| [logging.md](docs/avalonia-gotchas/logging.md) | 3 | 120 | 1.3k | 4.0k |
+| [measure-and-arrange.md](docs/avalonia-gotchas/measure-and-arrange.md) | 7 | 340 | 330 | 3.0k |
+| [menus-dialogs-drops.md](docs/avalonia-gotchas/menus-dialogs-drops.md) | 8 | 320 | 560 | 4.2k |
+| [properties.md](docs/avalonia-gotchas/properties.md) | 3 | 120 | 800 | 2.2k |
+| [resource-dictionaries.md](docs/avalonia-gotchas/resource-dictionaries.md) | 3 | 130 | 500 | 1.5k |
+| [resource-lookup.md](docs/avalonia-gotchas/resource-lookup.md) | 9 | 360 | 630 | 7.5k |
+| [selectors-and-classes.md](docs/avalonia-gotchas/selectors-and-classes.md) | 5 | 200 | 650 | 3.5k |
+| [semi-and-fluent.md](docs/avalonia-gotchas/semi-and-fluent.md) | 8 | 350 | 440 | 4.7k |
+| [style-precedence.md](docs/avalonia-gotchas/style-precedence.md) | 5 | 230 | 800 | 4.8k |
+| [templates-and-tabs.md](docs/avalonia-gotchas/templates-and-tabs.md) | 6 | 240 | 550 | 3.2k |
+| [text-and-borders.md](docs/avalonia-gotchas/text-and-borders.md) | 7 | 270 | 570 | 3.6k |
+| [text-controls.md](docs/avalonia-gotchas/text-controls.md) | 3 | 130 | 420 | 2.3k |
+| [trimming.md](docs/avalonia-gotchas/trimming.md) | 8 | 280 | 340 | 3.9k |
+| [virtualization.md](docs/avalonia-gotchas/virtualization.md) | 4 | 150 | 1.0k | 4.2k |
+| [window-state.md](docs/avalonia-gotchas/window-state.md) | 8 | 330 | 500 | 5.1k |
 
 <!-- /lessons-chart -->
 
