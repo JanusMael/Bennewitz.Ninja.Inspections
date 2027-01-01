@@ -52,6 +52,8 @@ public sealed class ConstantPatternNameTests
                     flag = o is Other or {|BNCQ1021:Marker|};
                     flag = o is not null and {|BNCQ1021:Marker|};
                     flag = o is not ({|BNCQ1021:Marker|});
+                    flag = o is ({|BNCQ1021:Marker|});
+                    flag = o is {|BNCQ1021:Marker|} and not null;
                     flag = (o, text) is ({|BNCQ1021:Marker|}, _);
                     dynamic late = o;
                     flag = late is not {|BNCQ1021:Marker|};
@@ -77,6 +79,14 @@ public sealed class ConstantPatternNameTests
                     flag = o is Marker;
                     flag = o is Marker found;
                     flag = o is not Marker { };
+                    int named = o switch { Marker m => 1, _ => 0 };
+                    switch (o)
+                    {
+                        case Marker m:
+                            break;
+                    }
+
+                    flag = o is global::Marker;
                     flag = o is not global::Marker;
                     flag = o is not Names.Marker;
                     flag = o is not Checks.Marker;
