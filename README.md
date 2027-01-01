@@ -89,7 +89,7 @@ Two guides live here alongside XamlQuality, each the only copy of itself:
 ```mermaid
 flowchart LR
   l1["Drivable-UI guide<br/>9 sections"] --> l1a["List its sections<br/>180 tokens"] --> l1c["Read one section<br/>+1.4k"]
-  l2["Avalonia gotchas<br/>31 files, 198 lessons"] --> l2a["Open its table<br/>3.0k tokens"] --> l2b["List one file<br/>+240"] --> l2c["Read one lesson<br/>+550"]
+  l2["Avalonia gotchas<br/>31 files, 198 lessons"] --> l2a["Open its table<br/>3.0k tokens"] --> l2b["List one file<br/>+240"] --> l2c["Read one lesson<br/>+560"]
   l3["Exception resilience<br/>73 lessons"] --> l3a["List its lessons<br/>2.4k tokens"] --> l3c["Read one lesson<br/>+340"]
   classDef low fill:#d8f0dc,stroke:#2f7d43,color:#000000
   classDef mid fill:#fdf0c4,stroke:#a77b00,color:#000000
@@ -127,12 +127,12 @@ Tokens each step adds to the context, a lesson's being the median one. Green is 
 | [menus-dialogs-drops.md](docs/avalonia-gotchas/menus-dialogs-drops.md) | 8 | 320 | 560 | 4.2k |
 | [properties.md](docs/avalonia-gotchas/properties.md) | 3 | 120 | 800 | 2.2k |
 | [resource-dictionaries.md](docs/avalonia-gotchas/resource-dictionaries.md) | 3 | 130 | 500 | 1.5k |
-| [resource-lookup.md](docs/avalonia-gotchas/resource-lookup.md) | 9 | 360 | 630 | 7.5k |
+| [resource-lookup.md](docs/avalonia-gotchas/resource-lookup.md) | 9 | 360 | 660 | 7.6k |
 | [selectors-and-classes.md](docs/avalonia-gotchas/selectors-and-classes.md) | 5 | 200 | 650 | 3.5k |
 | [semi-and-fluent.md](docs/avalonia-gotchas/semi-and-fluent.md) | 8 | 350 | 440 | 4.7k |
 | [style-precedence.md](docs/avalonia-gotchas/style-precedence.md) | 5 | 230 | 800 | 4.8k |
 | [templates-and-tabs.md](docs/avalonia-gotchas/templates-and-tabs.md) | 6 | 240 | 550 | 3.2k |
-| [text-and-borders.md](docs/avalonia-gotchas/text-and-borders.md) | 7 | 270 | 570 | 3.6k |
+| [text-and-borders.md](docs/avalonia-gotchas/text-and-borders.md) | 7 | 270 | 590 | 3.8k |
 | [text-controls.md](docs/avalonia-gotchas/text-controls.md) | 3 | 130 | 420 | 2.3k |
 | [trimming.md](docs/avalonia-gotchas/trimming.md) | 8 | 280 | 340 | 4.0k |
 | [virtualization.md](docs/avalonia-gotchas/virtualization.md) | 4 | 150 | 1.0k | 4.2k |

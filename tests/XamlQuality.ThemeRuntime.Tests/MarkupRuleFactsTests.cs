@@ -295,6 +295,139 @@ public sealed class MarkupRuleFactsTests
         Show(parent, _ => Assert.Equal((0, 20), (ToolTip.GetVerticalOffset(parent), ToolTip.GetVerticalOffset(child))));
     }
 
+    /// <summary>
+    /// What a static reference to a key takes, in a view that draws in <c>Dark</c>: on a control, in a setter, in a binding's
+    /// arguments and in a template, of a key the dictionaries of <paramref name="variants"/> define. Where it finds none, a
+    /// control is given nothing and nothing says so, and the rest throw.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Light Dark", "nothing", "KeyNotFoundException", "KeyNotFoundException", "InvalidCastException")]
+    [InlineData("Default Dark", "Default", "Default", "Default", "Default")]
+    [InlineData("Default", "Default", "Default", "Default", "Default")]
+    public void A_static_reference_never_finds_the_variants_own(string variants, string onAControl, string inASetter, string inABinding, string inATemplate)
+    {
+        string resources = "<UserControl.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>"
+            + string.Concat(variants.Split(' ').Select(variant =>
+                $"<ResourceDictionary x:Key=\"{variant}\"><SolidColorBrush x:Key=\"Key\" Color=\"{(variant == "Default" ? "Red" : "Blue")}\" /></ResourceDictionary>"))
+            + "</ResourceDictionary.ThemeDictionaries></ResourceDictionary></UserControl.Resources>";
+
+        Assert.Equal(onAControl, Taken("<Border Background=\"{StaticResource Key}\" />"));
+        Assert.Equal(inASetter, Taken("<Border><Border.Styles><Style Selector=\"Border\"><Setter Property=\"Background\" Value=\"{StaticResource Key}\" /></Style></Border.Styles></Border>"));
+        Assert.Equal(inABinding, Taken("<Border DataContext=\"{x:Null}\" Background=\"{ReflectionBinding Tag, RelativeSource={RelativeSource Self}, TargetNullValue={StaticResource Key}}\" />"));
+        Assert.Equal(inATemplate, Taken("<Button><Button.Template><ControlTemplate><Border Background=\"{StaticResource Key}\" /></ControlTemplate></Button.Template></Button>"));
+        Assert.Equal(variants.EndsWith("Dark", StringComparison.Ordinal) ? "the variant's" : "Default", Taken("<Border Background=\"{DynamicResource Key}\" />"));
+
+        string Taken(string content)
+        {
+            string taken = "not read";
+            Exception? thrown = Record.Exception(() =>
+            {
+                var view = Load<UserControl>($"<UserControl {Namespaces}>{resources}{content}</UserControl>");
+                Show(
+                    new ThemeVariantScope { RequestedThemeVariant = ThemeVariant.Dark, Child = view },
+                    _ => taken = view.GetVisualDescendants().OfType<Border>().First().Background switch
+                    {
+                        null => "nothing",
+                        ISolidColorBrush brush when brush.Color == Colors.Red => "Default",
+                        _ => "the variant's",
+                    });
+            });
+            return thrown is null ? taken : thrown.GetBaseException().GetType().Name;
+        }
+    }
+
+    /// <summary>A static reference in a variant's own dictionary finds that variant's, and what is defined for <c>Default</c>.</summary>
+    [AvaloniaTheory]
+    [InlineData("Dark", true)]
+    [InlineData("Default", true)]
+    [InlineData("Light", false)]
+    public void A_static_reference_in_a_variants_dictionary_searches_that_variant(string defined, bool found)
+    {
+        var view = Load<UserControl>(
+            $"<UserControl {Namespaces}><UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary><ResourceDictionary.ThemeDictionaries>"
+            + "<ResourceDictionary x:Key=\"Dark\"><StaticResource x:Key=\"Alias\" ResourceKey=\"Key\" /></ResourceDictionary></ResourceDictionary.ThemeDictionaries></ResourceDictionary>"
+            + $"</ResourceDictionary.MergedDictionaries><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key=\"{defined}\"><x:String x:Key=\"Key\">it</x:String></ResourceDictionary>"
+            + "</ResourceDictionary.ThemeDictionaries></ResourceDictionary></UserControl.Resources></UserControl>");
+
+        object? taken = null;
+        Exception? thrown = Record.Exception(() => view.TryGetResource("Alias", ThemeVariant.Dark, out taken));
+
+        Assert.Equal(found ? "it" : null, taken as string);
+        Assert.Equal(found ? null : "KeyNotFoundException", thrown?.GetBaseException().GetType().Name);
+    }
+
+    /// <summary>
+    /// A flyout, a context menu and a tooltip take the theme's font and not their window's, and the window's once the theme's
+    /// key is that font; what the window holds itself takes the window's either way.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Simple", "ContentControlThemeFontFamily", false)]
+    [InlineData("Simple", "ContentControlThemeFontFamily", true)]
+    [InlineData("Semi", "DefaultFontFamily", false)]
+    [InlineData("Semi", "DefaultFontFamily", true)]
+    public void A_windows_font_does_not_reach_its_popups(string theme, string key, bool redefined)
+    {
+        FontFamily font = new("Consolas");
+        if (redefined)
+        {
+            Application.Current!.Resources[key] = font;
+        }
+
+        TextBlock held = new();
+        TextBlock flown = new();
+        TextBlock tipped = new();
+        MenuItem item = new() { Header = "words" };
+        Button opener = new() { Flyout = new Flyout { Content = flown }, ContextMenu = new ContextMenu { Items = { item } }, [ToolTip.TipProperty] = tipped };
+
+        Show(
+            new StackPanel { Children = { held, opener } },
+            window =>
+            {
+                window.FontFamily = font;
+                opener.Flyout!.ShowAt(opener);
+                opener.ContextMenu!.Open(opener);
+                ToolTip.SetIsOpen(opener, true);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.All([flown, tipped, (Control)item], shown => Assert.NotNull(TopLevel.GetTopLevel(shown)));
+                Assert.Equal(font, held.FontFamily);
+                Assert.Equal(
+                    [redefined, redefined, redefined],
+                    ((FontFamily[])[flown.FontFamily, tipped.FontFamily, item.FontFamily]).Select(taken => taken.Equals(font)));
+                ToolTip.SetIsOpen(opener, false);
+                opener.ContextMenu.Close();
+                opener.Flyout.Hide();
+            },
+            theme);
+    }
+
+    /// <summary>
+    /// A gradient from 0 to 200, halved about 0,0, drawn at 75 in a shape from 50 to 150, where it is three quarters white:
+    /// left out, its origin is the shape's corner. A transform that only moves a gradient draws it alike either way.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("StartPoint=\"0,0\" EndPoint=\"200,0\" Transform=\"scale(0.5)\"", 129, 193)]
+    [InlineData("StartPoint=\"0,0\" EndPoint=\"100,0\" Transform=\"translate(25px,0px)\"", 129, 129)]
+    [InlineData("StartPoint=\"0%,0%\" EndPoint=\"100%,0%\" Transform=\"translate(-25px,0px)\"", 129, 129)]
+    public void A_gradients_transform_is_made_about_the_shapes_corner(string gradient, int unset, int zero)
+    {
+        Assert.Equal((unset, zero), (Drawn(string.Empty), Drawn("TransformOrigin=\"0,0\"")));
+
+        int Drawn(string origin)
+        {
+            var canvas = Load<Canvas>(
+                $"<Canvas {Namespaces}><Path Data=\"M50,0 H150 V40 H50 Z\"><Path.Fill><LinearGradientBrush {gradient} {origin}>"
+                + "<GradientStop Color=\"Black\" Offset=\"0\" /><GradientStop Color=\"White\" Offset=\"1\" /></LinearGradientBrush></Path.Fill></Path></Canvas>");
+            int drawn = -1;
+            Show(canvas, window =>
+            {
+                using WriteableBitmap frame = window.CaptureRenderedFrame()!;
+                drawn = Pixel(frame, canvas.TranslatePoint(new Point(75.5, 20.5), window)!.Value).R;
+            });
+            return drawn;
+        }
+    }
+
     private static T Load<T>(string markup) => (T)AvaloniaRuntimeXamlLoader.Load(
         new RuntimeXamlLoaderDocument(markup),
         new RuntimeXamlLoaderConfiguration { LocalAssembly = typeof(MarkupRuleFactsTests).Assembly, UseCompiledBindingsByDefault = true });

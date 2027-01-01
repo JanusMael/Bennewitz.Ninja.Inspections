@@ -130,6 +130,8 @@ Measured once on Avalonia 12.1.3 with Semi.Avalonia 12.1.0.1 and .NET 10, headle
 
 **Fix:** Read a key that varies by theme with `{DynamicResource}`.
 
+⭐ **Checked by [`BNXQ1024`](../xamlquality.md#rules)**: every static reference in the markup to a key it defines only for variants the reference does not search. A key only a theme outside the scan defines it cannot see.
+
 Measured on Avalonia 12.1.6 and 12.2.2, compiled, headless, on Windows and Linux, alike, with the application in `Light` and in `Dark`:
 
 | Where `{StaticResource}` stands | What happens |

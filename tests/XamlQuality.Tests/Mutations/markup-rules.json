@@ -1,6 +1,6 @@
 {
-  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016, BNXQ1022 and BNXQ1023, and what they read through Bindings and
-  // StyleSelectors: each decision put wrong, killed by the test that holds it, and a control. Run as:
+  // The set for the rules that read markup alone, BNXQ1012 to BNXQ1016 and BNXQ1022 to BNXQ1026, and what they read through Bindings,
+  // ResourceVariants and StyleSelectors: each decision put wrong, killed by the test that holds it, and a control. Run as:
   //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/XamlQuality.Tests/Mutations/markup-rules.json --swap src/XamlQuality/XamlQuality.csproj
   "project": "tests/XamlQuality.Tests/XamlQuality.Tests.csproj",
   "class": "XamlQuality.Tests.Rules.*",
@@ -381,6 +381,270 @@
       "old": "holder.Name.LocalName == \"ControlTheme\"",
       "new": "holder.Name.LocalName == \"None\"",
       "killer": "AnOffsetAnotherStyleMayGive_IsNamedInSkipped"
+    },
+    {
+      "name": "a static reference in another extension's arguments is not read",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": ".SelectMany(KeysIn);",
+      "new": ".Take(0).SelectMany(KeysIn);",
+      "killer": "EverySpellingOfAStaticReference_IsReported"
+    },
+    {
+      "name": "a static reference written as an element is not read",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (IsStatic(element.Name.LocalName) && element.Attribute(\"ResourceKey\")",
+      "new": "if (IsStatic(element.Name.LocalName + \"s\") && element.Attribute(\"ResourceKey\")",
+      "killer": "EverySpellingOfAStaticReference_IsReported"
+    },
+    {
+      "name": "a dynamic reference is taken for a static one",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "name is \"StaticResource\" or",
+      "new": "name is \"StaticResource\" or \"DynamicResource\" or",
+      "killer": "WhatIsNoStaticReference_IsNotInspected"
+    },
+    {
+      "name": "a reference is read as if nothing were around it",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "variants.Around(element).Where(",
+      "new": "new string?[] { null }.Where(",
+      "killer": "OneInTheDictionaryOfAVariantThatDefinesTheKey_IsClean"
+    },
+    {
+      "name": "what Default defines is missed outside the variants",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "definitions.Any(entry => entry.Variant is null or \"Default\")",
+      "new": "definitions.Any(entry => entry.Variant is null)",
+      "killer": "AKeyDefinedBothWays_IsNamedOnce"
+    },
+    {
+      "name": "Default's own references are named",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "if (missed.Contains(null) && named",
+      "new": "if (missed.Length > 0 && named",
+      "killer": "OneInDefaultsOwnDictionary_TakesWhatDefaultDefines"
+    },
+    {
+      "name": "a key is named at every reference to it",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "&& named.Add((key, null)))",
+      "new": "&& (named.Add((key, null)) || true))",
+      "killer": "AKeyDefinedBothWays_IsNamedOnce"
+    },
+    {
+      "name": "a variant of the consumer's own is taken to inherit from none",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "is not (null or \"Default\" or \"Light\" or \"Dark\")) is { } custom)",
+      "new": "is \"none\") is { } custom)",
+      "killer": "OneInTheDictionaryOfAVariantOfTheConsumersOwn_IsNamedOnce"
+    },
+    {
+      "name": "an alias is told to become a DynamicResource",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": "element.Attribute(Xaml + \"Key\") is { } entry && IsStatic(element.Name.LocalName)",
+      "new": "element.Attribute(Xaml + \"Name\") is { } entry && IsStatic(element.Name.LocalName)",
+      "killer": "AnAliasOutsideTheVariants_IsToldToMoveIntoThem"
+    },
+    {
+      "name": "another framework's static reference is read",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/Rules/ThemedStaticResourceRule.cs",
+      "old": ".Where(Owner.IsAvaloniaMarkup)",
+      "new": "",
+      "killer": "OtherFrameworksMarkup_IsNotInspected"
+    },
+    {
+      "name": "a theme dictionary's own key is taken for a resource",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/ResourceVariants.cs",
+      "old": ".Where(definition => !IsThemeDictionaries(definition.Element.Parent))",
+      "new": "",
+      "killer": "AVariantsOwnDictionary_DefinesNoResourceOfItsName"
+    },
+    {
+      "name": "a file a variant includes is taken to stand alone",
+      "class": "XamlQuality.Tests.Rules.ThemedStaticResourceRuleTests",
+      "file": "src/XamlQuality/ResourceVariants.cs",
+      "old": "if (target is not null && target != file)",
+      "new": "if (target is not null && target == file)",
+      "killer": "AFileAVariantIncludes_IsThatVariants"
+    },
+    {
+      "name": "a control named as a window is taken for one wherever it is",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "!(element.Parent is null && IsWindow(element.Name.LocalName))",
+      "new": "!IsWindow(element.Name.LocalName)",
+      "killer": "WhatIsNoWindowsFont_IsNotInspected"
+    },
+    {
+      "name": "a font written as a property element is not read",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "child.Name.LocalName.EndsWith(\".\" + Property, StringComparison.Ordinal)",
+      "new": "child.Name.LocalName == \"none\"",
+      "killer": "EverySpellingOfAWindowsFont_IsReported"
+    },
+    {
+      "name": "a control theme's setter is taken for a style's",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "if (style.Name.LocalName == \"Style\" && ",
+      "new": "if (",
+      "killer": "AControlTheme_IsNotInspected"
+    },
+    {
+      "name": "a style that picks a window by :is() is not read",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "IsWindow(type.StartsWith(\":is(\", StringComparison.Ordinal) ? type[4..^1] : type)",
+      "new": "IsWindow(type)",
+      "killer": "AStyleForAWindow_IsReportedAtItsSetter"
+    },
+    {
+      "name": "a window that takes the theme's own key is reported",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "is FluentKey or SemiKey)",
+      "new": "is FluentKey)",
+      "killer": "AWindowThatTakesTheThemesOwnKey_IsNotInspected"
+    },
+    {
+      "name": "Semi is asked for Fluent's key",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "AvaloniaTheme.Semi => [SemiKey],",
+      "new": "AvaloniaTheme.Semi => [FluentKey],",
+      "killer": "EachThemesOwnKey_AnswersIt_AndAnothersDoesNot"
+    },
+    {
+      "name": "with no theme shown, Semi's key does not answer",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "_ => [FluentKey, SemiKey],",
+      "new": "_ => [FluentKey],",
+      "killer": "WhereNoThemeIsShown_EitherKeyAnswersIt"
+    },
+    {
+      "name": "a style that gives popups a font is passed over",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": ".Any(Popups.Contains))",
+      "new": ".Any(type => type == \"none\"))",
+      "killer": "AStyleThatGivesPopupsAFont_LeavesItUndecided"
+    },
+    {
+      "name": "a scan with no application is taken to hold them all",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "scope.Applications.Count == 0 ?",
+      "new": "scope.Applications.Count < 0 ?",
+      "killer": "AScanWithNoApplication_LeavesItUndecided"
+    },
+    {
+      "name": "a key a library defines is passed over for want of an application",
+      "class": "XamlQuality.Tests.Rules.WindowFontRuleTests",
+      "file": "src/XamlQuality/Rules/WindowFontRule.cs",
+      "old": "string? undecided = answered ? null",
+      "new": "string? undecided = answered && scope.Applications.Count > 0 ? null",
+      "killer": "AScanWithNoApplication_ThatDefinesTheKey_IsClean"
+    },
+    {
+      "name": "a point at 0,0 is taken for one in pixels",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "&& parts.Any(part => Number(part) != 0)",
+      "new": "",
+      "killer": "PointsMeasuredFromTheShape_OrAtItsCorner_AreNotInspected"
+    },
+    {
+      "name": "a point in percent is taken for one in pixels",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "!parts[0].EndsWith('%') && ",
+      "new": "",
+      "killer": "PointsMeasuredFromTheShape_OrAtItsCorner_AreNotInspected"
+    },
+    {
+      "name": "a radial gradient's own origin is not read",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "\"Center\", \"GradientOrigin\"]",
+      "new": "\"Center\"]",
+      "killer": "EachGradientAndEachPoint_IsRead"
+    },
+    {
+      "name": "an origin answers nothing",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "Written(brush, \"TransformOrigin\") is not null;",
+      "new": "Written(brush, \"Origin\") is not null;",
+      "killer": "AnyOrigin_AnswersIt"
+    },
+    {
+      "name": "a translation is taken to need an origin",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "\"translate\" or \"translatex\" or \"translatey\" => false,",
+      "new": "\"translate\" or \"translatex\" or \"translatey\" => true,",
+      "killer": "ATransformThatOnlyMoves_IsNotInspected"
+    },
+    {
+      "name": "a matrix that only moves is taken to turn",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "values is not [1d, 0d, 0d, 1d, ..]",
+      "new": "values is not [1d, 0d, 0d, 1d, 0d, 0d]",
+      "killer": "ATransformThatOnlyMoves_IsNotInspected"
+    },
+    {
+      "name": "only the first function of a transform is read",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "rest = rest[(close + 1)..].Trim();",
+      "new": "rest = string.Empty;",
+      "killer": "ATransformThatTurnsOrScales_IsReported"
+    },
+    {
+      "name": "a transform written as an element is not read",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "slot.Elements().FirstOrDefault() is { } held ? Of(held)",
+      "new": "slot.Elements().FirstOrDefault() is { } held ? false",
+      "killer": "ATransformWrittenAsAnElement_IsRead"
+    },
+    {
+      "name": "a group's Children are not read",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "(Slot(transform, \"Children\") ?? transform)",
+      "new": "transform",
+      "killer": "ATransformWrittenAsAnElement_IsRead"
+    },
+    {
+      "name": "a transform markup does not evaluate is taken to turn",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": "all.Contains(true) ? true : all.Contains(null) ? null : false",
+      "new": "all.Contains(true) ? true : all.Contains(null) ? true : false",
+      "killer": "WhatMarkupDoesNotSay_IsNamedInSkipped"
+    },
+    {
+      "name": "another framework's gradient is read",
+      "class": "XamlQuality.Tests.Rules.GradientOriginRuleTests",
+      "file": "src/XamlQuality/Rules/GradientOriginRule.cs",
+      "old": ".Where(Owner.IsAvaloniaMarkup)",
+      "new": "",
+      "killer": "OtherFrameworksMarkup_IsNotInspected"
     }
   ]
 }

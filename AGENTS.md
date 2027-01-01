@@ -282,6 +282,7 @@ are the ones that shaped the design:
   `{DynamicResource}` takes it. It reads markup alone; `DrawnColourTests` measures both ways of taking one.
 - **`BNXQ1023`** reports a tooltip placed above or below its control with no offset, whose default covers the control. It
   reads markup alone; `MarkupRuleFactsTests` measures every placement.
+- **`BNXQ1024` to `BNXQ1026`** read markup alone too. [`src/AGENTS.md`](src/AGENTS.md) holds their contracts.
 
 There is no rule registry: a consumer constructs each rule by name. That makes `docs/xamlquality.md`'s rules
 table the only enumeration of the rules anywhere, which is why a test generates it from the rule
