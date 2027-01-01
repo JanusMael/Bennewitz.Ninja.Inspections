@@ -1,6 +1,6 @@
 # 00020 — The Avalonia gotchas are divided into a table and 31 files
 
-> Status: **draft, awaiting approval**. Supersedes nothing.
+> Status: **approved 2027-01-01**. Supersedes nothing.
 
 **In short.** `docs/avalonia-gotchas.md` keeps its path and becomes a table of 31 files that says when to open each. Its
 191 entries move into those files with their headings and their words unchanged, but for link targets and ten
