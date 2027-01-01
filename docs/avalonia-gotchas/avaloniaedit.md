@@ -2,7 +2,7 @@
 
 Adding a lesson? Start at the root, [Avalonia gotchas](../avalonia-gotchas.md).
 
-The entries from here to the next section, but for the first, were measured on Avalonia.AvaloniaEdit 12.0.0 with Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike but where an entry says otherwise. Their source was read at AvaloniaEdit's commit `86fdebe`, "Set 12.0.0 version".
+The entries here, but for the first, were measured on Avalonia.AvaloniaEdit 12.0.0 with Avalonia 12.1.6 and 12.2.2, headless with Skia, on Windows and Linux, alike but where an entry says otherwise. Their source was read at AvaloniaEdit's commit `86fdebe`, "Set 12.0.0 version".
 
 ### AvaloniaEdit asks its built-in generators first, so a zero-length element at a line start is lost where one of them claims the first character
 

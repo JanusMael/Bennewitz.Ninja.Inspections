@@ -36,7 +36,7 @@ Measured on Avalonia 12.1.3 and .NET 10, headless on Windows 11, not reproduced 
 
 **Symptom:** Code that finds the running application's main window through its `ApplicationLifetime` cannot be handed a main window in a headless test. The only path a test can take is the one with no application.
 
-**Cause:** The headless application's lifetime cannot be set once the application is set up, and `AvaloniaLocator`, which would swap in another application, is private API, as the entry on render tiers under *Virtualization / perf* says.
+**Cause:** The headless application's lifetime cannot be set once the application is set up, and `AvaloniaLocator`, which would swap in another application, is private API, as [the entry on render tiers](virtualization.md#there-is-no-render-tier-nothing-ports-wpfs-rendercapabilitytier) says.
 
 **Fix:** Have the code take the main window, or something that answers it, from its caller, so the line that reads the lifetime is the only one no test reaches. Test the path with no application where no headless session has set one up; under `PerAssembly` isolation that is outside the headless assembly, for the reason the entry on `PerTest` isolation gives. This fix is advice, not measured.
 
