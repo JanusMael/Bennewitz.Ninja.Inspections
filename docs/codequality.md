@@ -45,6 +45,7 @@ where warnings are errors.
 | [`BNCQ1018`](#bncq1018) | off | A nullable field filled by ??= is read again with no lock |
 | [`BNCQ1019`](#bncq1019) | on | The function given to RetryWhen limits the retries with Take |
 | [`BNCQ1020`](#bncq1020) | on | A null-conditional operator before Should() skips the assertion where the value is null |
+| [`BNCQ1021`](#bncq1021) | on | A pattern names a constant where a type has the same name |
 | [`BNCQ3001`](#bncq3001) | on | An Avalonia DispatcherTimer's Tick handler is not wholly inside a try/catch |
 | [`BNCQ3002`](#bncq3002) | on | A wait blocks on the task a headless dispatch returns |
 | [`BNCQ3003`](#bncq3003) | on | An Avalonia resource lookup's key does not come from a marked parameter |
@@ -788,6 +789,40 @@ assertion skipped on purpose, for a value that may rightly be absent, reads bett
 It is tied to the name `Should`, on whatever type declares it: Shouldly's `ShouldBe` and an asserting extension of
 another name are not read. Inert in a compilation that cannot name `AssertionExtensions` of FluentAssertions or
 AwesomeAssertions.
+
+### BNCQ1021
+
+**A pattern names a constant where a type has the same name.** No counterpart.
+
+In a pattern where a constant may stand, the compiler looks a bare name up as a constant before it takes it as a type. So
+in a class with a constant named as a type is, the pattern compares with the constant's value, and no compiler or .NET
+analyzer says so:
+
+```csharp
+private const string Marker = "marker";
+
+if (o is Marker) { }                 // clean: tests for the type
+if (o is not Marker) { }             // BNCQ1021: true of every Marker
+if (o is Marker or Other) { }        // BNCQ1021: false of a Marker
+int n = o switch { Marker => 1, _ => 0 };   // BNCQ1021: the arm is not taken for a Marker
+
+if (o is not Shadow.Marker) { }      // clean: the type, by its namespace
+if (o is not Marker { }) { }         // clean: the type
+if (o is not Checks.Marker) { }      // clean: the constant, by its class
+```
+
+Measured on .NET 10: [the entry in `docs/exception-resilience.md`](https://github.com/JanusMael/Bennewitz.Ninja.Inspections/blob/main/docs/exception-resilience.md#names-and-patterns) has each
+pattern beside each kind of member. A property of the type's name is not reported, because the compiler refuses it, with
+CS0150.
+
+The rule reports the bare name, in a pattern or a `case` label, wherever it is a constant field or local and a type of
+that name is in reach. It is silent where:
+
+- the value tested could never be of that type, as a `string` could not, or always is, so a `switch` over a string with
+  constants for its cases is clean;
+- the type is static or generic, which the bare name could not test for.
+
+To compare with the constant, name it by its class. Inert below C# 9, where a bare type is no pattern.
 
 ### BNCQ3001
 

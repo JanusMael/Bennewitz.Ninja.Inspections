@@ -1345,6 +1345,8 @@ With a constant the pattern compares with its value. No analyzer of the SDK's sa
 
 **Fix:** Qualify the type, `is not Shadow.Marker`, or give the member another name.
 
+⭐ **Checked by [`BNCQ1021`](codequality.md#bncq1021)**, for the constant.
+
 ---
 
 ## Sequences

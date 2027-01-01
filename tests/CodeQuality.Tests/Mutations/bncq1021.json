@@ -1,0 +1,146 @@
+{
+  // BNCQ1021's own set: the gate shut and open, each place a name is read, what makes it a constant, which types share
+  // its name, which values may be of one, the message, the default severity, and a control.
+  // Run with this repository's build of the tool, swapping a mutation of the analyzer into the tests' output:
+  //   dotnet run --project src/Testing.Mutate -c Release -- --set tests/CodeQuality.Tests/Mutations/bncq1021.json --swap src/CodeQuality/CodeQuality.csproj
+  "project": "tests/CodeQuality.Tests/CodeQuality.Tests.csproj",
+  "tests": [
+    "tests/CodeQuality.Tests/Rules/ConstantPatternNameTests.cs"
+  ],
+  "mutations": [
+    {
+      "name": "the gate opens in C# 8",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "LanguageVersion: >= LanguageVersion.CSharp9 }",
+      "new": "LanguageVersion: >= LanguageVersion.CSharp8 }",
+      "killer": "Below_csharp_9_the_rule_registers_nothing"
+    },
+    {
+      "name": "the gate stays shut in C# 9",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "LanguageVersion: >= LanguageVersion.CSharp9 }",
+      "new": "LanguageVersion: >= LanguageVersion.CSharp10 }",
+      "killer": "Below_csharp_9_the_rule_registers_nothing"
+    },
+    {
+      "name": "a pattern is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "SyntaxKind.ConstantPattern, SyntaxKind.CaseSwitchLabel",
+      "new": "SyntaxKind.CaseSwitchLabel",
+      "killer": "A_constant_taken_for_a_type_fires"
+    },
+    {
+      "name": "a case label is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "SyntaxKind.ConstantPattern, SyntaxKind.CaseSwitchLabel",
+      "new": "SyntaxKind.ConstantPattern",
+      "killer": "A_constant_taken_for_a_type_fires"
+    },
+    {
+      "name": "a name in parentheses is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "            written = inside.Expression;",
+      "new": "            return;",
+      "killer": "A_constant_taken_for_a_type_fires"
+    },
+    {
+      "name": "a dynamic is never of the type",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "tested.TypeKind == TypeKind.Dynamic ? compilation.ObjectType : tested",
+      "new": "tested",
+      "killer": "A_constant_taken_for_a_type_fires"
+    },
+    {
+      "name": "a constant local is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "ILocalSymbol { HasConstantValue: true }",
+      "new": "ILocalSymbol { HasConstantValue: false }",
+      "killer": "Any_constant_and_any_type_a_value_may_be_fires"
+    },
+    {
+      "name": "a constant field is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "IFieldSymbol { HasConstantValue: true }",
+      "new": "IFieldSymbol { HasConstantValue: false }",
+      "killer": "A_constant_taken_for_a_type_fires"
+    },
+    {
+      "name": "the name alone is taken for a constant",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "constant is not (IFieldSymbol { HasConstantValue: true } or ILocalSymbol { HasConstantValue: true })",
+      "new": "constant is null",
+      "killer": "A_name_that_says_which_it_is_is_silent"
+    },
+    {
+      "name": "a static type counts",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "Arity: 0, IsStatic: false }",
+      "new": "Arity: 0 }",
+      "killer": "A_constant_no_type_shares_its_name_with_is_silent"
+    },
+    {
+      "name": "a generic type counts",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "Arity: 0, IsStatic: false }",
+      "new": "IsStatic: false }",
+      "killer": "A_constant_no_type_shares_its_name_with_is_silent"
+    },
+    {
+      "name": "a remark reworded",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "/// <summary>The rule's ID. Public API: a consumer's suppressions name it.</summary>",
+      "new": "/// <summary>The rule's ID, which is public API: a consumer's suppressions name it.</summary>",
+      "expect": "green",
+      "because": "a comment compiles to nothing, so every test must stay green"
+    },
+    {
+      "name": "any value may be of the type",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "return conversion.IsExplicit && (conversion.IsReference || conversion.IsUnboxing);",
+      "new": "return !conversion.IsIdentity;",
+      "killer": "A_value_that_cannot_be_of_the_type_is_silent"
+    },
+    {
+      "name": "a nullable value may be of its own type",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "return conversion.IsExplicit && (conversion.IsReference || conversion.IsUnboxing);",
+      "new": "return conversion.IsExplicit;",
+      "killer": "A_nullable_value_of_the_constants_own_type_is_silent"
+    },
+    {
+      "name": "a value is never a struct",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "(conversion.IsReference || conversion.IsUnboxing)",
+      "new": "conversion.IsReference",
+      "killer": "Any_constant_and_any_type_a_value_may_be_fires"
+    },
+    {
+      "name": "a type parameter is asked for a conversion of its own",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "if (tested is ITypeParameterSymbol open)",
+      "new": "if (tested is ITypeParameterSymbol { Ordinal: < 0 } open)",
+      "killer": "A_constant_from_elsewhere_and_a_type_parameter_fire"
+    },
+    {
+      "name": "a type parameter's constraint is unread",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "return open.ConstraintTypes.All(constraint => MayBe(compilation, constraint, type));",
+      "new": "return open.Ordinal >= 0;",
+      "killer": "A_type_parameter_that_always_is_the_type_is_silent"
+    },
+    {
+      "name": "a constant's text is given without its quotes",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "SymbolDisplay.FormatLiteral(text, quote: true)",
+      "new": "SymbolDisplay.FormatLiteral(text, quote: false)",
+      "killer": "By_default_it_is_a_warning_that_names_both"
+    },
+    {
+      "name": "it is reported as information",
+      "file": "src/CodeQuality/Rules/ConstantPatternNameAnalyzer.cs",
+      "old": "Diagnostic.Create(Rule, name.GetLocation(), ",
+      "new": "Diagnostic.Create(Rule, name.GetLocation(), DiagnosticSeverity.Info, null, null, ",
+      "killer": "By_default_it_is_a_warning_that_names_both"
+    }
+  ]
+}
