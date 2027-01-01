@@ -239,7 +239,8 @@ internal sealed class ResourceStringAnalyzer : ScopedAnalyzer<ResourceStringAnal
     private static string ByName(string written, ResourceClass resource) =>
         $"{written} reads {resource.Type.ToDisplayString()}'s resources by name, where no rule can see which keys it reads, so a key read only this way is reported unused and may be deleted. Read each key through its property, {resource.Type.Name}.<Key>.";
 
-    private static bool IsMarkup(string path) =>
+    /// <summary>Whether a file the build hands to analyzers is markup, by its name.</summary>
+    internal static bool IsMarkup(string path) =>
         path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
