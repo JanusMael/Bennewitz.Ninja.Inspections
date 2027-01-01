@@ -30,9 +30,9 @@ copied from the trial.
 
 - **It took the placement below as it stands.** It moved 191 entries and three openings into 31 files of 3.8 to 26.7 KB,
   11 KB on average, and its `check --since` found nothing lost.
-- **A second script agrees.** Written before the skill and sharing none of its code, it found every entry whole in exactly
-  one file, link targets aside, and caught a changed word, a dropped entry, an entry in two files and lost code
-  indentation, each planted alone.
+- **A second script agrees.** It shares none of the skill's code. It found every entry whole in exactly one file, link
+  targets aside, and caught a changed word, a dropped entry, an entry in two files and lost code indentation, each
+  planted alone.
 - **Shortened, the page is 10.2 KB,** and a search of it for `^### ` prints nothing.
 - **18 links in today's document are dead,** all to `../README.md#rules`, a section that moved to `docs/xamlquality.md` when
   the families merged. The skill asks for them to be mended before it divides anything.
@@ -42,7 +42,7 @@ copied from the trial.
 | # | Decision | Why |
 |---|---|---|
 | 1 | **The `lessons` skill divides the list and proves the division,** as its README sets out: `split`, then `check --since` the commit before | The maintainer's choice of 2026-12-31, and plan 00017's order. One script checks every divided list, draws the chart, and divides a file again when it is due |
-| 2 | **No `split` runs until the skill's fix for an unclosed comment is installed.** Everything else may go on | Its session found on 2027-01-01 that a `<!--` never closed hides all that follows it on the page, and that `check` does not say so. The three lists here hold no comment at all today |
+| 2 | **No `split` runs until the skill's fix for an unclosed comment is installed.** Everything else may go on | Its session found on 2027-01-01 that a `<!--` never closed hides all that follows it on the page, and that `check` does not say so. The three lists here hold none today outside their code samples |
 | 3 | **A small test in CI keeps what has to stay true** *(the maintainer's choice)*, in `tests/XamlQuality.Tests`: the rows and the files match; the page holds no line that starts `### `; the ten kept addresses exist; and every relative link in the page, its files, the guide and the resilience list resolves, its anchor included | CI cannot run the skill, since bb-skills is not on GitHub. Nobody noticed the 18 dead links for two months, and this test would have |
 | 4 | **The placement is the trial's, and two files are added:** `avaloniaedit.md`, for the section that has 12 entries since 2026-12-30, and `lifetime.md`. Three of the trial's entries change file: the one on AvaloniaEdit's element generators to `avaloniaedit.md`, `SKSvg`'s from `build-and-startup.md` to `lifetime.md`, and `WindowIcon`'s size from there to `window-state.md` | An editor's entries are read together, by whoever uses the editor. Nobody whose window stays in memory would open a file on builds |
 | 5 | **Ten sentences are reworded, and nothing else in an entry is,** as *Sentences that change* sets out | Eight name an entry by a section, or by a place, that it no longer has. The other two were already wrong: an entry added on 2026-12-25 came between them and the one they mean |
